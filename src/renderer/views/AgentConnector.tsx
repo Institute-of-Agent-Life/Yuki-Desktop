@@ -154,7 +154,25 @@ export function AgentConnector({
   const installation = available ?? existing?.state
   const original = available?.instances.find((item) => item.id === instanceId)
   const nativeName = driverName(original?.driver ?? driver)
-  const supportsDiscovery = ['codex', 'claude'].includes(original?.driver ?? driver)
+  const supportsDiscovery = ['codex', 'claude', 'acp'].includes(original?.driver ?? driver)
+  const candidateText = (item: ConnectorCandidate) =>
+    item.name && item.channel
+      ? [
+          item.name,
+          t(`connector:channel.${item.channel}` as 'connector:channel.path', {
+            defaultValue: item.channel,
+          }),
+          item.command,
+        ].join(' · ')
+      : item.label
+  // An ACP candidate brings the arguments that start its ACP server, and its name.
+  const chooseCandidate = (item: ConnectorCandidate | undefined) => {
+    setCandidateId(item?.id ?? '')
+    if (!item?.args) return
+    setAgentArgs(item.args)
+    setArgsChanged(true)
+    if (item.name && !labelChanged) setInstanceLabel(item.name)
+  }
   const serverProtocol = available?.admission?.serverProtocol
   const status = summary(t, state.data)
   const perform = async (
@@ -203,11 +221,14 @@ export function AgentConnector({
   const discoverCandidates = async () => {
     const found = unwrap(await window.yuki.connector.discover(driver))
     setCandidates(found)
-    setCandidateId(found.length === 1 ? found[0]!.id : '')
+    chooseCandidate(found.length === 1 ? found[0] : undefined)
     if (!found.length)
       setNotice({
         section: 'agents',
-        text: t('connector:notFound', { driver: driverName(driver) }),
+        text:
+          driver === 'acp'
+            ? t('connector:notFoundAcp')
+            : t('connector:notFound', { driver: driverName(driver) }),
       })
     return found
   }
@@ -827,10 +848,17 @@ export function AgentConnector({
             {diagnostic && (
               <Banner status={diagnostic.available ? 'done' : 'unknown'}>
                 {diagnostic.available
-                  ? available.instances.find((item) => item.id === diagnostic.id)?.driver ===
-                    'claude'
-                    ? t('connector:claudeDiagnosed')
-                    : t('connector:nativeDiagnosed')
+                  ? diagnostic.protocol !== undefined
+                    ? t('connector:acpDiagnosed', {
+                        agent: [diagnostic.agent?.name, diagnostic.agent?.version]
+                          .filter(Boolean)
+                          .join(' '),
+                        protocol: diagnostic.protocol,
+                      })
+                    : available.instances.find((item) => item.id === diagnostic.id)?.driver ===
+                        'claude'
+                      ? t('connector:claudeDiagnosed')
+                      : t('connector:nativeDiagnosed')
                   : (problemMessage(t, diagnostic.problem ?? '') ??
                     t('connector:notReady', { problem: String(diagnostic.problem) }))}
               </Banner>
@@ -906,7 +934,9 @@ export function AgentConnector({
                     disabled={busy}
                     onClick={() => void perform(discoverCandidates, 'agents')}
                   >
-                    {t('connector:findInstalled', { name: nativeName })}
+                    {(original?.driver ?? driver) === 'acp'
+                      ? t('connector:findAcp')
+                      : t('connector:findInstalled', { name: nativeName })}
                   </Button>
                 </div>
               )}
@@ -915,20 +945,22 @@ export function AgentConnector({
                   <select
                     aria-label={t('connector:programSource')}
                     value={candidateId}
-                    onChange={(event) => setCandidateId(event.target.value)}
+                    onChange={(event) =>
+                      chooseCandidate(candidates.find((item) => item.id === event.target.value))
+                    }
                   >
                     <option value="">{t('connector:chooseExecutableOption')}</option>
                     {candidates.map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.label}
+                        {candidateText(item)}
                       </option>
                     ))}
                   </select>
                 </Row>
               )}
               {candidates.length === 1 && candidateId && (
-                <Row title={t('connector:found', { name: nativeName })}>
-                  <span>{candidates[0]!.label}</span>
+                <Row title={t('connector:found', { name: candidates[0]!.name ?? nativeName })}>
+                  <span>{candidateText(candidates[0]!)}</span>
                 </Row>
               )}
               <Row title={t('connector:displayName')}>

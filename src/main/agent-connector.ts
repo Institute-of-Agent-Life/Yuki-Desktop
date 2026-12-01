@@ -820,7 +820,7 @@ export class AgentConnector {
     driver: ConnectorDriver = 'codex',
     installation: ConnectorInstallation | null = this.installations.selected() ?? null,
   ): Promise<ConnectorCandidate[]> {
-    if (!['codex', 'claude'].includes(driver)) throw new ApiError('validation_error')
+    if (!['codex', 'claude', 'acp'].includes(driver)) throw new ApiError('validation_error')
     const values = await this.stage(
       'discover',
       async () =>
@@ -837,6 +837,9 @@ export class AgentConnector {
       label: item.label,
       command: item.command,
       driver,
+      ...(driver === 'acp'
+        ? { args: item.args, agent: item.agent, name: item.name, channel: item.channel }
+        : {}),
     }))
   }
   async configure(input: ConnectorConfiguration) {

@@ -674,6 +674,83 @@ test('native readiness remains distinct from a running local connection and an o
   await expect(page.getByRole('button', { name: '重新讀取狀態', exact: true })).toHaveCount(0)
 })
 
+async function addAcpAgent(page: Page) {
+  await page.goto('http://127.0.0.1:4178/components.html?connector=missing')
+  await page.getByRole('checkbox', { name: '我允許這個 Yuki 連接這台電腦', exact: true }).check()
+  await page.getByRole('button', { name: '連接這台電腦', exact: true }).click()
+  await page.getByRole('button', { name: '新增 Agent', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Agent 類型', exact: true }).selectOption('acp')
+}
+
+async function configured(page: Page) {
+  const calls = await page.evaluate(
+    () =>
+      (window as unknown as Window & { __connectorCalls: { method: string; input?: unknown }[] })
+        .__connectorCalls,
+  )
+  expect(calls.find((call) => call.method === 'discover')?.input).toBe('acp')
+  return calls.find((call) => call.method === 'configure')?.input
+}
+
+test('finding an ACP agent fills its program, ACP arguments and name', async ({ page }) => {
+  await addAcpAgent(page)
+  await page.getByRole('button', { name: '尋找本機 ACP Agent', exact: true }).click()
+  await expect(
+    page.getByText('Antigravity · Homebrew · /opt/homebrew/bin/agy', { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Agent 顯示名稱', exact: true })).toHaveValue(
+    'Antigravity',
+  )
+  await expect(page.getByRole('textbox', { name: 'ACP 啟動參數 1', exact: true })).toHaveValue(
+    'acp',
+  )
+  await expect(page.getByText(/讓程式進入 ACP 模式的參數/)).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('acp-discovery-found.png') })
+  await page.getByRole('button', { name: '儲存', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '新增本機 Agent', exact: true })).toBeHidden()
+  expect(await configured(page)).toEqual({
+    id: expect.any(String),
+    create: true,
+    candidateId: 'fixture-acp-agy',
+    driver: 'acp',
+    args: ['acp'],
+    label: 'Antigravity',
+  })
+})
+
+test('a chosen name and edited arguments survive ACP discovery', async ({ page }) => {
+  await addAcpAgent(page)
+  await page.getByRole('textbox', { name: 'Agent 顯示名稱', exact: true }).fill('我的 agy')
+  await page.getByRole('button', { name: '尋找本機 ACP Agent', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Agent 顯示名稱', exact: true })).toHaveValue(
+    '我的 agy',
+  )
+  await page.getByRole('button', { name: '新增參數', exact: true }).click()
+  await page.getByRole('textbox', { name: 'ACP 啟動參數 2', exact: true }).fill('--sandbox')
+  await page.getByRole('button', { name: '儲存', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '新增本機 Agent', exact: true })).toBeHidden()
+  expect(await configured(page)).toMatchObject({
+    candidateId: 'fixture-acp-agy',
+    args: ['acp', '--sandbox'],
+    label: '我的 agy',
+  })
+})
+
+test('the ACP readiness check reports a handshake, not a sign-in', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4178/components.html?connector=acp-existing')
+  await page.getByRole('button', { name: '編輯', exact: true }).click()
+  await page.getByRole('button', { name: '檢查就緒', exact: true }).click()
+  await expect(
+    page.getByText(
+      'ACP 握手成功：Antigravity ACP Server 1.5.14，協定 v1。只檢查了握手，不代表已登入；尚未執行模型任務。',
+      { exact: true },
+    ),
+  ).toBeVisible()
+  await expect(
+    page.getByText('原生握手與帳戶檢查完成；尚未執行模型任務。', { exact: true }),
+  ).toHaveCount(0)
+})
+
 test('a previously authorized namespace continues discovery without another consent gate', async ({
   page,
 }) => {

@@ -1529,6 +1529,25 @@ it('Claude discovery uses the bundled reader while leaving the original runtime 
   expect(connector.installations.selected()).toEqual(original)
 })
 
+it('ACP discovery passes the driver and keeps each candidate’s ACP arguments and source', async () => {
+  const candidate = {
+    id: 'agy',
+    label: 'Antigravity（Homebrew）',
+    command: '/opt/homebrew/bin/agy',
+    args: ['acp'],
+    agent: 'antigravity',
+    name: 'Antigravity',
+    channel: 'homebrew',
+  }
+  const run = vi.fn(async (selected: unknown, args: readonly string[]) => {
+    expect(selected).toBe(reader)
+    expect(args.slice(2)).toEqual(['discover', '--json', '--driver', 'acp'])
+    return JSON.stringify([{ ...candidate, source: 'path:/opt/homebrew/bin/agy' }])
+  })
+  const { connector } = fixture(run)
+  expect(await connector.discover('acp')).toEqual([{ ...candidate, driver: 'acp' }])
+})
+
 it('editing an original Claude instance preserves its driver without revalidating a missing default task directory', async () => {
   const run = vi.fn(async (_runtime: unknown, args: readonly string[], input?: string) => {
     if (args.includes('status'))

@@ -230,10 +230,16 @@ export default {
   displayName: 'Display Name',
   displayNameLabel: 'Agent display name',
   advancedProgram: 'Advanced: Choose the Native Program',
-  chooseAcp: 'Choose an ACP-compatible program.',
+  findAcp: 'Find ACP Agents on This Computer',
+  notFoundAcp:
+    'No known ACP agent found (such as Antigravity, Gemini CLI or OpenCode). You can choose the program and enter its arguments yourself.',
+  acpDiagnosed:
+    'ACP handshake passed: {{agent}}, protocol v{{protocol}}. Only the handshake was checked, not sign-in; no model task has run yet.',
+  channel: { homebrew: 'Homebrew', npm: 'npm', nvm: 'nvm', fnm: 'fnm', volta: 'Volta', mise: 'mise', asdf: 'asdf', pnpm: 'pnpm', bun: 'Bun', user: 'User folder', app: 'App', path: 'PATH' },
+  chooseAcp: 'Choose an ACP-compatible program, or use “Find ACP Agents on This Computer” above to fill in the program and arguments.',
   argumentsHeading: 'Launch Arguments (Optional)',
   argumentsHint:
-    'One per field, as the program’s docs describe. Empty fields are passed too; remove ones you don’t need.',
+    'Arguments that start the program in ACP mode, for example acp for Antigravity (agy), --acp for Gemini CLI and acp for OpenCode. Found agents fill these in. One per field; empty fields are passed too, so remove ones you don’t need.',
   argument: 'Argument {{number}}',
   acpArgument: 'ACP argument {{number}}',
   removeAcpArgument: 'Remove ACP argument {{number}}',
