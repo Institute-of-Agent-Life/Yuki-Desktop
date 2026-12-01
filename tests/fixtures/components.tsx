@@ -395,6 +395,22 @@ window.yuki = {
     },
     discover: async (driver = 'codex') => {
       connectorCalls.push({ method: 'discover', input: driver })
+      if (driver === 'acp')
+        return {
+          ok: true,
+          value: [
+            {
+              id: 'fixture-acp-agy',
+              driver,
+              label: 'Antigravity（Homebrew）',
+              command: '/opt/homebrew/bin/agy',
+              args: ['acp'],
+              agent: 'antigravity',
+              name: 'Antigravity',
+              channel: 'homebrew',
+            },
+          ],
+        }
       return {
         ok: true,
         value: [
@@ -488,6 +504,9 @@ window.yuki = {
           id,
           available: connectorMode !== 'native-unavailable',
           ...(connectorMode === 'native-unavailable' ? { problem: 'native_login_required' } : {}),
+          ...(connectorMode === 'acp-existing'
+            ? { protocol: 1, agent: { name: 'Antigravity ACP Server', version: '1.5.14' } }
+            : {}),
         },
       }
     },

@@ -257,7 +257,9 @@ def media_routes(self, app: FastAPI):
             ),
         )
         assert result["status"] == "succeeded", result
-        return {**item, "event_id": result["event_id"]}
+        # A picture with text is its own message after the text (Yuki #738): the last part.
+        event_id = result["parts"][-1]["event_id"] if "parts" in result else result["event_id"]
+        return {**item, "event_id": event_id}
 
 
 DesktopFaultFixture.attach = media_routes

@@ -94,6 +94,12 @@ export interface ConnectorCandidate {
   label: string
   command: string
   driver: ConnectorDriver
+  /** ACP only: the arguments that start this agent's ACP server. */
+  args?: string[]
+  /** ACP only: catalog ID, product name and how it was installed (display only). */
+  agent?: string
+  name?: string
+  channel?: string
 }
 export interface ConnectorConfiguration {
   id?: string
@@ -109,6 +115,9 @@ export interface ConnectorDiagnostic {
   id: string
   available: boolean
   problem?: string
+  /** ACP only: a handshake, not a sign-in check. */
+  protocol?: number
+  agent?: { name: string; version: string } | null
 }
 export interface ConnectorPairing {
   server: string

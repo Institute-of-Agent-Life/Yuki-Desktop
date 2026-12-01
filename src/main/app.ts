@@ -534,7 +534,9 @@ else {
     )
     const choosePath = async (directory: boolean) => {
       const options: Electron.OpenDialogOptions = {
-        properties: directory ? ['openDirectory'] : ['openFile'],
+        // Keep a chosen symlink (Homebrew's /opt/homebrew/bin/agy), not its versioned target,
+        // which `brew upgrade` deletes.
+        properties: directory ? ['openDirectory'] : ['openFile', 'noResolveAliases'],
       }
       const result = win
         ? await dialog.showOpenDialog(win, options)
