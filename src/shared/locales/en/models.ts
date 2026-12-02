@@ -7,7 +7,6 @@ export default {
     memory_self_reflection: 'Memory Reflection',
     memory_dream: 'Memory Consolidation',
     plugin_agent_session: 'Plugin Sessions',
-    utility_structured: 'Structured Processing',
     web_search: 'Web Search',
   },
   field: {
