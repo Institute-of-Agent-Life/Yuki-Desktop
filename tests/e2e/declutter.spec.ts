@@ -177,7 +177,7 @@ test('editing a model keeps its original profile parameters key and server-only 
             ...document.profiles.main,
             default_max_output_tokens: 16384,
           }
-          document.routes.utility_structured = 'pro-existing-16k'
+          document.routes.memory_dream = 'pro-existing-16k'
           const applied = await window.yuki.client.models.apply(id, {
             requestId,
             expectedRevision: before.value.revision,

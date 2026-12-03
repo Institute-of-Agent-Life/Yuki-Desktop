@@ -7,7 +7,6 @@ export default {
     memory_self_reflection: '記憶反思',
     memory_dream: '記憶整理',
     plugin_agent_session: '插件會話',
-    utility_structured: '結構化處理',
     web_search: '聯網搜尋',
   },
   // Backend schema field names and enum values; a name not listed here is shown as is.
