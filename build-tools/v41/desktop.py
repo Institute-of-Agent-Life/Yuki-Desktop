@@ -1089,9 +1089,10 @@ def routed(folder):
 
 # Inherited variables no build child gets: Node's compile cache and coverage folder, which name where
 # every Node process writes, and NODE_OPTIONS, which may name more (--diagnostic-dir, --report-directory,
-# --cpu-prof-dir and the like) and which stage B sets to its probe alone. No inherited GIT_ variable
-# reaches one either (git_env()).
-DROPPED = ("NODE_COMPILE_CACHE", "NODE_V8_COVERAGE", "NODE_OPTIONS")
+# --cpu-prof-dir and the like) and which stage B sets to its probe alone, as it sets npm's node-options,
+# which npm hands its scripts as NODE_OPTIONS in its place; the runner's lease token, which a package's
+# script has no use for. No inherited GIT_ variable reaches one either (git_env()).
+DROPPED = ("NODE_COMPILE_CACHE", "NODE_V8_COVERAGE", "NODE_OPTIONS", "npm_config_node_options", "YUKI_V4_LEASE")
 
 
 def git_env(folder):
@@ -1102,32 +1103,31 @@ def git_env(folder):
     command of the parent's does; git reads the run home's configuration alone, never the system's, and
     prompts for nothing; ssh reads no user configuration (OpenSSH finds ~/.ssh through the login account,
     whatever HOME says), keeps a host key it accepts in the run home, never the login account's
-    known_hosts, and shares no connection. A dependency's commit is pinned in package-lock.json, so the
-    content does not rest on the key."""
-    ssh = Path(folder) / "home/.ssh"
-
-    def quoted(path):  # git runs the command through a shell, on Windows too
-        return "'" + Path(path).as_posix().replace("'", "'\\''") + "'"
+    known_hosts, and shares no connection, all set in the run's own ssh configuration (make_home()). A
+    dependency's commit is pinned in package-lock.json, so the content does not rest on the key."""
+    config = (Path(folder) / "home/.ssh/config").as_posix()
     return {"GIT_CONFIG_GLOBAL": str(Path(folder) / "home/.gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_TERMINAL_PROMPT": "0",
-            "GIT_SSH_COMMAND": f"ssh -F {quoted(ssh / 'config')} -o UserKnownHostsFile={quoted(ssh / 'known_hosts')} "
-                               "-o StrictHostKeyChecking=accept-new -o UpdateHostKeys=no -o ControlMaster=no "
-                               "-o ControlPath=none"}
+            "GIT_SSH_COMMAND": "ssh -F " + shlex.quote(config)}  # git runs it through a shell, on Windows too
 
 
 def make_home(folder):
-    """The run home's folders and the empty ssh configuration git_env() names, which ssh needs to exist."""
+    """The run home's folders and the ssh configuration git_env() names, the only one ssh reads: the run's
+    known_hosts as OpenSSH reads an argument (in double quotes, \\ and " escaped, % doubled, as its
+    tokens take it), a new host key accepted there alone, no shared connection."""
     ssh = Path(folder) / "home/.ssh"
     budget.make_real_dir(ssh)
-    (ssh / "config").write_text("# DESK-001 stage B: ssh reads no user configuration in a build run\n",
-                                encoding="utf-8")
+    known = (ssh / "known_hosts").as_posix().replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    (ssh / "config").write_text("# DESK-001 stage B: ssh reads no user configuration in a build run\n"
+                                f'UserKnownHostsFile "{known}"\nStrictHostKeyChecking accept-new\nUpdateHostKeys no\n'
+                                "ControlMaster no\nControlPath none\n", encoding="utf-8")
 
 
 def git_problems(env, env_root, platform=None):
     """Why git or the ssh it runs would, with env, read configuration or write outside env_root: a GIT_
     variable git_env() does not set, the system's configuration, a global one outside, a prompt, or an
-    ssh command that is not git_env()'s kind: its configuration and known_hosts in env_root, no shared
-    connection."""
+    ssh command that is not git_env()'s: ssh -F with a configuration in env_root, the one make_home()
+    writes, and nothing else."""
     platform = platform or budget.platform_name()
     ours = {norm(name) for name in git_env(".")}
     problems = [f"{name} reaches git, which reads or writes where it says: {value}"
@@ -1141,21 +1141,10 @@ def git_problems(env, env_root, platform=None):
         problems.append(f"git's global configuration lies outside the controlled environment: {config}")
     command = lookup(env, "GIT_SSH_COMMAND")
     try:
-        words = shlex.split(command or "")
+        words = shlex.split(command or "")  # as the shell git runs it through reads it
     except ValueError:
         words = []
-    options, files = {}, []
-    for index, word in enumerate(words[1:], 1):
-        value = words[index + 1] if index + 1 < len(words) else ""
-        if word == "-F":
-            files.append(value)
-        elif word.startswith("-o"):
-            key, _, setting = (word[2:] or value).partition("=")
-            options[key.lower()] = setting
-    known = options.get("userknownhostsfile", "").split()
-    if not (words[:1] == ["ssh"] and len(files) == 1 and within(files[0], env_root, platform) and known
-            and all(within(path, env_root, platform) for path in known) and options.get("controlpath") == "none"
-            and options.get("controlmaster") == "no" and options.get("stricthostkeychecking") in ("accept-new", "yes")):
+    if not (len(words) == 3 and words[:2] == ["ssh", "-F"] and within(words[2], env_root, platform)):
         problems.append(f"the ssh git runs would read or write outside the controlled environment: {command}")
     return problems
 
@@ -1932,6 +1921,8 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
             probe.write_text(PROBE, encoding="utf-8")
             given = child.get(key("NODE_OPTIONS"))
             child[key("NODE_OPTIONS")] = " ".join(filter(None, [given, f'--require "{probe.as_posix()}"']))
+            # npm hands its scripts its node-options as NODE_OPTIONS when one is set, a project's .npmrc included
+            child[key("npm_config_node_options")] = child[key("NODE_OPTIONS")]
         if prepare:
             prepare(folder)
         for index, (label, command, timeout) in enumerate(steps):
