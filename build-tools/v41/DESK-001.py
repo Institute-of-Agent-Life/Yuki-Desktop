@@ -27,6 +27,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import signal
 import socket
@@ -382,7 +383,7 @@ for found in matching(plan.get("files", {})):
         path = os.path.expandvars(target)
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "wb") as handle:
-            handle.write(b"x" * size)
+            handle.write(size.encode() if isinstance(size, str) else b"x" * size)
 for code in matching(plan.get("exit", {})):
     sys.exit(code)
 """
@@ -2717,6 +2718,126 @@ def b_junction(ctx, base):
         names = desktop.checkout_names(top)
     ctx.equal("a junction is listed, and nothing below it",
               sorted(names), ["package.json", "src", "src/junction"])
+
+
+# What a build run's parent may carry that sends git's or ssh's own writes, or its configuration, out of the
+# run's folder: trace targets, a global configuration naming one more, configuration given in variables,
+# and an ssh that accepts new host keys into the login account's known_hosts.
+GIT_OUTSIDE = ("GIT_TRACE2_EVENT", "GIT_TRACE", "GIT_TRACE_PACKET", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_COUNT",
+               "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_SSH_COMMAND", "GIT_CONFIG_NOSYSTEM")
+
+
+@k00
+def b_git(ctx, base):
+    """npm runs git for a git dependency such as Desktop's meniscus-glass, and git may run ssh: native
+    children the Node probe never sees. Every build child gets a git whose configuration is the run's home
+    alone, the system's left out, that prompts for nothing and traces nowhere the parent said, and an ssh
+    that reads no user configuration, keeps any host key it accepts in the run's home and shares no
+    connection. Proved by the environment a child gets, by git's own --show-origin and by ssh -G with
+    that environment, offline (review r2 B9)."""
+    folder, cfg = fake_host(base, "b-git", repos=(), env_root=True)
+    outside = base / "git-outside"
+    outside.mkdir()
+    (outside / "gitconfig").write_text(f"[trace2]\n\teventTarget = {(outside / 'from-config.json').as_posix()}\n",
+                                       encoding="utf-8")
+    inherited = {"GIT_TRACE2_EVENT": str(outside / "trace2.json"), "GIT_TRACE": str(outside / "trace.txt"),
+                 "GIT_TRACE_PACKET": str(outside / "packet.txt"), "GIT_CONFIG_GLOBAL": str(outside / "gitconfig"),
+                 "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.sshCommand",
+                 "GIT_CONFIG_VALUE_0": "ssh -oStrictHostKeyChecking=no", "GIT_CONFIG_NOSYSTEM": "0",
+                 "GIT_SSH_COMMAND": "ssh -oStrictHostKeyChecking=accept-new"}
+    run = Path(budget.controlled_env(FAST, cfg["controlled_root"], cfg["env_root"])["TMPDIR"]) / "git-run"
+    with mock.patch.dict(os.environ, inherited):
+        child, problems = desktop.child_env(FAST, cfg, folder=run)
+    made = getattr(desktop, "make_home", None)
+    if made:
+        made(run)
+    ctx.equal("no git variable the parent carries reaches a build child but the four stage B sets",
+              [problems, sorted(name for name in child if name.upper().startswith("GIT_"))],
+              [[], ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_SSH_COMMAND", "GIT_TERMINAL_PROMPT"]])
+    ctx.check("git's global configuration is the run's home, the system's is left out, and nothing prompts",
+              inside(child.get("GIT_CONFIG_GLOBAL") or "/", run) and child.get("GIT_CONFIG_NOSYSTEM") == "1"
+              and child.get("GIT_TERMINAL_PROMPT") == "0", {k: child.get(k) for k in GIT_OUTSIDE})
+    git = shutil.which("git")
+    if git:
+        done = subprocess.run([git, "config", "--list", "--show-origin"], cwd=base, env=child, capture_output=True)
+        origins = [line.split("\t", 1)[0] for line in done.stdout.decode("utf-8", "replace").splitlines()]
+        files = [origin[len("file:"):] for origin in origins if origin.startswith("file:")]
+        ctx.check("git, run with that environment, reads configuration from no file outside the run's folder and "
+                  "traces nowhere the parent named",
+                  done.returncode in (0, 1) and all(inside(Path(f) if Path(f).is_absolute() else base / f, run)
+                                                    for f in files)
+                  and not any(path.exists() for path in outside.iterdir() if path.name != "gitconfig"),
+                  {"origins": origins, "outside": sorted(p.name for p in outside.iterdir()),
+                   "stderr": done.stderr.decode("utf-8", "replace")[-500:]})
+    ssh = shutil.which("ssh")
+    if ssh:
+        words = shlex.split(child.get("GIT_SSH_COMMAND") or "ssh", posix=True)
+        done = subprocess.run([*words, "-G", "github.com"], env=child, capture_output=True, timeout=30)
+        settings = dict(line.split(" ", 1) for line in done.stdout.decode("utf-8", "replace").splitlines() if " " in line)
+        known = settings.get("userknownhostsfile", "").split()
+        ctx.check("the ssh git runs, as ssh -G reads that environment, keeps host keys only in the run's folder, "
+                  "accepts a new one there alone and shares no connection",
+                  done.returncode == 0 and known and all(inside(path, run) for path in known)
+                  and settings.get("controlpath") == "none" and settings.get("controlmaster") in ("false", "no")
+                  and settings.get("stricthostkeychecking") in ("accept-new", "true", "yes"),
+                  {"known": known, "controlpath": settings.get("controlpath"),
+                   "strict": settings.get("stricthostkeychecking"),
+                   "stderr": done.stderr.decode("utf-8", "replace")[-500:]})
+    host = BHost(base, "b-git-run", registered=False)
+    with mock.patch.dict(os.environ, inherited):
+        artifact, _ = host.run(flow="linux")
+    npm = calls(host.record)[0]["env"] if calls(host.record) else {}
+    ctx.check("npm, and so each git it runs, gets that environment in a real stage B run, and stage B is green",
+              artifact.get("status") == "green" and npm.get("GIT_CONFIG_NOSYSTEM") == "1"
+              and not any(npm.get(name) == value for name, value in inherited.items()),
+              {"status": artifact.get("status"), "problems": b_problems(artifact),
+               "git": {name: value for name, value in npm.items() if name.upper().startswith("GIT_")}})
+    real = desktop.child_env
+
+    def leaky(*args, **kwargs):  # an environment that slipped past child_env's own check
+        child, problems = real(*args, **kwargs)
+        return {**child, "GIT_TRACE2_EVENT": str(outside / "late.json")}, problems
+    with mock.patch.object(desktop, "child_env", leaky):
+        artifact, ran = host.run(flow="linux")
+    ctx.check("a Node child that would hand git a trace target outside the run turns stage B red",
+              artifact.get("status") == "red" and "GIT_TRACE2_EVENT" in b_problems(artifact), b_problems(artifact))
+
+
+# A git dependency as Desktop's package-lock.json locks meniscus-glass since #103: pacote prepares its source,
+# running its prepare script, npm run build, whose build runs tsc.
+GLASS = {"name": "glass", "version": "0.1.1", "scripts": {"prepare": "npm run build", "build": "tsc -p ."}}
+GLASS_LOCK = {"lockfileVersion": 3, "packages": {
+    "": {"name": "fixture", "version": "1.0.0", "dependencies": {"glass": "github:example/glass#v0.1.1"}},
+    "node_modules/glass": {"version": "0.1.1", "resolved": "github:example/glass#" + "0e" * 20}}}
+GLASS_CHILDREN = [{"program": "npm", "env": {"npm_lifecycle_event": "prepare", "npm_package_name": "glass"}},
+                  {"program": "tsc", "env": {"npm_lifecycle_event": "build", "npm_package_name": "glass"}}]
+
+
+@k00
+def b_git_prepare(ctx, base):
+    """The cold round records each git dependency package-lock.json locks and the prepare script pacote runs
+    on its source, and holds its Node children to the env root as every other: a prepare that never ran
+    with the probe leaves where it writes unproven, and stage B red (review r2 B9)."""
+    host = BHost(base, "b-git-prepare", registered=False)
+    (host.repo / "package-lock.json").write_text(json.dumps(GLASS_LOCK, indent=2) + "\n", encoding="utf-8")
+    files = dict(B_FILES, ci=B_FILES["ci"] + [["node_modules/glass/package.json", json.dumps(GLASS)]])
+    artifact, _ = host.run(flow="linux", plan={"files": files})
+    ctx.check("a git dependency whose prepare never ran with the probe turns stage B red",
+              artifact.get("status") == "red" and "prepare" in b_problems(artifact) and "glass" in b_problems(artifact),
+              b_problems(artifact))
+    children = dict(B_CHILDREN, ci=B_CHILDREN["ci"] + GLASS_CHILDREN)
+    artifact, _ = host.run(flow="linux", plan={"files": files, "children": children})
+    ci = next((s for s in (artifact.get("runs") or [{}])[0].get("steps", []) if s.get("step") == "npm ci"), {})
+    programs = {(p.get("program"), p.get("event")) for p in (ci.get("children") or {}).get("programs", [])}
+    ctx.check("with its prepare run the cold round is green, and records the dependency, its prepare and its "
+              "children", artifact.get("status") == "green"
+              and ci.get("git_dependencies") == [{"package": "glass", "path": "node_modules/glass",
+                                                  "resolved": GLASS_LOCK["packages"]["node_modules/glass"]["resolved"],
+                                                  "prepare": "npm run build"}]
+              and any(event == "prepare" and "npm" in name for name, event in programs if name)
+              and any(event == "build" and "tsc" in name for name, event in programs if name),
+              {"status": artifact.get("status"), "problems": b_problems(artifact),
+               "git_dependencies": ci.get("git_dependencies"), "programs": sorted(programs, key=str)})
 
 
 @k00
