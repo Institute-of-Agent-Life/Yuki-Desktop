@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import plistlib
+import re
 import shutil
 import socket
 import subprocess
@@ -27,7 +28,8 @@ import tempfile
 import threading
 import traceback
 import uuid
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from unittest import mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
@@ -126,14 +128,36 @@ def fake_host(base, name, repos=("desktop",), env_root=False):
     return folder, budget.host(roots, name, folder)
 
 
-def pinned(repo):
-    """yuki-core's verified files with the Desktop pin moved to repo's HEAD, and origin/main moved there
-    too: a main checkout aligned with its pin."""
-    head = git(repo, "rev-parse", "HEAD")
+def pinned(repo, commit=None):
+    """yuki-core's verified files with the Desktop pin moved to commit, repo's HEAD unless given, and
+    origin/main moved there too: with HEAD, a main checkout aligned with its pin."""
+    head = commit or git(repo, "rev-parse", "HEAD")
     git(repo, "update-ref", "refs/remotes/origin/main", head)
     lock = json.loads(TOOLS.files[desktop.INTEGRATION])
     lock["repositories"]["desktop"] = dict(lock["repositories"]["desktop"], commit=head, branch="main")
     return dict(TOOLS.files, **{desktop.INTEGRATION: json.dumps(lock).encode()})
+
+
+def placed(path, places):
+    """path as the checks name it: its most specific placeholder, then "/" and the rest."""
+    for mark, top in sorted(places.items(), key=lambda item: len(str(item[1])), reverse=True):
+        try:
+            return mark + "/" + path.relative_to(top).as_posix()
+        except ValueError:
+            continue
+    return str(path)
+
+
+def entry_at(plan, path, places):
+    """The action of plan at path, the fixture's own path, {} when there is none."""
+    text = placed(path, places)
+    return next((a for a in plan["actions"] if a["path"] == text), {})
+
+
+def personal(value, hosts, login):
+    """Why value names something personal, [] when it does not."""
+    text = desktop.dump(value).decode("utf-8")
+    return [f"names {p}" for p in [*map(str, hosts), login] if p in text]
 
 
 def fake_probe(held=(), seen=None):
@@ -421,6 +445,19 @@ def plan_fixture(base):
     (repo / "docs/gone.md").unlink()
     # An ordinary receipt in the card's worktree counts like any other.
     write(folder / "card/notes.md", "dist/card-named.sparseimage 由本卡worktree裡的筆記點名\n".encode())
+    # An earlier DESK-001 attempt's plan and inventory name the candidates they judged: its manifest
+    # lists them, or names the card while listing none, as a run that failed early writes it. They vouch
+    # for nothing; a note someone wrote in that folder still does.
+    attempts = folder / "card/artifacts/DESK-001"
+    named = {"desktop-cleanup-plan.json": "{workspace}/desktop/dist/vouched.sparseimage",
+             "desktop-inventory-before-after.json": "{workspace}/desktop/dist/vouched.sparseimage"}
+    for name, path in named.items():
+        write(attempts / "r1" / name, json.dumps({"actions": [{"path": path}]}).encode())
+    write(attempts / "r1/manifest.json", json.dumps({"card": "DESK-001", "status": "verified", "artifacts": {
+        name: sha256((attempts / "r1" / name).read_bytes()) for name in named}}).encode())
+    write(attempts / "r2/desktop-cleanup-plan.json", b'{"actions": [{"path": "dist/unlisted-attempt.sparseimage"}]}')
+    write(attempts / "r2/manifest.json", json.dumps({"card": "DESK-001", "status": "failed", "artifacts": {}}).encode())
+    write(attempts / "r2/notes.md", "dist/attempt-notes.sparseimage 是手寫的收據\n".encode())
     source = git(repo, "rev-parse", "--short=7", "HEAD")
     bundle = plistlib.dumps({"diskimage-bundle-type": "com.apple.diskimage.sparsebundle", "band-size": 8388608,
                              "bundle-backingstore-version": 1, "size": 1048576})
@@ -435,6 +472,10 @@ def plan_fixture(base):
         dist / "card-named.sparseimage": b"a" * 64,
         dist / "git-named.sparseimage": b"i" * 64,
         dist / "原件.sparseimage": b"j" * 64,
+        dist / "vouched.sparseimage": b"v" * 64,
+        dist / "unlisted-attempt.sparseimage": b"w" * 64,
+        dist / "attempt-notes.sparseimage": b"q" * 64,
+        dist / "行.sparseimage": b"r" * 64,
         dist / "folder.sparseimage/notes.txt": b"a folder named like an image\n",
         dist / "real.sparsebundle/Info.plist": bundle,
         dist / "real.sparsebundle/token": b"",
@@ -460,6 +501,8 @@ def plan_fixture(base):
         repo / "docs/local/big.log": b"x" * (33 * 2 ** 20) + b"\nsee dist/big-named.zip\n",
         # json.dumps writes the CJK name as \\u escapes; the receipt names it all the same.
         repo / "docs/local/receipt.json": json.dumps({"image": "dist/原件.sparseimage"}).encode(),
+        repo / "docs/local/events.jsonl": (json.dumps({"event": "start"}) + "\n"
+                                           + json.dumps({"kept": "dist/行.sparseimage"}) + "\n").encode(),
         repo / "docs/local/unpacked.md": "解開的包在dist/mac-arm64/，沒有雜湊。\n".encode(),
         repo / ".cache/target/only.zip": b"only",
         repo / ".cache/build.log": b"a build's log\n",
@@ -501,81 +544,89 @@ def executor_refusals(plan, cfg, places):
 def dry_run_plan(ctx, base):
     """The plan keeps a mounted image, a file Electron holds, a unique trace, a dead Release download,
     product data, local originals, evidence and every artifact a receipt names, wherever the receipt is,
-    however its sentence ends and however JSON escapes the name. A receipt in any checkout counts, a
-    tracked one deleted from its working tree as HEAD holds it, but never this card's own plan. A folder
-    named like an image is no image, a sparse bundle is one only as hdiutil lays it out, and an expanded
+    however its sentence ends and however JSON or JSON Lines escape the name. A receipt in any checkout
+    counts, a tracked one deleted from its working tree as git holds it, but never this card's own plan,
+    nor the plan and inventory an earlier DESK-001 attempt wrote beside its manifest. A folder named
+    like an image is no image, a sparse bundle is one only as hdiutil lays it out, and an expanded
     package a receipt names has no digest to keep it by. What clean.py would refuse to delete is a
     review with clean.py's reason, so scratch images, Release assets and caches outside the repositories
-    only reach review; the plan is evidence clean.py never applies. Planning deletes nothing (review r1
-    B4, B5, B7; r2 B2, B3, B4, B5, B7)."""
+    only reach review; the plan is evidence clean.py never applies. Planning deletes nothing. Every
+    action is found at the fixture's own path (review r1 B4, B5, B7; r2 B2, B3, B4, B5, B7; r3 B2, B5,
+    B6)."""
     folder, cfg, places, source, assets = plan_fixture(base)
-    dist = folder / "desktop/dist"
+    dist, home, tmp = folder / "desktop/dist", places["{home}"], places["{tmp}"]
+    gone = folder / "archive/0123456789abcdef/Yuki-Desktop"
     before = tree(folder)
     plan = desktop.plan(cfg, "macos", places, facts(mounted=[dist / "mounted.sparseimage"],
                                                    probe=fake_probe([dist / "held.sparseimage"]), releases=assets),
                         own=folder / "card")
-    actions = {a["path"]: a for a in plan["actions"]}
-    d = "{workspace}/desktop/dist/"
     image, package = "delete does not apply to a unit of kind desktop-image", \
         "delete does not apply to a unit of kind desktop-package"
     outside = "outside the host's repositories and controlled root"
     expected = {
-        d + "mounted.sparseimage": ("keep", ["mounted"]),
-        d + "held.sparseimage": ("keep", ["in_use"]),
-        d + "named.sparseimage": ("review", ["named-by-receipt"]),
-        d + "period.sparseimage": ("review", ["named-by-receipt"]),
-        d + "comma.sparseimage": ("review", ["named-by-receipt"]),
-        d + "extended.sparseimage": ("review", ["scratch-image", image]),
-        d + "loose.sparseimage": ("review", ["scratch-image", image]),
-        d + "card-named.sparseimage": ("review", ["named-by-receipt"]),
-        d + "git-named.sparseimage": ("review", ["named-by-receipt"]),
-        d + "原件.sparseimage": ("review", ["named-by-receipt"]),
-        d + "folder.sparseimage": ("review", ["unclassified-artifact"]),
-        d + "real.sparsebundle": ("review", ["scratch-image", image]),
-        d + "stuffed.sparsebundle": ("review", ["unclassified-artifact"]),
-        d + "mac-arm64": ("review", ["named-by-receipt"]),
-        "{workspace}/card": ("keep", ["card-worktree"]),
-        d + "named-def5678.zip": ("keep", ["named-by-receipt"]),
-        d + f"loose-{source}.zip": ("review", ["source-unknown"]),
-        d + "live.zip": ("review", ["release-asset", package]),
-        d + "same-name.zip": ("keep", ["release-asset-differs"]),
-        d + "Yuki.dmg": ("keep", ["product-image"]),
-        d + "tracked-named.zip": ("keep", ["named-by-receipt"]),
-        d + "untracked-named.zip": ("keep", ["named-by-receipt"]),
-        d + "big-named.zip": ("keep", ["named-by-receipt"]),
-        d + "digest-named.zip": ("keep", ["named-by-receipt"]),
-        "{workspace}/desktop/docs/local": ("keep", ["local-original"]),
-        "{workspace}/desktop/.cache/target": ("review", ["unrecognized_files"]),
-        "{workspace}/desktop/.cache/*": ("delete", []),
-        "{home}/.electron-gyp": ("review", ["unrecognized_files"]),
-        "{home}/Library/Caches/electron-builder": ("review", ["escaped-cache", outside]),
-        "{home}/.npm": ("review", ["shared-cache"]),
-        "{home}/Library/Application Support/yuki-desktop": ("keep", ["product-data"]),
-        "{home}/Library/Caches/yuki-desktop-updater/pending/Yuki-live.zip":
+        dist / "mounted.sparseimage": ("keep", ["mounted"]),
+        dist / "held.sparseimage": ("keep", ["in_use"]),
+        dist / "named.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "period.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "comma.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "extended.sparseimage": ("review", ["scratch-image", image]),
+        dist / "loose.sparseimage": ("review", ["scratch-image", image]),
+        dist / "card-named.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "git-named.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "原件.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "行.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "vouched.sparseimage": ("review", ["scratch-image", image]),
+        dist / "unlisted-attempt.sparseimage": ("review", ["scratch-image", image]),
+        dist / "attempt-notes.sparseimage": ("review", ["named-by-receipt"]),
+        dist / "folder.sparseimage": ("review", ["unclassified-artifact"]),
+        dist / "real.sparsebundle": ("review", ["scratch-image", image]),
+        dist / "stuffed.sparsebundle": ("review", ["unclassified-artifact"]),
+        dist / "mac-arm64": ("review", ["named-by-receipt"]),
+        folder / "card": ("keep", ["card-worktree"]),
+        dist / "named-def5678.zip": ("keep", ["named-by-receipt"]),
+        dist / f"loose-{source}.zip": ("review", ["source-unknown"]),
+        dist / "live.zip": ("review", ["release-asset", package]),
+        dist / "same-name.zip": ("keep", ["release-asset-differs"]),
+        dist / "Yuki.dmg": ("keep", ["product-image"]),
+        dist / "tracked-named.zip": ("keep", ["named-by-receipt"]),
+        dist / "untracked-named.zip": ("keep", ["named-by-receipt"]),
+        dist / "big-named.zip": ("keep", ["named-by-receipt"]),
+        dist / "digest-named.zip": ("keep", ["named-by-receipt"]),
+        folder / "desktop/docs/local": ("keep", ["local-original"]),
+        folder / "desktop/.cache/target": ("review", ["unrecognized_files"]),
+        folder / "desktop/.cache/*": ("delete", []),
+        home / ".electron-gyp": ("review", ["unrecognized_files"]),
+        home / "Library/Caches/electron-builder": ("review", ["escaped-cache", outside]),
+        home / ".npm": ("review", ["shared-cache"]),
+        home / "Library/Application Support/yuki-desktop": ("keep", ["product-data"]),
+        home / "Library/Caches/yuki-desktop-updater/pending/Yuki-live.zip":
             ("review", ["release-asset", "delete does not apply to a unit of kind release-download"]),
-        "{home}/Library/Caches/yuki-desktop-updater/pending/Yuki-dead.zip": ("keep", ["dead-release-download"]),
-        "{tmp}/yuki-desktop-e2e": ("keep", ["unique-trace"]),
-        "{workspace}/archive/0123456789abcdef/Yuki-Desktop/docs": ("keep", ["evidence"]),
-        "{workspace}/archive/0123456789abcdef/Yuki-Desktop/dist/kept-9cb1089.zip": ("keep", ["named-by-receipt"]),
-        "{workspace}/archive/0123456789abcdef/Yuki-Desktop/dist/old-hfs.sparseimage": ("review", ["scratch-image", image]),
+        home / "Library/Caches/yuki-desktop-updater/pending/Yuki-dead.zip": ("keep", ["dead-release-download"]),
+        tmp / "yuki-desktop-e2e": ("keep", ["unique-trace"]),
+        gone / "docs": ("keep", ["evidence"]),
+        gone / "dist/kept-9cb1089.zip": ("keep", ["named-by-receipt"]),
+        gone / "dist/old-hfs.sparseimage": ("review", ["scratch-image", image]),
     }
     for path, (action, reasons) in expected.items():
-        entry = actions.get(path) or {}
-        ctx.equal(f"the plan's {action} of {path}" + (f" for {', '.join(reasons)}" if reasons else ""),
+        entry = entry_at(plan, path, places)
+        ctx.equal(f"the plan's {action} of {placed(path, places)}" + (f" for {', '.join(reasons)}" if reasons else ""),
                   [entry.get("action"), [r for r in reasons if r not in entry.get("reasons", [])]], [action, []])
     ctx.equal("a Release asset is recorded beside the package that matches it by digest",
-              (actions.get(d + "live.zip") or {}).get("release"),
+              entry_at(plan, dist / "live.zip", places).get("release"),
               {"id": 11, "name": "live.zip", "digest": sha256(b"live-dist"), "tag": "v1.0.0"})
     ctx.check("a commit in a package's name is no evidence it can be rebuilt",
-              (actions.get(d + f"loose-{source}.zip") or {}).get("action") in ("review", "keep"))
+              entry_at(plan, dist / f"loose-{source}.zip", places).get("action") in ("review", "keep"))
     ctx.check("a folder named like an image is never judged a scratch image",
-              "scratch-image" not in (actions.get(d + "folder.sparseimage") or {}).get("reasons", ["scratch-image"]))
+              "scratch-image" not in entry_at(plan, dist / "folder.sparseimage", places).get("reasons", ["scratch-image"]))
+    ctx.equal("an earlier DESK-001 attempt's plan and inventory vouch for nothing",
+              [label for a in plan["actions"] for label in a.get("named_by") or []
+               if Path(label).name in ("desktop-cleanup-plan.json", "desktop-inventory-before-after.json")], [])
     ctx.equal("every action the plan would reclaim is one the pinned clean.py accepts",
               executor_refusals(plan, cfg, places), [])
     ctx.rejects("the plan is evidence the pinned clean.py refuses to apply", clean.Refused, lambda: clean.native(plan))
     unreadable = desktop.plan(cfg, "macos", places, facts(releases=releases(readable=False)))
     ctx.equal("a package stays while the Release list cannot be read",
-              [a["action"] for a in unreadable["actions"] if a["path"] == d + "live.zip"], ["keep"])
+              entry_at(unreadable, dist / "live.zip", places).get("action"), "keep")
     ctx.equal("the plan is a dry run that deleted nothing", [plan.get("dry_run"), plan.get("deleted_bytes")], [True, 0])
     ctx.equal("planning changed no file", tree(folder), before)
     text = desktop.dump(plan).decode("utf-8")
@@ -584,40 +635,85 @@ def dry_run_plan(ctx, base):
 
 @k00
 def missing_receipt(ctx, base):
-    """A tracked receipt missing from the working tree that HEAD does not hold either cannot be read, so
-    it keeps every candidate it could name (review r2 B4)."""
+    """A tracked receipt missing from the working tree is read as git's index holds it, and as HEAD holds
+    it where that differs: what either version names is kept. A staged receipt HEAD never held is read
+    from the index alone, and one whose index blob cannot be read keeps every candidate (review r2 B4,
+    r3 B7)."""
     folder, cfg = fake_host(base, "missing")
     repo = folder / "desktop"
-    write(repo / "dist/loose.sparseimage", b"l" * 64)
-    write(repo / "docs/staged.md", "dist/loose.sparseimage\n".encode())
-    git(repo, "add", "docs/staged.md")
+    places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
+    for name in ("head-named", "index-named", "staged-named", "loose"):
+        write(repo / f"dist/{name}.sparseimage", name.encode() * 8)
+    commit(repo, "docs/receipt.md", "dist/head-named.sparseimage\n")
+    write(repo / "docs/receipt.md", b"dist/index-named.sparseimage\n")
+    write(repo / "docs/staged.md", b"dist/staged-named.sparseimage\n")
+    git(repo, "add", "docs/receipt.md", "docs/staged.md")
+    (repo / "docs/receipt.md").unlink()
     (repo / "docs/staged.md").unlink()
+    plan = desktop.plan(cfg, "macos", places, facts())
+    dist = repo / "dist"
+    ctx.equal("a tracked receipt missing from the working tree names what its index and HEAD versions name, and a "
+              "staged one what its index version names",
+              {name: [entry_at(plan, dist / f"{name}.sparseimage", places).get("action"),
+                      "named-by-receipt" in entry_at(plan, dist / f"{name}.sparseimage", places).get("reasons", [])]
+               for name in ("head-named", "index-named", "staged-named")},
+              {name: ["review", True] for name in ("head-named", "index-named", "staged-named")})
+    ctx.equal("both versions are read, and nothing is left unread", plan["receipts"]["unread"], [])
+
+    folder, cfg = fake_host(base, "lost-blob")
+    repo = folder / "desktop"
+    write(repo / "dist/loose.sparseimage", b"l" * 64)
+    write(repo / "docs/staged.md", b"dist/loose.sparseimage\n")
+    git(repo, "add", "docs/staged.md")
+    blob = git(repo, "rev-parse", ":docs/staged.md")
+    (repo / "docs/staged.md").unlink()
+    (repo / ".git/objects" / blob[:2] / blob[2:]).unlink()  # the fixture's own object, made just above
     plan = desktop.plan(cfg, "macos", desktop.places(folder, home=folder / "home", tmp=folder / "tmp"), facts())
-    entry = next((a for a in plan["actions"] if a["path"].endswith("dist/loose.sparseimage")), {})
-    ctx.equal("a tracked receipt neither the working tree nor HEAD holds keeps every candidate",
+    entry = entry_at(plan, repo / "dist/loose.sparseimage", desktop.places(folder, home=folder / "home",
+                                                                          tmp=folder / "tmp"))
+    ctx.equal("a tracked receipt whose index blob cannot be read keeps every candidate",
               [entry.get("action"), "receipt-source-unread" in entry.get("reasons", []),
                any("staged.md" in u for u in plan.get("receipts", {}).get("unread", []))], ["keep", True, True])
 
 
 @k00
 def receipt_encodings(ctx, base):
-    """A receipt that parses as JSON, whole or line by line, names a file by the decoded string, escapes
-    and all, besides its raw text. A name whose bytes are not UTF-8 is matched by those bytes, never
-    through a replacement character (review r2 B5)."""
-    escaped, lined = "原件.sparseimage", "副本.sparseimage"
+    """A receipt is decoded as the JSON or JSON Lines it is, besides its raw text: a document with a UTF-8
+    byte order mark, one whose whole value is a string, a .jsonl file and a log of JSON lines all name a
+    file by the decoded string, escapes and all. A name whose bytes are not UTF-8 is matched by those
+    bytes, never through a replacement character. A document nested deeper than the decoder reads is a
+    source left unread, which keeps every candidate, and never stops the plan (review r2 B5, r3 B6)."""
+    escaped, lined, marked, whole, jsonl = ("原件.sparseimage", "副本.sparseimage", "標記.sparseimage",
+                                            "字串.sparseimage", "事件.sparseimage")
     raw = "\udcff-raw.sparseimage" if os.name == "nt" else os.fsdecode(b"\xff-raw.sparseimage")
-    decoy = "�-raw.sparseimage"  # what decoding raw's bytes with "replace" would make of it
+    decoy = "\ufffd-raw.sparseimage"  # what decoding raw's bytes with "replace" would make of it
     files = {"escaped.json": json.dumps({"image": "dist/" + escaped}).encode(),
              "lines.log": (json.dumps({"event": "start"}) + "\n" + json.dumps({"kept": "dist/" + lined}) + "\n").encode(),
-             "raw.md": b"kept dist/" + os.fsencode(raw) + b"\n"}
+             "raw.md": b"kept dist/" + os.fsencode(raw) + b"\n",
+             "marked.json": b"\xef\xbb\xbf" + json.dumps({"image": "dist/" + marked}).encode(),
+             "whole.json": json.dumps("dist/" + whole).encode(),
+             "events.jsonl": (json.dumps("start") + "\n" + json.dumps({"kept": "dist/" + jsonl}) + "\n").encode()}
     for name, data in files.items():
         write(base / name, data)
-    found = desktop.read_receipts([base / name for name in files], {escaped, lined, raw, decoy}, set())
-    labels = {"escaped": escaped, "lined": lined, "raw": raw, "decoy": decoy}  # raw is no text the result can hold
-    ctx.equal("a JSON receipt names a file through its escapes, a JSON Lines receipt through each line, and a "
-              "name that is not UTF-8 through its bytes alone",
+    found = desktop.read_receipts([base / name for name in files], {escaped, lined, marked, whole, jsonl, raw, decoy},
+                                  set())
+    labels = {"escaped": escaped, "lined": lined, "marked": marked, "whole": whole, "jsonl": jsonl, "raw": raw,
+              "decoy": decoy}  # raw is no text the result can hold
+    ctx.equal("a JSON receipt names a file through its escapes, with a byte order mark or as its whole value, a JSON "
+              "Lines receipt through each line, and a name that is not UTF-8 through its bytes alone",
               {label: [Path(p).name for p in found["names"].get(name, [])] for label, name in labels.items()},
-              {"escaped": ["escaped.json"], "lined": ["lines.log"], "raw": ["raw.md"], "decoy": []})
+              {"escaped": ["escaped.json"], "lined": ["lines.log"], "marked": ["marked.json"], "whole": ["whole.json"],
+               "jsonl": ["events.jsonl"], "raw": ["raw.md"], "decoy": []})
+    ctx.check("a .jsonl file is a receipt", ".jsonl" in desktop.RECEIPTS)
+    deep = base / "deep.json"
+    write(deep, b"[" * 1100 + json.dumps("dist/" + escaped).encode() + b"]" * 1100)
+    try:
+        found = desktop.read_receipts([deep], {escaped}, set())
+        ctx.check("a document nested deeper than the decoder reads is a source left unread",
+                  len(found["unread"]) == 1 and "deep.json" in found["unread"][0], found["unread"])
+    except RecursionError as error:
+        ctx.check("a document nested deeper than the decoder reads is a source left unread", False,
+                  f"{type(error).__name__}: {error}")
 
 
 @k00
@@ -637,9 +733,9 @@ def sealed_receipts(ctx, base):
         plan = desktop.plan(cfg, "macos", places, facts())
     finally:
         sealed.chmod(0o755)
+    entry = entry_at(plan, folder / "desktop/dist/loose.sparseimage", places)
     ctx.equal("a receipt source that cannot be read keeps every candidate",
-              [[a["action"], "receipt-source-unread" in a["reasons"]] for a in plan["actions"]
-               if a["path"] == "{workspace}/desktop/dist/loose.sparseimage"], [["keep", True]])
+              [entry.get("action"), "receipt-source-unread" in entry.get("reasons", [])], ["keep", True])
     ctx.check("the plan names the receipt source it could not read", plan.get("receipts", {}).get("unread"))
 
     folder, cfg = fake_host(base, "locked")
@@ -651,7 +747,7 @@ def sealed_receipts(ctx, base):
         plan = desktop.plan(cfg, "macos", places, facts(releases=releases((1, "locked.zip", sha256(b"z" * 64), "uploaded"))))
     finally:
         locked.chmod(0o644)
-    entry = next((a for a in plan["actions"] if a["path"].endswith("/dist/locked.zip")), {})
+    entry = entry_at(plan, locked, places)
     ctx.equal("a package whose digest cannot be read goes to review with the reason, and no digest",
               [entry.get("action"), "digest-unreadable" in entry.get("reasons", []), "sha256" in entry],
               ["review", True, False])
@@ -705,11 +801,12 @@ def linked_artifacts(ctx, base):
     dir_link(gone / "dist", archived)
     places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
     plan = desktop.plan(cfg, "macos", places, facts())
-    actions = {a["path"]: a for a in plan["actions"]}
-    for path in ("{workspace}/desktop/dist", "{workspace}/archive/0123456789abcdef/Yuki-Desktop/dist"):
-        ctx.equal(f"{path}, a link, stays one unit for review", (actions.get(path) or {}).get("action"), "review")
+    for path in (folder / "desktop/dist", gone / "dist"):
+        ctx.equal(f"{placed(path, places)}, a link, stays one unit for review", entry_at(plan, path, places).get("action"),
+                  "review")
     ctx.equal("nothing behind a link is planned",
-              [p for p in actions if "stray" in p or str(outside) in p or str(archived) in p], [])
+              [a["path"] for a in plan["actions"] if "stray" in a["path"] or str(outside) in a["path"]
+               or str(archived) in a["path"]], [])
 
 
 @k00
@@ -725,7 +822,7 @@ def counted_once(ctx, base):
     os.link(linked, folder / "desktop/docs/local/linked-copy.log")
     places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
     plan = desktop.plan(cfg, "macos", places, facts())
-    entry = next((a for a in plan["actions"] if a["path"].endswith("/.cache/*")), {})
+    entry = entry_at(plan, folder / "desktop/.cache/*", places)
     ctx.equal("a deletion that leaves another name of its file frees nothing",
               [entry.get("action"), entry.get("bytes"), plan["totals"]["reclaimable"]], ["delete", 0, 0])
     ctx.equal("the total counts every action's bytes once", plan["totals"]["all"],
@@ -737,7 +834,7 @@ def counted_once(ctx, base):
     os.link(linked, base / "outside-name.log")
     places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
     plan = desktop.plan(cfg, "macos", places, facts())
-    entry = next((a for a in plan["actions"] if a["path"].endswith("/.cache/*")), {})
+    entry = entry_at(plan, folder / "desktop/.cache/*", places)
     ctx.equal("a deletion that leaves a name outside the scan frees nothing, and the total still counts it once",
               [entry.get("action"), plan["totals"]["reclaimable"], plan["totals"]["all"] >= 4096,
                plan["totals"]["all"] == sum(a["bytes"] for a in plan["actions"])], ["delete", 0, True, True])
@@ -767,7 +864,7 @@ def merged_worktree(ctx, base):
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
-    entry = next((a for a in plan["actions"] if a["path"] == "{workspace}/controlled/worktrees/merged"), {})
+    entry = entry_at(plan, tree_path, places)
     ctx.equal("a merged worktree holding the only target/only.zip stays for review where git hides untracked files",
               [entry.get("action"), "unrecognized_files" in entry.get("reasons", [])], ["review", True])
 
@@ -795,46 +892,59 @@ def special_files(ctx, base):
     if waited:  # release a planner blocked opening the FIFO, so the case goes on
         os.close(os.open(fifo, os.O_WRONLY))
         worker.join(timeout=60)
-    entry = next((a for a in (result.get("plan") or {}).get("actions", []) if a["path"].endswith("dist/a.zip")), {})
+    entry = entry_at(result.get("plan") or {"actions": []}, fifo, places)
     ctx.equal("planning never waits on a FIFO named like a package, and holds it for review as a special file",
               [waited, entry.get("action"), "special-file" in entry.get("reasons", [])], [False, "review", True])
 
 
 @k00
 def unlisted_root(ctx, base):
-    """A registered archive that exists but cannot be listed is a unit kept unread and a receipt error:
-    every candidate a receipt there could name is kept, and stage A still writes its six artifacts, with
-    a blocker (review r2 B8)."""
+    """A registered archive that cannot be read is a unit kept unread and an inventory error, whether it
+    can be looked at but not listed or not even looked at, its parent closed to this user: every
+    candidate a receipt there could name is kept, and stage A still writes its six artifacts, with a
+    blocker. Only an archive that is not there is no unit (review r2 B8, r3 B8)."""
     if not sealable(base):
         return
-    folder, cfg = fake_host(base, "unlisted", env_root=True)
-    files = pinned(folder / "desktop")
-    write(folder / "desktop/dist/loose.sparseimage", b"l" * 64)
-    archive = Path(cfg["archive"])
-    write(archive / "0123456789abcdef/Yuki-Desktop/docs/receipt.md", b"dist/loose.sparseimage\n")
-    reads, observe = recording(cfg, [])
-    archive.chmod(0)
-    try:
-        record = desktop.stage_a(CARD, cfg, FAST, desktop.places(folder, home=folder / "home", tmp=folder / "tmp"),
-                                 files, json.loads(LOCK.read_text(encoding="utf-8")), ROOT, reads=reads, observe=observe)
-    except Exception as error:
-        record = {}
-        ctx.check("stage A runs with a registered root it cannot list", False, f"{type(error).__name__}: {error}")
-    finally:
-        archive.chmod(0o755)
-    ctx.equal("stage A writes its six artifacts with a registered root it cannot list", sorted(record), sorted(ARTIFACTS))
-    if not record:
-        return
-    plan, receipt = record["desktop-cleanup-plan.json"], record["desktop-slot-receipt.json"]
-    actions = {a["path"]: a for a in plan["actions"]}
-    ctx.equal("the root it cannot list is a unit kept unread and a receipt error",
-              [(actions.get("{workspace}/archive") or {}).get("action"),
-               "unreadable" in (actions.get("{workspace}/archive") or {}).get("reasons", []),
-               any("{workspace}/archive" in u for u in plan["receipts"]["unread"])], ["keep", True, True])
-    ctx.equal("every candidate a receipt there could name is kept",
-              [(actions.get("{workspace}/desktop/dist/loose.sparseimage") or {}).get("action")], ["keep"])
-    ctx.check("the root it cannot list blocks stage B",
-              not receipt["stage_b"]["ready"] and any("{workspace}/archive" in b for b in receipt["stage_b"]["blockers"]))
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    for case, sealed in (("unlisted", lambda archive: archive), ("unreachable", lambda archive: archive.parent)):
+        folder, cfg = fake_host(base, case, env_root=True)
+        cfg = dict(cfg, archive=folder / "vault/archive")
+        files = pinned(folder / "desktop")
+        write(folder / "desktop/dist/loose.sparseimage", b"l" * 64)
+        archive = Path(cfg["archive"])
+        write(archive / "0123456789abcdef/Yuki-Desktop/docs/receipt.md", b"dist/loose.sparseimage\n")
+        places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
+        reads, observe = recording(cfg, [])
+        closed = sealed(archive)
+        closed.chmod(0)
+        try:
+            record = desktop.stage_a(CARD, cfg, FAST, places, files, lock, ROOT, reads=reads, observe=observe)
+        except Exception as error:
+            record = {}
+            ctx.check(f"stage A runs with a registered root it cannot read ({case})", False,
+                      f"{type(error).__name__}: {error}")
+        finally:
+            closed.chmod(0o755)
+        ctx.equal(f"stage A writes its six artifacts with a registered root it cannot read ({case})", sorted(record),
+                  sorted(ARTIFACTS))
+        if not record:
+            continue
+        plan, receipt = record["desktop-cleanup-plan.json"], record["desktop-slot-receipt.json"]
+        unit = entry_at(plan, archive, places)
+        shown = desktop.published(str(archive), places)
+        ctx.equal(f"the root it cannot read is a unit kept unread and an inventory error ({case})",
+                  [unit.get("action"), "unreadable" in unit.get("reasons", []),
+                   any(shown in e for e in plan.get("inventory_errors", [])),
+                   any(shown in u for u in plan["receipts"]["unread"])], ["keep", True, True, True])
+        ctx.equal(f"every candidate a receipt there could name is kept ({case})",
+                  entry_at(plan, folder / "desktop/dist/loose.sparseimage", places).get("action"), "keep")
+        ctx.check(f"the root it cannot read blocks stage B ({case})",
+                  not receipt["stage_b"]["ready"] and any(shown in b for b in receipt["stage_b"]["blockers"]))
+    folder, cfg = fake_host(base, "no-archive", env_root=True)
+    places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
+    plan = desktop.plan(dict(cfg, archive=folder / "nowhere/archive"), "macos", places, facts())
+    ctx.equal("an archive that is not there is no unit and no error",
+              [entry_at(plan, folder / "nowhere/archive", places), plan["inventory_errors"]], [{}, []])
 
 
 @k00
@@ -872,7 +982,8 @@ def recovered_slot(ctx, base):
 @k00
 def queued_runs(ctx, base):
     """The artifact check verifies the slot generation this run recorded, or the holder it inherited:
-    a run queued after it on the same lock never fails it (review r2 B10)."""
+    runs queued after it on the same lock never fail it, not even the second one, whose taking the slot
+    prunes this run's generation files as the shared K16 slot protocol does (review r2 B10, r3 B12)."""
     folder, cfg = fake_host(base, "queued", env_root=True)
     files = pinned(folder / "desktop")
     places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
@@ -886,6 +997,10 @@ def queued_runs(ctx, base):
     run()
     ctx.equal("a run's own released generation passes, whatever run took the slot after it",
               slot_problems(first, cfg["lock"], FAST, places), [])
+    run()
+    ctx.equal("a run's own released generation passes once a later holder pruned its generation files",
+              [(Path(cfg["lock"]) / f"lease.{first['slot'].get('generation')}").exists(),
+               slot_problems(first, cfg["lock"], FAST, places)], [False, []])
     forged = json.loads(json.dumps(first))
     forged["slot"]["generation"] = (first["slot"].get("generation") or 0) + 5
     ctx.check("a generation this run never held fails", slot_problems(forged, cfg["lock"], FAST, places))
@@ -925,8 +1040,9 @@ def raw_names(ctx, base):
     write(Path(os.fsdecode(os.fsencode(str(repo)) + b"/\xff/receipt.md")), b"dist/raw-named.zip\n")
     write(repo / "\\xff/receipt.md", b"nothing named here\n")
     write(repo / "dist/raw-named.zip", b"r" * 64)
-    plan = desktop.plan(cfg, "linux", desktop.places(folder, home=folder / "home", tmp=folder / "tmp"), facts())
-    entry = next((a for a in plan["actions"] if a["path"].endswith("dist/raw-named.zip")), {})
+    places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
+    plan = desktop.plan(cfg, "linux", places, facts())
+    entry = entry_at(plan, repo / "dist/raw-named.zip", places)
     ctx.equal("a receipt in a folder whose name is not UTF-8 is read there, not in its display twin",
               [entry.get("action"), "named-by-receipt" in entry.get("reasons", [])], ["keep", True])
 
@@ -1074,6 +1190,190 @@ def other_hosts(ctx, base):
 
 
 @k00
+def windows_paths(ctx, base):
+    """A plan made on Windows publishes its paths with "\\" as yuki-core's inventory.published() writes
+    them there. Every plan check finds an action at the fixture's own path, so the same checks hold on
+    Windows: a file, a merged worktree and a group of loose files such as the hardlink checks read
+    (review r3 B2)."""
+    workspace = PureWindowsPath("D:/probe")
+    places = {"{workspace}": workspace, "{home}": PureWindowsPath("C:/Users/probe"),
+              "{tmp}": PureWindowsPath("D:/probe/tmp")}
+    natives = [workspace / "desktop/dist/live.zip", workspace / "controlled/worktrees/merged",
+               workspace / "desktop/.cache/*", places["{home}"] / ".npm", places["{tmp}"] / "yuki-desktop-e2e"]
+    with mock.patch.object(inventory, "Path", PureWindowsPath), mock.patch.object(desktop, "Path", PureWindowsPath):
+        plan = inventory.evidence_plan({"actions": [{"path": str(path), "action": "review"} for path in natives]},
+                                       desktop.ordered(places))
+        found = [entry_at(plan, path, places).get("path") for path in natives]
+    ctx.equal("a plan published with Windows separators is found at the fixture's own paths",
+              found, [a["path"] for a in plan["actions"]])
+    ctx.check("Windows publishes those paths with \\", all("\\" in a["path"] for a in plan["actions"]))
+
+
+@k00
+def private_data(ctx, base):
+    """No artifact names a host path or the login: not the workspace, the home or another path of this
+    host, nor the login as a whole component of a path or as a whole string. A command or a repository
+    path holding the login's letters (npm ci, ci/v4/...) is no personal data, so stage A passes under the
+    login ci, as hjw's Linux runner runs it, with and without a Desktop checkout (review r3 B3)."""
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    runs, home, tmp = base / "runs", base / "home/ci", base / "tmp"
+    places = desktop.places(runs, home=home, tmp=tmp)
+    with mock.patch.object(sys, "platform", "linux"):
+        cfg = budget.host(budget.load_roots(), "hjw", runs)
+        record = desktop.stage_a(CARD, cfg, FAST, places, TOOLS.files, lock, ROOT)
+    ctx.equal("stage A on hjw's Linux under the login ci names nothing personal",
+              {name: found for name, value in record.items() if (found := personal(value, [runs, home, tmp], "ci"))},
+              {})
+    folder, cfg = fake_host(base, "ci-host", env_root=True)
+    files = pinned(folder / "desktop")
+    home, tmp = base / "users/ci", base / "ci-tmp"
+    places = desktop.places(folder, home=home, tmp=tmp)
+    reads, observe = recording(cfg, [])
+    record = desktop.stage_a(CARD, cfg, FAST, places, files, lock, ROOT, reads=reads, observe=observe)
+    ctx.equal("stage A on a host with a Desktop checkout under the login ci names nothing personal",
+              {name: found for name, value in record.items() if (found := personal(value, [folder, home, tmp], "ci"))},
+              {})
+    samples = {"the workspace": {"path": str(folder / "desktop/x")}, "the home": {"where": [str(home)]},
+               "another host path": {"note": f"left at {tmp / 'y'}: kept"},
+               "the login as a path component": {"path": "/srv/users/ci/x"},
+               "the login as a string": {"user": "ci"}}
+    ctx.equal("each kind of personal data is found",
+              {why: bool(personal(value, [folder, home, tmp], "ci")) for why, value in samples.items()},
+              {why: True for why in samples})
+    ctx.equal("a command or repository path holding the login's letters is no personal data",
+              personal({"commands": ["npm ci"], "path": "ci/v4/budget.py", "note": "ci/v4/roots.json is read",
+                        "name": "circle", "other": "a/cia/b"}, [folder, home, tmp], "ci"), [])
+
+
+@k00
+def raw_leftover(ctx, base):
+    """A leftover or mounted image whose name is not UTF-8 never stops an artifact being written: every
+    artifact is valid UTF-8 JSON, and the receipt keeps each such path's exact bytes beside its text
+    (review r3 B9)."""
+    folder, cfg = fake_host(base, "raw-left", env_root=True)
+    files = pinned(folder / "desktop")
+    places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
+    name = "\udcff.sparseimage" if os.name == "nt" else os.fsdecode(b"\xff.sparseimage")
+    left, mounted = Path(cfg["env_root"]) / "tmp" / name, folder / "mnt" / name
+    try:  # a file system that takes such a name holds the image itself
+        write(left, b"x" * 64)
+        given = None
+    except OSError:  # APFS takes UTF-8 names alone: the scan is given the name such a file system lists
+        real = desktop.leftover_images
+
+        def given(paths):
+            found, unreadable = real(paths)
+            return found + [left], unreadable
+    reads, observe = recording(cfg, [], mounted=[mounted])
+    with mock.patch.object(desktop, "leftover_images", given or desktop.leftover_images):
+        record = desktop.stage_a(CARD, cfg, FAST, places, files, json.loads(LOCK.read_text(encoding="utf-8")), ROOT,
+                                 reads=reads, observe=observe)
+    written = {}
+    for artifact, value in record.items():
+        try:
+            written[artifact] = json.loads(desktop.dump(value).decode("utf-8"))
+        except (UnicodeError, ValueError) as error:
+            ctx.check(f"{artifact} is written with a name that is not UTF-8", False, f"{type(error).__name__}: {error}")
+    ctx.equal("every artifact is written as UTF-8 JSON and parses", sorted(written), sorted(ARTIFACTS))
+    receipt = written.get("desktop-slot-receipt.json", {})
+    for key, path in (("leftover_images", left), ("mounted_images", mounted)):
+        entries = [e for e in receipt.get(key, []) if isinstance(e, dict) and e.get("path_hex")]
+        ctx.equal(f"the receipt's {key} keep the exact bytes of a name that is not UTF-8",
+                  [desktop.located(e, places) for e in entries], [path])
+
+
+@k00
+def image_forms(ctx, base):
+    """The leftover-image scan judges an image by its own form, as the plan does: a .sparseimage regular
+    file or a sparse bundle hdiutil laid out. A folder, a FIFO or a link named like one is no image,
+    whether it is a path the scan is given or one it finds below (review r3 B10)."""
+    top = base / "scan"
+    bundle = plistlib.dumps({"diskimage-bundle-type": "com.apple.diskimage.sparsebundle", "band-size": 8388608})
+    write(top / "real.sparseimage", b"x" * 64)
+    write(top / "report.sparseimage/notes.txt", b"a folder named like an image\n")
+    write(top / "real.sparsebundle/Info.plist", bundle)
+    write(top / "real.sparsebundle/bands/0", b"band")
+    write(top / "stuffed.sparsebundle/Info.plist", bundle)
+    write(top / "stuffed.sparsebundle/notes.md", b"not a band\n")
+    if os.name != "nt":
+        os.mkfifo(top / "fifo.sparseimage")
+        (top / "link.sparseimage").symlink_to(top / "real.sparseimage")
+    images = {top / "real.sparseimage", top / "real.sparsebundle"}
+    below, _ = desktop.leftover_images([top])
+    given, _ = desktop.leftover_images(sorted(top.iterdir()))
+    ctx.equal("only an image in its own form is a leftover image, below a path the scan walks and as a path it is given",
+              [sorted(map(str, below)), sorted(map(str, given))], [sorted(map(str, images))] * 2)
+
+
+@k00
+def behind_pin(ctx, base):
+    """Stage B is signed ready only for a main checkout aligned at its pin. One that may fast-forward to
+    the pin has not been aligned yet: its baseline says so and the receipt has a blocker, so the two
+    never disagree (review r3 B11)."""
+    folder, cfg = fake_host(base, "behind", env_root=True)
+    repo = folder / "desktop"
+    head = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "-q", "-c", "next")
+    pin = commit(repo, "next.txt", "the pinned commit\n")
+    git(repo, "switch", "-q", "main")
+    files = pinned(repo, pin)
+    reads, observe = recording(cfg, [])
+    record = desktop.stage_a(CARD, cfg, FAST, desktop.places(folder, home=folder / "home", tmp=folder / "tmp"),
+                             files, json.loads(LOCK.read_text(encoding="utf-8")), ROOT, reads=reads, observe=observe)
+    aligned, receipt = record["desktop-baseline-lock.json"]["alignment"], record["desktop-slot-receipt.json"]
+    ctx.equal("a main checkout behind its pin is not ready for stage B, and the receipt says why",
+              [aligned["action"], aligned["head"] == head, receipt["stage_b"]["ready"],
+               any("fast-forward" in b for b in receipt["stage_b"]["blockers"])], ["fast-forward", True, False, True])
+
+
+@k00
+def devdir_config(ctx, base):
+    """npm hands a package.json's config to its scripts flattened, a nested object's keys joined by "_"
+    (@npmcli/run-script 9.0.2 lib/package-envs.js, in npm 10.9.2), so config.node_gyp.devdir reaches
+    node-gyp as npm_package_config_node_gyp_devdir, which wins over every variable the stage sets. The
+    stage finds the devdir node-gyp takes from that before npm runs, and refuses one outside the env
+    root; one inside it, or an empty one, runs (review r3 B13)."""
+    folder, cfg = fake_host(base, "devdir", env_root=True)
+    repo = folder / "desktop"
+    bin_folder, record = fake_npm(base), base / "npm-record.jsonl"
+    outside, inside = str(base / "outside-headers"), str(Path(cfg["env_root"]) / "cache/headers")
+    cases = {"config.node_gyp.devdir outside": ({"node_gyp": {"devdir": outside}}, False),
+             "config.node.gyp_devdir outside": ({"node": {"gyp_devdir": outside}}, False),
+             "config.node.gyp.devdir outside": ({"node": {"gyp": {"devdir": outside}}}, False),
+             "config.Node_Gyp.DevDir outside": ({"Node_Gyp": {"DevDir": outside}}, False),
+             "config.node_gyp_devdir true": ({"node_gyp_devdir": True}, False),
+             "config.node_gyp.devdir in the env root": ({"node_gyp": {"devdir": inside}}, True),
+             "config.node_gyp.devdir null": ({"node_gyp": {"devdir": None}}, True)}
+    for name, (config, runs) in cases.items():
+        write(repo / "package.json", json.dumps({"name": "fixture", "version": "1.0.0", "config": config}).encode())
+        record.unlink(missing_ok=True)
+        result = desktop.stage(CARD, cfg, dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 40), [["ci"]],
+                               cwd=repo, mounted=lambda: [], env=npm_env(bin_folder, record, {}))
+        ran = bool(calls(record))
+        ctx.equal(f"a package.json with {name} " + ("runs npm" if runs else "is refused before npm runs"),
+                  [ran, result["status"] == "green" if runs else any("node-gyp" in p for p in result["problems"])],
+                  [runs, True])
+    (repo / "package.json").unlink()
+    node = os.environ.get("YUKI_V4_NODE") or shutil.which("node")
+    scripts = [Path(node).resolve().parents[1] / "lib/node_modules/npm", Path(node).resolve().parent / "node_modules/npm"]
+    npm = next((s for s in scripts if (s / "package.json").is_file()
+                and json.loads((s / "package.json").read_text(encoding="utf-8")).get("version") == "10.9.2"), None)
+    if npm is None:
+        return  # only npm 10.9.2's own package-envs.js is the reference
+    package = {"name": "fixture", "version": "1.0.0", "engines": {"node": ">=22"}, "bin": {"fixture": "cli.js"},
+               # JavaScript lists integer keys first and writes 2.0 as 2: the later of two keys flattened
+               # alike wins, so "1" then "1_a" leaves p.
+               "config": {"node_gyp": {"devdir": "/h", "list": ["a", {"b": False}]}, "n": 1, "t": True, "z": None,
+                          "f": 2.0, "g": 1.5, "1_a": "p", "1": {"a": "q"}, "a_b": "r", "a": {"b": "s"}}}
+    envs = npm / "node_modules/@npmcli/run-script/lib/package-envs.js"
+    expected = json.loads(subprocess.run([node, "-e", "process.stdout.write(JSON.stringify(require(process.argv[1])"
+                                                      "(JSON.parse(process.argv[2]))))", str(envs), json.dumps(package)],
+                                         capture_output=True, check=True).stdout)
+    ctx.equal("the variables npm hands a package's scripts are those npm 10.9.2's own package-envs.js makes",
+              desktop.npm_package_env(package), expected)
+
+
+@k00
 def build_stage(ctx, base):
     """A build stage composes npm scripts in the controlled environment, with every place the pinned
     Electron tools write routed into the env root before anything runs. Three repositories at H + 1
@@ -1207,8 +1507,15 @@ if "-c" in sys.argv:
     sys.exit(0)
 with open(spec["record"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps({"python": sys.argv[0], "argv": sys.argv[1:], "env": dict(os.environ)}) + "\\n")
+out = sys.argv[sys.argv.index("--out") + 1]
 if spec.get("link"):
-    os.symlink(spec["link"], os.path.join(sys.argv[sys.argv.index("--out") + 1], "linked.txt"))
+    os.symlink(spec["link"], os.path.join(out, "linked.txt"))
+if spec.get("tree"):
+    os.symlink(spec["tree"], os.path.join(out, "linked-dir"), target_is_directory=True)
+    os.makedirs(os.path.join(out, "real"))
+    for name in (os.path.join("real", "inner.txt"), "a\\\\b.txt"):
+        with open(os.path.join(out, name), "w", encoding="utf-8") as handle:
+            handle.write(name)
 sys.exit(3)
 """
 
@@ -1256,13 +1563,36 @@ def wrapper_lock(ctx, base):
     source. The git source reads the pinned commit's objects, and a lock whose commit is a tree id is
     refused before any blob is read. Every wrapper here runs where no yuki-core checkout is, as on a
     host with only the carried copy; the git source has its own fixture. A new attempt directory is
-    claimed once, and only a card the wrapper defines runs (review r1 B11, B12, B14, S1; r2 B12;
+    claimed once, and only a card the wrapper defines runs. A wrapper started here runs inside the same
+    verified snapshot as this run, so it keeps the SHA-256 of the ZIP this run came from; only a check
+    of a missing or wrong digest changes it, and says so (review r1 B11, B12, B14, S1; r2 B12; r3 B1;
     yuki-core's review B12; coordinator's hjw directive)."""
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
 
     def run(*args, **env):
         return wrapper(base, *args, **env)
     manifest = manifest_of
+
+    # What a started wrapper's environment holds of the snapshot digest the runner gave this run.
+    probe = base / "snapshot-digest.mjs"
+    probe.write_text("import { writeFileSync } from 'node:fs'\n"
+                     "writeFileSync(process.argv[2], JSON.stringify(process.env.YUKI_SOURCE_SNAPSHOT_SHA256 ?? null))\n",
+                     encoding="utf-8")
+    given, outer = os.environ.get("YUKI_SOURCE_SNAPSHOT_SHA256"), "c" * 64
+    os.environ["YUKI_SOURCE_SNAPSHOT_SHA256"] = outer  # as the runner starts this run
+    try:
+        for name, env in (("kept", {}), ("missing", {"YUKI_SOURCE_SNAPSHOT_SHA256": None}),
+                          ("wrong", {"YUKI_SOURCE_SNAPSHOT_SHA256": "d" * 64})):
+            wrapper(base, base / f"digest-{name}.json", script=probe, **env)
+    finally:
+        if given is None:
+            os.environ.pop("YUKI_SOURCE_SNAPSHOT_SHA256", None)
+        else:
+            os.environ["YUKI_SOURCE_SNAPSHOT_SHA256"] = given
+    seen = [json.loads((base / f"digest-{name}.json").read_text(encoding="utf-8"))
+            if (base / f"digest-{name}.json").exists() else "not run" for name in ("kept", "missing", "wrong")]
+    ctx.equal("a wrapper started inside this run's snapshot keeps its ZIP's SHA-256; a check changes it only "
+              "explicitly", seen, [outer, None, "d" * 64])
 
     def materialized(folder):
         return all((folder / p).is_file() and sha256((folder / p).read_bytes()) == d for p, d in lock["files"].items())
@@ -1411,6 +1741,19 @@ def wrapper_runs(ctx, base):
               {"kind": "snapshot", "commit": "c" * 40, "dirty": False, "tree_sha256": tree_digest,
                "snapshot_sha256": "ab" * 32})
     ctx.check("a verified snapshot runs the case", len(calls(record)) == 1)
+    given = os.environ.get("YUKI_SOURCE_SNAPSHOT_SHA256")
+    os.environ["YUKI_SOURCE_SNAPSHOT_SHA256"] = "ef" * 32  # as the runner starts this run from its snapshot
+    try:
+        record.unlink(missing_ok=True)
+        run(CARD, "--out", base / "snap-nested", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec)
+    finally:
+        if given is None:
+            os.environ.pop("YUKI_SOURCE_SNAPSHOT_SHA256", None)
+        else:
+            os.environ["YUKI_SOURCE_SNAPSHOT_SHA256"] = given
+    nested = manifest(base / "snap-nested").get("source") or {}
+    ctx.equal("a wrapper started inside this run's snapshot verifies it with the ZIP digest this run was given",
+              [nested.get("kind"), nested.get("snapshot_sha256"), len(calls(record))], ["snapshot", "ef" * 32, 1])
     record.unlink(missing_ok=True)
     for why, value in (("missing", None), ("malformed", "ab" * 31 + "zz")):
         ran = run(CARD, "--out", base / f"snap-{why}", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen,
@@ -1457,6 +1800,19 @@ def wrapper_runs(ctx, base):
     ctx.check("a link in the attempt directory is never listed as an artifact",
               (base / "linked-out/linked.txt").is_symlink()
               and "linked.txt" not in (manifest(base / "linked-out").get("artifacts") or {}))
+    record.unlink(missing_ok=True)
+    write(base / "elsewhere/outside.txt", b"a file behind a linked folder\n")
+    run(CARD, "--out", base / "tree-out", YUKI_V4_PYTHON=chosen,
+        FAKE_PYTHON=json.dumps({"record": str(record), "tree": str(base / "elsewhere")}))
+    packed = set()  # what the runner packs: the regular files below the folder, no link followed or listed
+    for folder, folders, names in os.walk(base / "tree-out"):
+        folders[:] = [f for f in folders if not (Path(folder) / f).is_symlink()]
+        packed |= {(Path(folder) / n).relative_to(base / "tree-out").as_posix() for n in names
+                   if not (Path(folder) / n).is_symlink() and n != "manifest.json"}
+    listed = manifest(base / "tree-out").get("artifacts") or {}
+    ctx.equal("every artifact listed is a file the runner packs: no file behind a linked folder, and a POSIX name "
+              "holding a backslash as it is", [sorted(listed), "a\\b.txt" in listed, "real/inner.txt" in listed],
+              [sorted(packed), True, True])
 
 
 def run_checks(ctx, base):
@@ -1540,9 +1896,10 @@ def artifacts(ctx, out, workspace):
     for name in ARTIFACTS:
         (out / name).write_bytes(desktop.dump(record[name]))
     texts = {name: (out / name).read_text(encoding="utf-8") for name in ARTIFACTS}
-    private = [str(workspace), str(Path.home()), getpass.getuser()]
+    hosts = [workspace, Path.home(), tempfile.gettempdir(), ROOT, out]
     ctx.equal("no artifact names a host path or the login name",
-              [name for name, text in texts.items() if any(p in text for p in private)], [])
+              {name: found for name, text in texts.items()
+               if (found := personal(json.loads(text), hosts, getpass.getuser()))}, {})
     plan = json.loads(texts["desktop-cleanup-plan.json"])
     ctx.equal("the cleanup plan is a dry run that deleted nothing", [plan["dry_run"], plan["deleted_bytes"]], [True, 0])
     ctx.equal("no protected item is planned for deletion",
