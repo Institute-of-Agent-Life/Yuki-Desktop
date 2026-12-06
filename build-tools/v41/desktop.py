@@ -28,6 +28,7 @@ import inventory
 OWNER = "desktop:DESK-001"  # the name this card's runs hold the host's build slot under
 INTEGRATION = "docs/taskbook/v4.1/audit/desktop-integration-lock.json"
 LEDGER = "docs/taskbook/v4.1/execution-ledger.json"
+OWN_PLAN = "build-tools/v41-cleanup-plan.json"  # this card's committed plan, which names every candidate
 
 # Where Desktop, npm and Electron keep data outside the repositories: (name, rule, the controlled
 # variable that moves it into the env root or None, path per platform, "*" for every platform).
@@ -228,9 +229,10 @@ def digest_artifacts(units):
 
 
 def receipt_sources(units, repo):
-    """Every file that may be a receipt, as (path, unit): the Desktop checkout's tracked reports and each
-    receipt-like file in a unit that is not build output, a download, a cache outside the repositories or
-    product data; and each source that could not be listed whole."""
+    """(every file that may be a receipt, each source that could not be listed whole): the Desktop
+    checkout's tracked reports and each receipt-like file in a unit that is not build output, a download,
+    a cache outside the repositories or product data. This card's own work is no receipt: neither its
+    committed plan nor the worktree the card runs in, so no plan keeps what an earlier plan listed."""
     sources, unread = [], []
 
     def consider(path):
@@ -246,11 +248,14 @@ def receipt_sources(units, repo):
         if listed.returncode:
             unread.append(shown(repo) + ": git ls-files failed")
         for name in filter(None, listed.stdout.split(b"\0")):
+            if name == OWN_PLAN.encode():
+                continue
             path = Path(repo) / os.fsdecode(name)
             if os.path.lexists(path):
                 consider(path)
     for item in units:
-        if item["kind"] in NOT_RECEIPTS or item["scope"] == "outside" and item["kind"] == "cache":
+        if item["kind"] in NOT_RECEIPTS or item["scope"] == "outside" and item["kind"] == "cache" \
+                or "card-worktree" in item["reasons"]:
             continue
         for top in targets(item):
             if not os.path.lexists(top) or inventory.is_link(top):
