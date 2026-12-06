@@ -387,19 +387,36 @@ for code in matching(plan.get("exit", {})):
 
 
 # hdiutil and ditto as the packaging probe runs them, each call recorded: create writes a small image,
-# attach mounts it at a folder outside every measured root and prints hdiutil's plist, ditto copies the
-# app there, resize shrinks the image and convert writes the compressed one. plan["fail"] names a call
-# ("hdiutil attach") and the code it exits with instead.
-FAKE_TOOL = """import json, os, plistlib, shutil, sys
+# attach mounts it at a folder outside every measured root, notes it as attached on /dev/disk90 and prints
+# hdiutil's plist, ditto copies the app there, detach forgets the disk it names, info lists what is
+# attached, resize shrinks the image and convert writes the compressed one. plan["fail"] maps a pattern
+# the whole call matches ("hdiutil detach .*") to the code it exits with instead; plan["tool_sleep"] makes
+# a tool take that many seconds; plan["reattach"] has convert leave the staging image attached again, on
+# /dev/disk91, as another process would.
+FAKE_TOOL = """import json, os, plistlib, re, shutil, sys, time
 plan = json.loads(os.environ["FAKE_NPM"])
 tool = os.path.basename(sys.argv[0]).split(".")[0]
 args = sys.argv[1:]
 with open(plan["tools"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps({"tool": tool, "args": args}) + "\\n")
-code = plan.get("fail", {}).get(" ".join([tool] + args[:1]))
-if code is not None:
-    sys.exit(code)
+for pattern, code in plan.get("fail", {}).items():
+    if re.fullmatch(pattern, " ".join([tool] + args)):
+        sys.exit(code)
+time.sleep(plan.get("tool_sleep", {}).get(tool, 0))
 mount = os.path.join(plan["volumes"], "DESK001")
+
+
+def attached(images=None):
+    if images is not None:
+        with open(plan["attached"], "w", encoding="utf-8") as handle:
+            json.dump(images, handle)
+    try:
+        with open(plan["attached"], encoding="utf-8") as handle:
+            return json.load(handle)
+    except OSError:
+        return []
+
+
 if tool == "ditto":
     shutil.copytree(args[0], args[1], symlinks=True)
 elif args[0] == "create":
@@ -407,16 +424,24 @@ elif args[0] == "create":
         handle.write(b"s" * 65536)
 elif args[0] == "attach":
     os.makedirs(mount, exist_ok=True)
-    sys.stdout.buffer.write(plistlib.dumps({"system-entities": [
-        {"dev-entry": "/dev/disk90", "content-hint": "GUID_partition_scheme"},
-        {"dev-entry": "/dev/disk90s1", "content-hint": "Apple_HFS", "mount-point": mount}]}))
+    entities = [{"dev-entry": "/dev/disk90", "content-hint": "GUID_partition_scheme"},
+                {"dev-entry": "/dev/disk90s1", "content-hint": "Apple_HFS", "mount-point": mount}]
+    attached(attached() + [{"image-path": os.path.realpath(args[-1]), "system-entities": entities}])
+    sys.stdout.buffer.write(plistlib.dumps({"system-entities": entities}))
 elif args[0] == "detach":
+    attached([image for image in attached()
+              if args[-1] not in [entity["dev-entry"] for entity in image["system-entities"]]])
     shutil.rmtree(mount, ignore_errors=True)
+elif args[0] == "info":
+    sys.stdout.buffer.write(plistlib.dumps({"images": attached()}))
 elif args[0] == "resize":
     os.truncate(args[-1], 32768)
 elif args[0] == "convert":
     with open(args[args.index("-o") + 1], "wb") as handle:
         handle.write(b"z" * 16384)
+    if plan.get("reattach"):
+        attached(attached() + [{"image-path": os.path.realpath(args[1]),
+                                "system-entities": [{"dev-entry": "/dev/disk91"}]}])
 """
 
 
@@ -443,7 +468,8 @@ def npm_env(folder, record, files, **plan):
     return {"PATH": str(folder) + os.pathsep + os.environ.get("PATH", ""),
             "FAKE_NPM": json.dumps({"record": str(record), "files": files, "node": node,
                                     "programs": str(folder / "programs"), "tools": str(folder / "tools.jsonl"),
-                                    "volumes": str(folder / "volumes"), **plan})}
+                                    "volumes": str(folder / "volumes"), "attached": str(folder / "attached.json"),
+                                    **plan})}
 
 
 def calls(record):
@@ -1666,6 +1692,11 @@ B_CHILDREN = {"ci": [{"program": "patch-package", "env": {"npm_lifecycle_event":
               "run build": [{"program": "electron-vite", "env": {"npm_lifecycle_event": "build"}}],
               r"exec .* --dir .*": [{"program": "electron-builder", "env": {"npm_lifecycle_event": "npx"}}]}
 READY = {"stage_b": {"status": "ready", "ready": True, "blockers": []}}
+# The image size dmg-builder 26.15.6's dmgbuild (dmg-builder@1.2.5, bundle 75c8a6c) gives the fake --dir app,
+# by its own build_dmg run offline on the same app with hdiutil intercepted, as dmg-builder's default contents
+# hold it: the app, and a link to /Applications. An oracle apart from staging_kib(), so both cannot be wrong
+# alike (review r2 S2).
+DMGBUILD_KIB = "157310K"
 
 
 class BHost:
@@ -1687,15 +1718,27 @@ class BHost:
         self.places = desktop.places(self.folder, home=base / "home" / "ci", tmp=base / "tmp")
 
     def run(self, receipt=READY, policy=None, plan=None, flow="macos", mounted=None, **kwargs):
-        """stage_b on this host with the fake npm, and the npm calls it made."""
+        """stage_b on this host with the fake npm, and the npm calls it made. The --dir app holds a folder
+        link, Contents/Current, as an Electron app's frameworks do. hdiutil and ditto are the fakes for this
+        process too, so nothing here ever reaches the real ones."""
         self.record.unlink(missing_ok=True)
         (self.bin / "tools.jsonl").unlink(missing_ok=True)
-        plan = {"files": B_FILES, "children": B_CHILDREN, **(plan or {})}
+        (self.bin / "attached.json").unlink(missing_ok=True)
+        contents = "dist/mac-arm64/Yuki.app/Contents"
+        plan = {"files": B_FILES, "children": B_CHILDREN,
+                "links": {r"exec .* --dir .*": [[f"{contents}/Current", str(self.repo / contents)]]}, **(plan or {})}
         env = npm_env(self.bin, self.record, plan.pop("files"), **plan)
         policy = policy or dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39)
-        artifact = desktop.stage_b(CARD, self.cfg, policy, self.places, receipt, cwd=self.repo, env=env,
-                                   mounted=mounted or (lambda: []), flow=flow, **kwargs)
+        with mock.patch.dict(os.environ, {"PATH": env["PATH"], "FAKE_NPM": env["FAKE_NPM"]}):
+            artifact = desktop.stage_b(CARD, self.cfg, policy, self.places, receipt, cwd=self.repo, env=env,
+                                       mounted=mounted or (lambda: []), flow=flow, **kwargs)
         return artifact, [c["args"] for c in calls(self.record)]
+
+    def attached(self):
+        """The backing files of the images the fake hdiutil holds attached."""
+        state = self.bin / "attached.json"
+        return [Path(image["image-path"]) for image in json.loads(state.read_text(encoding="utf-8"))] \
+            if state.exists() else []
 
     def outputs(self):
         return [name for name in desktop.OUTPUTS if os.path.lexists(self.repo / name)]
@@ -1759,11 +1802,9 @@ def b_green(ctx, base):
               [call[:2] if call[0] == "hdiutil" else call[:1] for call in tools],
               [["hdiutil", "create"], ["hdiutil", "attach"], ["ditto"], ["hdiutil", "detach"], ["hdiutil", "resize"],
                ["hdiutil", "convert"]])
-    app = 8192 + 8192  # the two files of the fake app, each rounded up to 4096
     created = next((call for call in tools if call[:2] == ["hdiutil", "create"]), [])
-    ctx.equal("the image is made at the size dmgbuild gives it, 1.2 x (the app's files + 128 MiB), in sectors",
-              created[created.index("-sectors") + 1] if "-sectors" in created else None,
-              str(-(-int(1.2 * (app + (128 << 20))) // 512)))
+    ctx.equal("the image is made at the size the locked dmgbuild gives this app (review r2 S2)",
+              created[created.index("-size") + 1] if "-size" in created else None, DMGBUILD_KIB)
     dmg = (artifact.get("packaging") or {}).get("dmg") or {}
     ctx.check("the probe records the image's staging apart from the host's increase, and its image detached",
               dmg.get("status") == "run" and type(dmg.get("staging_bytes")) is int and dmg["staging_bytes"] > 0
@@ -2106,9 +2147,9 @@ def b_dmg(ctx, base):
         artifact, ran = host.run(policy=policy)
     packaging = artifact.get("packaging") or {}
     dmg, folder = packaging.get("dmg") or {}, packaging.get("dir") or {}
-    app = 8192 + 8192  # the two files of the fake app, each rounded up to 4096
-    staging = -(-int(1.2 * (app + (128 << 20))) // 512) * 512
-    ctx.equal("the --dir app is measured as hdiutil would copy it", folder.get("app_bytes_4k"), app)
+    app = 8192 + 8192  # the two files of the fake app, each rounded up to 4096; dmgbuild counts no folder link
+    staging = int(DMGBUILD_KIB[:-1]) * 1024
+    ctx.equal("the --dir app is measured as dmgbuild sums it", folder.get("app_bytes_4k"), app)
     ctx.equal("without room for its estimate the hdiutil probe stays pending with the estimate and K16's refused "
               "precheck", [dmg.get("status"), dmg.get("estimate_bytes"), rounds(artifact)[-1:], host.tools()],
               [desktop.PENDING, staging + app, [("dmg", "fail")], []])
@@ -2361,6 +2402,52 @@ def b_mounts(ctx, base):
     ctx.check("a mount state that cannot be read turns stage B red, with its outputs handled and its artifact written",
               artifact.get("status") == "red" and "hdiutil info failed" in b_problems(artifact) and host.outputs() == [],
               {"artifact": artifact.get("raised") or b_problems(artifact), "outputs": host.outputs()})
+    host.clear()
+
+
+@k00
+def b_own_images(ctx, base):
+    """Stage B detaches only the image it attached itself and can still name by its backing file and its
+    disk; any other image backed in dist keeps dist and turns stage B red. The probe copies the app in only
+    once the image's mount point lies outside every root K16 measures (review r2 B3)."""
+    host = BHost(base, "b-own-images")
+    state, dist = host.bin / "attached.json", host.repo / "dist"
+
+    def theirs():  # an image another process attaches in dist once the package round has made it
+        if dist.exists() and not any(p.name == "unrelated.dmg" for p in host.attached()):
+            images = json.loads(state.read_text(encoding="utf-8")) if state.exists() else []
+            state.write_text(json.dumps(images + [{"image-path": os.path.realpath(dist / "unrelated.dmg"),
+                                                   "system-entities": [{"dev-entry": "/dev/disk77"}]}]))
+        return host.attached()
+    artifact, _ = host.run(mounted=theirs)
+    detached = [call for call in host.tools() if call[:2] == ["hdiutil", "detach"]]
+    ctx.check("an image this run did not attach is never detached: dist stays and stage B is red",
+              not any("/dev/disk77" in call for call in detached) and dist.exists()
+              and artifact.get("status") == "red" and "attached" in str(left(artifact).get("dist")),
+              {"detached": detached, "left": left(artifact), "problems": b_problems(artifact)})
+    state.unlink(missing_ok=True)
+    host.clear()
+    artifact, _ = host.run(mounted=host.attached, plan={"reattach": True})
+    detached = [call for call in host.tools() if call[:2] == ["hdiutil", "detach"]]
+    ctx.check("the staging image attached again on another disk once this run detached it is not this run's: "
+              "dist stays and stage B is red",
+              not any("/dev/disk91" in call for call in detached) and dist.exists() and artifact.get("status") == "red",
+              {"detached": detached, "left": left(artifact), "problems": b_problems(artifact)})
+    state.unlink(missing_ok=True)
+    host.clear()
+    artifact, _ = host.run(mounted=host.attached, plan={"tool_sleep": {"ditto": 5}}, timeouts={"hdiutil staging": 2})
+    ctx.check("the staging image a timed-out probe left attached is this run's: its disk is detached by force and "
+              "dist removed", ["hdiutil", "detach", "-force", "/dev/disk90"] in host.tools() and not dist.exists()
+              and host.attached() == [] and "timed out" in b_problems(artifact),
+              {"tools": host.tools(), "left": left(artifact), "problems": b_problems(artifact)})
+    host.clear()
+    inside_root = Path(host.cfg["env_root"]) / "volumes"
+    artifact, _ = host.run(mounted=host.attached, plan={"volumes": str(inside_root)})
+    ctx.check("a mount point inside a root K16 measures gets no copy of the app, and stage B is red",
+              not any(call[0] == "ditto" for call in host.tools()) and artifact.get("status") == "red"
+              and host.attached() == [] and "mount point" in b_problems(artifact),
+              {"tools": host.tools(), "problems": b_problems(artifact)})
+    shutil.rmtree(inside_root, ignore_errors=True)
     host.clear()
 
 
