@@ -2426,6 +2426,47 @@ def b_interrupt(ctx, base):
 
 
 @k00
+def b_step_interrupt(ctx, base):
+    """Ctrl-C in the middle of a step, once npm ci exited but before the card ended its group: the group is
+    ended and confirmed gone before anything is removed, and a group not confirmed gone keeps the outputs;
+    the interrupted run's K16 record, what it measured so far, is in the saved artifact (review r3 B3). On
+    Windows a step runs in a job: b_job_wait."""
+    if os.name == "nt":
+        return
+    host = BHost(base, "b-step-interrupt")
+    real_exit, real_gone, asked = desktop.exit_code, desktop.gone, []
+
+    def interrupted(link, timeout):
+        code = real_exit(link, timeout)
+        if not asked:
+            raise KeyboardInterrupt  # npm ci exited; its group is the keeper's until the card ends it
+        return code
+
+    def unconfirmed(group, grace=None):  # the first group asked about is not seen to end in time
+        asked.append(group)
+        return False if len(asked) == 1 else real_gone(group, grace)
+    saved, raised = [], False
+    with mock.patch.object(desktop, "exit_code", interrupted), mock.patch.object(desktop, "gone", unconfirmed):
+        try:
+            host.run(flow="linux", save=saved.append)
+        except KeyboardInterrupt:
+            raised = True
+    artifact = saved[0] if saved else {}
+    ctx.check("Ctrl-C during npm ci asks whether its group has ended, and a group not confirmed gone keeps the "
+              "outputs, named, and propagates", raised and len(asked) >= 1 and "node_modules" in host.outputs()
+              and "still runs" in str(left(artifact).get("node_modules")),
+              {"raised": raised, "asked": len(asked), "outputs": host.outputs(), "left": left(artifact)})
+    cold = next((run for run in artifact.get("runs") or [] if run.get("run") == "cold"), {})
+    k16 = cold.get("k16") or {}
+    ctx.check("the cold run interrupted mid-step is in the saved artifact with its K16 record, red",
+              run_names(artifact) == ["cold"] and cold.get("status") == "red" and type(k16.get("peak_observed")) is int
+              and type(k16.get("pre_stage")) is int and "interrupted" in str(k16.get("problems")),
+              {"runs": run_names(artifact), "status": cold.get("status"), "k16": {k: k16.get(k) for k in (
+                  "pre_stage", "peak_observed", "problems")}})
+    host.clear()
+
+
+@k00
 def b_baselines(ctx, base):
     """Stage B judges the checkout cold and lists it only once it holds the slot, and compares it with that
     list before it releases the slot: what an earlier holder left while stage B waited is not stage B's to
@@ -3066,14 +3107,25 @@ def b_card_death(ctx, base):
 
 class FakeJobKernel:
     """kernel32 as run_in_job() calls it on a step's job: each query answers the next active-process count
-    of live, then 0; every call is recorded."""
+    of live, then 0, and a termination answers terminated; every call is recorded, a job's limits by the
+    information class and the limit flags they set."""
 
-    def __init__(self, live):
-        self.live, self.calls = list(live), []
+    def __init__(self, live, terminated=True):
+        self.live, self.terminated, self.calls = list(live), terminated, []
+
+        def limits(job, kind, info, size):  # a function, so that its signature may be set as on kernel32's
+            flags = int.from_bytes(bytes(getattr(info, "_obj", info))[16:20], "little")  # LimitFlags
+            self.calls.append(("limits", kind, flags))
+            return True
+        self.SetInformationJobObject = limits
+
+    def CreateJobObjectW(self, security, name):
+        self.calls.append("create")
+        return "job"
 
     def TerminateJobObject(self, job, code):
         self.calls.append("terminate")
-        return True
+        return self.terminated
 
     def QueryInformationJobObject(self, job, kind, info, size, returned):
         count = self.live.pop(0) if self.live else 0
@@ -3086,32 +3138,90 @@ class FakeJobKernel:
         return True
 
 
+class FakeStep:
+    """A step's leader as run_in_job() waits on it, each wait recorded with its timeout: the first is
+    interrupted when interrupt says so, a bounded one times out, an unbounded one returns."""
+    stdin = stdout = stderr = None
+    pid, returncode = 4242, 0
+
+    def __init__(self, interrupt=False):
+        self.interrupt, self.waits = interrupt, []
+
+    def wait(self, timeout=None):
+        self.waits.append(timeout)
+        if self.interrupt and len(self.waits) == 1:
+            raise KeyboardInterrupt
+        if timeout is not None:
+            raise subprocess.TimeoutExpired("step", timeout)
+        return 0
+
+    def kill(self):
+        pass
+
+
 @k00
 def b_job_wait(ctx, base):
     """On Windows a step's job is terminated and then waited on until no process of it is active, not only
-    its leader: one still cancelling its I/O may outlive the leader. Simulated here with a kernel that
-    reports the job's active processes; a real job only on hjw (review r2 B5)."""
+    its leader: one still cancelling its I/O may outlive the leader. Every wait after the termination shares
+    GROUP_GRACE, a termination that fails included, and an interrupt propagates only once the job is
+    confirmed empty, else as Running. The job is set to end what it holds once its last handle closes before
+    the step runs, so a card that dies takes its step with it. Simulated here with a kernel that reports the
+    job's active processes; a real job only on hjw (review r2 B5, r3 B4)."""
     step = getattr(desktop, "run_in_job", None)
-    results = []
-    for live in ([3, 1], [1] * 10 ** 6):
-        kernel = FakeJobKernel(live)
 
+    def run(kernel, process=None):
+        """run_in_job on kernel, its step a real Python that exits at once, or process; what it raised or
+        returned."""
         def started(command, options, outer=None):
-            return subprocess.Popen([sys.executable, "-c", "pass"], **options), "job"
+            return process or subprocess.Popen([sys.executable, "-c", "pass"], **options), "job"
         with mock.patch.object(budget, "_win", lambda: (ctypes, None, kernel)), \
                 mock.patch.object(budget, "start_in_job", started), \
+                mock.patch.object(desktop, "start_in_job", started, create=True), \
                 mock.patch.object(budget, "on_path", lambda command, env: command), \
                 mock.patch.object(desktop, "GROUP_GRACE", 0.5):
             try:
-                done = step(["npm", "ci"], cwd=base, env=dict(os.environ), timeout=30, lease=None)
-                results.append(("returned", done.returncode, kernel.calls))
-            except Exception as error:
-                results.append((type(error).__name__, None, kernel.calls[:6]))
+                return step(["npm", "ci"], cwd=base, env=dict(os.environ), timeout=30, lease=None)
+            except BaseException as error:  # Ctrl-C included
+                return error
+    results = []
+    for live in ([3, 1], [1] * 10 ** 6):
+        kernel = FakeJobKernel(live)
+        done = run(kernel)
+        results.append(("returned", done.returncode, kernel.calls) if not isinstance(done, BaseException)
+                       else (type(done).__name__, None, kernel.calls[:6]))
     ctx.equal("a step's job is terminated, then waited on until it has no active process, then closed",
               results[0], ("returned", 0, ["terminate", 3, 1, 0, "close"]))
     ctx.check("a job with a process still active GROUP_GRACE seconds after it was terminated raises Running",
               results[1][0] == "Running" and results[1][2][:2] == ["terminate", 1] and "close" in kernel.calls,
               results[1])
+    leader, kernel = FakeStep(), FakeJobKernel([1] * 10 ** 6, terminated=False)
+    done = run(kernel, leader)
+    ctx.check("a termination that fails is no reason to wait without end: the leader is waited on within "
+              "GROUP_GRACE, the job closed, and Running raised (review r3 B4)",
+              type(done).__name__ == "Running" and None not in leader.waits and "close" in kernel.calls,
+              {"raised": type(done).__name__, "waits": leader.waits, "calls": kernel.calls[:6]})
+    leader, kernel = FakeStep(interrupt=True), FakeJobKernel([1] * 10 ** 6)
+    done = run(kernel, leader)
+    ctx.check("Ctrl-C during a step terminates its job first, and a job not confirmed empty raises Running, "
+              "which carries the interrupt on (review r3 B4)",
+              type(done).__name__ == "Running" and isinstance(getattr(done, "interrupt", None), KeyboardInterrupt)
+              and None not in leader.waits and kernel.calls[:1] == ["terminate"] and "close" in kernel.calls,
+              {"raised": type(done).__name__, "waits": leader.waits, "calls": kernel.calls[:6]})
+    kernel = FakeJobKernel([])
+
+    def popen(command, creationflags=0, **options):
+        kernel.calls.append(("start", creationflags & 0x4))  # CREATE_SUSPENDED
+        return FakeStep()
+    with mock.patch.object(budget, "_win", lambda: (ctypes, None, kernel)), \
+            mock.patch.object(subprocess, "Popen", popen), \
+            mock.patch.object(budget, "join_jobs", lambda jobs, pid: kernel.calls.append(("resume", jobs))), \
+            mock.patch.object(budget, "on_path", lambda command, env: command), \
+            mock.patch.object(desktop, "GROUP_GRACE", 0.5):
+        with contextlib.suppress(BaseException):
+            step(["npm", "ci"], cwd=base, env=dict(os.environ), timeout=30, lease=None)
+    ctx.equal("the step's own job ends every process in it once its last handle closes, set before the step is "
+              "resumed (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE through JobObjectExtendedLimitInformation; review r3 B4)",
+              kernel.calls[:4], ["create", ("limits", 9, 0x2000), ("start", 0x4), ("resume", ["job"])])
 
 
 FAKE_PYTHON = """import json, os, sys
