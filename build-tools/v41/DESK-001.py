@@ -396,18 +396,15 @@ for code in matching(plan.get("exit", {})):
 # attached, resize shrinks the image and convert writes the compressed one. plan["fail"] maps a pattern
 # the whole call matches ("hdiutil detach .*") to the code it exits with instead; plan["tool_sleep"] makes
 # a tool take that many seconds; plan["reattach"] has convert leave the staging image attached again, on
-# /dev/disk91, as another process would.
+# /dev/disk91, as another process would; plan["reused"] names an image that, at the first detach, has
+# taken /dev/disk90 once the staging image was detached elsewhere; plan["unlisted"] has attach leave the
+# staging image unlisted, as one detached elsewhere at once.
 FAKE_TOOL = """import json, os, plistlib, re, shutil, sys, time
 plan = json.loads(os.environ["FAKE_NPM"])
 tool = os.path.basename(sys.argv[0]).split(".")[0]
 args = sys.argv[1:]
 with open(plan["tools"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps({"tool": tool, "args": args}) + "\\n")
-for pattern, code in plan.get("fail", {}).items():
-    if re.fullmatch(pattern, " ".join([tool] + args)):
-        sys.exit(code)
-time.sleep(plan.get("tool_sleep", {}).get(tool, 0))
-mount = os.path.join(plan["volumes"], "DESK001")
 
 
 def attached(images=None):
@@ -421,6 +418,16 @@ def attached(images=None):
         return []
 
 
+if plan.get("reused") and args[:1] == ["detach"] and not os.path.exists(plan["attached"] + ".reused"):
+    attached([{"image-path": plan["reused"], "system-entities": [{"dev-entry": "/dev/disk90"}]}])
+    open(plan["attached"] + ".reused", "w").close()
+for pattern, code in plan.get("fail", {}).items():
+    if re.fullmatch(pattern, " ".join([tool] + args)):
+        sys.exit(code)
+time.sleep(plan.get("tool_sleep", {}).get(tool, 0))
+mount = os.path.join(plan["volumes"], "DESK001")
+
+
 if tool == "ditto":
     shutil.copytree(args[0], args[1], symlinks=True)
 elif args[0] == "create":
@@ -430,7 +437,8 @@ elif args[0] == "attach":
     os.makedirs(mount, exist_ok=True)
     entities = [{"dev-entry": "/dev/disk90", "content-hint": "GUID_partition_scheme"},
                 {"dev-entry": "/dev/disk90s1", "content-hint": "Apple_HFS", "mount-point": mount}]
-    attached(attached() + [{"image-path": os.path.realpath(args[-1]), "system-entities": entities}])
+    if not plan.get("unlisted"):
+        attached(attached() + [{"image-path": os.path.realpath(args[-1]), "system-entities": entities}])
     sys.stdout.buffer.write(plistlib.dumps({"system-entities": entities}))
 elif args[0] == "detach":
     attached([image for image in attached()
@@ -1733,6 +1741,7 @@ class BHost:
         self.record.unlink(missing_ok=True)
         (self.bin / "tools.jsonl").unlink(missing_ok=True)
         (self.bin / "attached.json").unlink(missing_ok=True)
+        (self.bin / "attached.json.reused").unlink(missing_ok=True)
         contents = "dist/mac-arm64/Yuki.app/Contents"
         plan = {"files": B_FILES, "children": B_CHILDREN,
                 "links": {r"exec .* --dir .*": [[f"{contents}/Current", str(self.repo / contents)]]}, **(plan or {})}
@@ -1807,10 +1816,11 @@ def b_green(ctx, base):
               "--publish" in package and package[package.index("--publish") + 1] == "never"
               and "identity: null" in config and "notarize: false" in config)
     tools = host.tools()
-    ctx.equal("the probe makes the image, attaches it, copies the app in, detaches, shrinks and compresses it",
+    ctx.equal("the probe makes the image, attaches it, copies the app in and detaches it, each once hdiutil info still "
+              "lists the image there, then shrinks and compresses it (review r3 B5)",
               [call[:2] if call[0] == "hdiutil" else call[:1] for call in tools],
-              [["hdiutil", "create"], ["hdiutil", "attach"], ["ditto"], ["hdiutil", "detach"], ["hdiutil", "resize"],
-               ["hdiutil", "convert"]])
+              [["hdiutil", "create"], ["hdiutil", "attach"], ["hdiutil", "info"], ["ditto"], ["hdiutil", "info"],
+               ["hdiutil", "detach"], ["hdiutil", "resize"], ["hdiutil", "convert"]])
     created = next((call for call in tools if call[:2] == ["hdiutil", "create"]), [])
     ctx.equal("the image is made at the size the locked dmgbuild gives this app (review r2 S2)",
               created[created.index("-size") + 1] if "-size" in created else None, DMGBUILD_KIB)
@@ -2617,6 +2627,20 @@ def b_own_images(ctx, base):
               and host.attached() == [] and "mount point" in b_problems(artifact),
               {"tools": host.tools(), "problems": b_problems(artifact)})
     shutil.rmtree(inside_root, ignore_errors=True)
+    host.clear()
+    other = str(host.bin / "other.dmg")
+    artifact, _ = host.run(mounted=host.attached, plan={"reused": other, "fail": {"hdiutil detach /dev/disk90": 16}})
+    ctx.check("a busy disk whose image was detached elsewhere and whose number another image took is never detached "
+              "again, by force least of all: that image stays attached and stage B is red (review r3 B5)",
+              ["hdiutil", "detach", "-force", "/dev/disk90"] not in host.tools()
+              and [str(path) for path in host.attached()] == [other] and artifact.get("status") == "red",
+              {"tools": host.tools(), "attached": host.attached(), "problems": b_problems(artifact)})
+    state.unlink(missing_ok=True)
+    host.clear()
+    artifact, _ = host.run(mounted=host.attached, plan={"unlisted": True})
+    ctx.check("a staging image hdiutil info no longer lists at its mount point gets no copy of the app, and stage B "
+              "is red (review r3 B5)", not any(call[0] == "ditto" for call in host.tools())
+              and artifact.get("status") == "red", {"tools": host.tools(), "problems": b_problems(artifact)})
     host.clear()
 
 
