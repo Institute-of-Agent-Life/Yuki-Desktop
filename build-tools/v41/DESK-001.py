@@ -670,6 +670,8 @@ def stage_a_in_slot(ctx, base):
     or a repository git cannot list is a blocker (review B9)."""
     folder, cfg = fake_host(base, "slot", env_root=True)
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    write(folder / "desktop/notes.md", b"an untracked file\n")
+    write(folder / "desktop/out/report.txt", b"an ignored file\n")
     places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
 
     def run(cfg=cfg, token=None, policy=None, **kwargs):
@@ -696,6 +698,13 @@ def stage_a_in_slot(ctx, base):
     ctx.check("a sparseimage left in the separate env root is a blocker",
               not receipt["stage_b"]["ready"] and any("left.sparseimage" in b for b in receipt["stage_b"]["blockers"]))
     image.unlink()
+    stray = folder / "desktop/stray.sparseimage"
+    write(stray, b"x" * 64)
+    receipt = run()[0]["desktop-slot-receipt.json"]
+    ctx.equal("a sparseimage left untracked in a checkout is the only blocker",
+              [receipt["stage_b"]["ready"], [b for b in receipt["stage_b"]["blockers"] if "stray.sparseimage" not in b]],
+              [False, []])
+    stray.unlink()
     holder = budget.Lease(cfg["lock"], "core:suite", POLICY)
     holder.acquire(timeout=0)
     try:
