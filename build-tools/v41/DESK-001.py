@@ -3024,31 +3024,68 @@ GLASS_CHILDREN = [{"program": "npm", "env": {"npm_lifecycle_event": "prepare", "
                   {"program": "tsc", "env": {"npm_lifecycle_event": "build", "npm_package_name": "glass"}}]
 
 
+# npm-registry-fetch's line in npm's debug log for pacote's codeload tarball of glass, with its HTTP status.
+GLASS_FETCH = "12 http fetch GET {} https://codeload.github.com/example/glass/tar.gz/" + "0e" * 20 + " 120ms (cache miss)\n"
+
+
 @k00
 def b_git_prepare(ctx, base):
-    """The cold round records each git dependency package-lock.json locks and the prepare script pacote runs
-    on its source, and holds its Node children to the env root as every other: a prepare that never ran
-    with the probe leaves where it writes unproven, and stage B red (review r2 B9)."""
+    """The cold round records, once npm ci has passed, each git dependency package-lock.json locks, the
+    prepare script pacote runs on its source, the children that script must start, and how npm fetched it
+    by npm's debug log, and holds its Node children to the env root as every other: a prepare that never ran
+    with the probe leaves where it writes unproven, and stage B red, as does an installed package.json that
+    cannot be read. Each step records its own peak, npm ci's apart from the run's (review r2 B9, r3 B8, S1)."""
     host = BHost(base, "b-git-prepare", registered=False)
     (host.repo / "package-lock.json").write_text(json.dumps(GLASS_LOCK, indent=2) + "\n", encoding="utf-8")
-    files = dict(B_FILES, ci=B_FILES["ci"] + [["node_modules/glass/package.json", json.dumps(GLASS)]])
+    manifest = ["node_modules/glass/package.json", json.dumps(GLASS)]
+    files = dict(B_FILES, ci=B_FILES["ci"] + [manifest])
     artifact, _ = host.run(flow="linux", plan={"files": files})
     ctx.check("a git dependency whose prepare never ran with the probe turns stage B red",
               artifact.get("status") == "red" and "prepare" in b_problems(artifact) and "glass" in b_problems(artifact),
               b_problems(artifact))
+    host.clear()
     children = dict(B_CHILDREN, ci=B_CHILDREN["ci"] + GLASS_CHILDREN)
-    artifact, _ = host.run(flow="linux", plan={"files": files, "children": children})
-    ci = next((s for s in (artifact.get("runs") or [{}])[0].get("steps", []) if s.get("step") == "npm ci"), {})
-    programs = {(p.get("program"), p.get("event")) for p in (ci.get("children") or {}).get("programs", [])}
-    ctx.check("with its prepare run the cold round is green, and records the dependency, its prepare and its "
-              "children", artifact.get("status") == "green"
+    sampled = dict(bhost_policy(), observation=dict(FAST["observation"], interval_seconds=0.1))
+    fetched = dict(files, ci=files["ci"] + [["$npm_config_logs_dir/fake-debug-0.log", GLASS_FETCH.format(200)]])
+    artifact, _ = host.run(flow="linux", policy=sampled, plan={"files": fetched, "children": children})
+    cold = (artifact.get("runs") or [{}])[0]
+    ci = next((s for s in cold.get("steps", []) if s.get("step") == "npm ci"), {})
+    programs = {(p.get("program"), p.get("event"), p.get("package"))
+                for p in (ci.get("children") or {}).get("programs", [])}
+    ctx.check("with its prepare run the cold round is green, and records, from npm ci's own result, the dependency, "
+              "its prepare, the children that must run for it, and that npm fetched its tarball", artifact.get("status") == "green"
               and ci.get("git_dependencies") == [{"package": "glass", "path": "node_modules/glass",
                                                   "resolved": GLASS_LOCK["packages"]["node_modules/glass"]["resolved"],
-                                                  "prepare": "npm run build"}]
-              and any(event == "prepare" and "npm" in name for name, event in programs if name)
-              and any(event == "build" and "tsc" in name for name, event in programs if name),
+                                                  "prepare": "npm run build", "expects": [["prepare", "npm"], ["build", "tsc"]],
+                                                  "fetched": {"method": "tarball", "requests": [
+                                                      GLASS_FETCH.format(200).split(" http fetch ")[1].rsplit(" 120ms")[0]]}}],
               {"status": artifact.get("status"), "problems": b_problems(artifact),
-               "git_dependencies": ci.get("git_dependencies"), "programs": sorted(programs, key=str)})
+               "git_dependencies": ci.get("git_dependencies")})
+    ctx.check("each child of the dependency's prepare keeps its package in the step's summary (review r3 B8)",
+              any(event == "prepare" and "npm" in name and package == "glass" for name, event, package in programs if name)
+              and any(event == "build" and "tsc" in name and package == "glass" for name, event, package in programs if name),
+              sorted(programs, key=str))
+    peak, run_peak = ci.get("peak_observed"), (cold.get("k16") or {}).get("peak_observed")
+    ctx.check("npm ci records its own peak, of the observations made while it ran, apart from the run's (review r3 S1)",
+              type(peak) is int and type(run_peak) is int and peak <= run_peak
+              and all("peak_observed" in step for step in cold.get("steps", [])),
+              {"npm ci": peak, "run": run_peak, "steps": [(s.get("step"), s.get("peak_observed")) for s in cold.get("steps", [])]})
+    failed = dict(files, ci=files["ci"] + [["$npm_config_logs_dir/fake-debug-0.log", GLASS_FETCH.format(404)]])
+    artifact, _ = host.run(flow="linux", plan={"files": failed, "children": children})
+    ci = next((s for s in (artifact.get("runs") or [{}])[0].get("steps", []) if s.get("step") == "npm ci"), {})
+    ctx.equal("a tarball npm could not fetch, on which pacote clones the repository, is recorded as fetched with git "
+              "(review r3 S1)", [d.get("fetched", {}).get("method") for d in ci.get("git_dependencies") or []], ["git"])
+    later = dict(files, **{"run build": B_FILES["run build"] + [["node_modules/glass/package.json", "{}"]]})
+    artifact, _ = host.run(flow="linux", plan={"files": later})
+    ctx.check("a package.json a later step changes takes nothing from what npm ci installed: the prepare that never "
+              "ran with the probe still turns stage B red (review r3 B8)",
+              artifact.get("status") == "red" and "glass's prepare" in b_problems(artifact), b_problems(artifact))
+    host.clear()
+    artifact, _ = host.run(flow="linux", plan={"files": B_FILES})
+    ctx.check("a git dependency npm ci installed without a package.json turns stage B red, named (review r3 B8)",
+              artifact.get("status") == "red" and "node_modules/glass" in b_problems(artifact)
+              and "package.json" in b_problems(artifact), b_problems(artifact))
+    host.clear()
 
 
 @k00
