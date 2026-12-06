@@ -23,6 +23,7 @@ import platform as pyplatform
 import plistlib
 import posixpath
 import re
+import shlex
 import signal
 import socket
 import stat
@@ -1083,8 +1084,75 @@ def routed(folder):
 
 # Inherited variables no build child gets: Node's compile cache and coverage folder, which name where
 # every Node process writes, and NODE_OPTIONS, which may name more (--diagnostic-dir, --report-directory,
-# --cpu-prof-dir and the like) and which stage B sets to its probe alone.
+# --cpu-prof-dir and the like) and which stage B sets to its probe alone. No inherited GIT_ variable
+# reaches one either (git_env()).
 DROPPED = ("NODE_COMPILE_CACHE", "NODE_V8_COVERAGE", "NODE_OPTIONS")
+
+
+def git_env(folder):
+    """What git, and the ssh git runs, get in a build run with folder (routed()): npm 10.9.2's pacote runs
+    git for a git dependency, such as Desktop's meniscus-glass, when its tarball cannot be had, and git
+    falls back to ssh; both are native children the probe never sees, and @npmcli/git hands them npm's
+    own environment. No inherited GIT_ variable reaches them, so no trace target, configuration or
+    command of the parent's does; git reads the run home's configuration alone, never the system's, and
+    prompts for nothing; ssh reads no user configuration (OpenSSH finds ~/.ssh through the login account,
+    whatever HOME says), keeps a host key it accepts in the run home, never the login account's
+    known_hosts, and shares no connection. A dependency's commit is pinned in package-lock.json, so the
+    content does not rest on the key."""
+    ssh = Path(folder) / "home/.ssh"
+
+    def quoted(path):  # git runs the command through a shell, on Windows too
+        return "'" + Path(path).as_posix().replace("'", "'\\''") + "'"
+    return {"GIT_CONFIG_GLOBAL": str(Path(folder) / "home/.gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_SSH_COMMAND": f"ssh -F {quoted(ssh / 'config')} -o UserKnownHostsFile={quoted(ssh / 'known_hosts')} "
+                               "-o StrictHostKeyChecking=accept-new -o UpdateHostKeys=no -o ControlMaster=no "
+                               "-o ControlPath=none"}
+
+
+def make_home(folder):
+    """The run home's folders and the empty ssh configuration git_env() names, which ssh needs to exist."""
+    ssh = Path(folder) / "home/.ssh"
+    budget.make_real_dir(ssh)
+    (ssh / "config").write_text("# DESK-001 stage B: ssh reads no user configuration in a build run\n",
+                                encoding="utf-8")
+
+
+def git_problems(env, env_root, platform=None):
+    """Why git or the ssh it runs would, with env, read configuration or write outside env_root: a GIT_
+    variable git_env() does not set, the system's configuration, a global one outside, a prompt, or an
+    ssh command that is not git_env()'s kind: its configuration and known_hosts in env_root, no shared
+    connection."""
+    platform = platform or budget.platform_name()
+    ours = {norm(name) for name in git_env(".")}
+    problems = [f"{name} reaches git, which reads or writes where it says: {value}"
+                for name, value in env.items() if norm(name).startswith("git_") and norm(name) not in ours]
+    if lookup(env, "GIT_CONFIG_NOSYSTEM") != "1":
+        problems.append("git would read the system's configuration: GIT_CONFIG_NOSYSTEM is not 1")
+    if lookup(env, "GIT_TERMINAL_PROMPT") != "0":
+        problems.append("git could prompt: GIT_TERMINAL_PROMPT is not 0")
+    config = lookup(env, "GIT_CONFIG_GLOBAL")
+    if not within(config, env_root, platform):
+        problems.append(f"git's global configuration lies outside the controlled environment: {config}")
+    command = lookup(env, "GIT_SSH_COMMAND")
+    try:
+        words = shlex.split(command or "")
+    except ValueError:
+        words = []
+    options, files = {}, []
+    for index, word in enumerate(words[1:], 1):
+        value = words[index + 1] if index + 1 < len(words) else ""
+        if word == "-F":
+            files.append(value)
+        elif word.startswith("-o"):
+            key, _, setting = (word[2:] or value).partition("=")
+            options[key.lower()] = setting
+    known = options.get("userknownhostsfile", "").split()
+    if not (words[:1] == ["ssh"] and len(files) == 1 and within(files[0], env_root, platform) and known
+            and all(within(path, env_root, platform) for path in known) and options.get("controlpath") == "none"
+            and options.get("controlmaster") == "no" and options.get("stricthostkeychecking") in ("accept-new", "yes")):
+        problems.append(f"the ssh git runs would read or write outside the controlled environment: {command}")
+    return problems
 
 
 def norm(name):
@@ -1235,22 +1303,23 @@ def routing_problems(env, platform, env_root):
         value = lookup(env, name)
         if value is not None and not within(value, env_root, budget.platform_name()):
             problems.append(f"{name} names a place outside the controlled environment: {value}")
-    return problems
+    return problems + git_problems(env, env_root)
 
 
 def child_env(policy, cfg, env=None, platform=None, package=None, folder=None):
     """The environment npm runs with in a build run, and why it may not: every controlled variable of
-    yuki-core's policy, the host's toolchain settings, routed(folder) and FIXED, over this process's
-    environment without any variable node-gyp would take for its devdir over the controlled one, without
-    DROPPED and without SECRETS, then env. folder defaults to one in the controlled TMPDIR. Problems:
+    yuki-core's policy, the host's toolchain settings, routed(folder), FIXED and git_env(folder), over this
+    process's environment without any variable node-gyp would take for its devdir over the controlled one,
+    without DROPPED, any GIT_ variable and SECRETS, then env. folder defaults to one in the controlled TMPDIR. Problems:
     budget.check_env()'s, and every place a pinned tool would write outside the env root, node-gyp's
     devdir as it would take it with package, the variables npm adds for the package.json it runs
     (npm_package_env()), over that environment. The controlled directories are made, nothing else."""
     platform = platform or budget.platform_name()
     controlled = {**budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"]), **budget.toolchain_env(cfg)}
-    controlled.update(routed(folder or Path(controlled["TMPDIR"]) / "desktop-stage"), **FIXED)
+    folder = folder or Path(controlled["TMPDIR"]) / "desktop-stage"
+    controlled.update(routed(folder), **FIXED, **git_env(folder))
     names = {norm(name) for name in [*controlled, *DROPPED]}
-    inherited = {k: v for k, v in os.environ.items() if norm(k) not in names
+    inherited = {k: v for k, v in os.environ.items() if norm(k) not in names and not norm(k).startswith("git_")
                  and not any(pattern.match(norm(k)) for pattern in DEVDIR) and not SECRETS.match(k)}
     child = {**inherited, **controlled, **(env or {})}
     required = policy["required_env"]
@@ -1312,9 +1381,9 @@ CHILD_RECORDS = "DESK001_CHILD_RECORDS"  # where the probe writes a Node child's
 # sets, Node's own that DROPPED keeps from it, and K16's shared roots in the env root (yuki-core's
 # controlled_env), which a script could still point elsewhere.
 PLACES = (*routed(".").keys(), "NODE_COMPILE_CACHE", "NODE_V8_COVERAGE", "CARGO_TARGET_DIR", "CARGO_HOME",
-          "UV_CACHE_DIR", "PIP_CACHE_DIR", "YUKI_E2E_OUTPUT")
+          "UV_CACHE_DIR", "PIP_CACHE_DIR", "YUKI_E2E_OUTPUT", "GIT_CONFIG_GLOBAL")
 # The variables a Node child of a build reports: those, node-gyp's devdir as npm hands a package's config,
-# and the script and package npm runs it for.
+# the script and package npm runs it for, and every GIT_ one, which the git it may run inherits.
 CHILD_NAMES = (*PLACES, "npm_package_config_node_gyp_devdir", "npm_lifecycle_event", "npm_package_name")
 # Loaded into every Node process of a build run through NODE_OPTIONS, npm's own and every script's,
 # postinstall included. A record is padded to whole 4 KiB blocks, so its size never depends on a
@@ -1328,7 +1397,7 @@ PROBE = ("'use strict'\n"
          f"    const wanted = new Set({json.dumps([norm(name) for name in CHILD_NAMES])})\n"
          "    const env = {}\n"
          "    for (const [name, value] of Object.entries(process.env))\n"
-         "      if (wanted.has(name.toLowerCase().replace(/-/g, '_'))) env[name] = value\n"
+         "      if (wanted.has(name.toLowerCase().replace(/-/g, '_')) || /^git_/i.test(name)) env[name] = value\n"
          "    let text = JSON.stringify({pid: process.pid, ppid: process.ppid, argv: process.argv.slice(1, 3), env,\n"
          "                               tmpdir: os.tmpdir(), homedir: os.homedir()})\n"
          "    text += ' '.repeat((4096 - (Buffer.byteLength(text) % 4096)) % 4096)\n"
@@ -1411,11 +1480,13 @@ def script_programs(script):
     return list(dict.fromkeys(found))
 
 
-def expected_children(command, package):
+def expected_children(command, package, cwd=None):
     """(script, program) of every child npm must start for command, by package's scripts: npm ci runs the
     root package's install scripts, npm run X runs preX, X and postX. Each program the script starts runs
     as a Node child with npm_lifecycle_event set to that script. npm exec ... -- X runs X itself, as
-    npm 10's libnpmexec does, with npm_lifecycle_event npx."""
+    npm 10's libnpmexec does, with npm_lifecycle_event npx. npm ci in cwd also prepares each git
+    dependency (git_dependencies()): (script, program, its package name) of its prepare script and of
+    each npm run that script makes."""
     scripts = package.get("scripts") if isinstance(package.get("scripts"), dict) else {}
     args = list(command[1:])
     if args[:1] == ["exec"] and "--" in args[:-1]:
@@ -1426,13 +1497,43 @@ def expected_children(command, package):
         events = [event for event in ("pre" + args[1], args[1], "post" + args[1]) if event in scripts]
     else:
         events = []
-    return [(event, name) for event in events for name in script_programs(scripts[event])]
+    found = [(event, name) for event in events for name in script_programs(scripts[event])]
+    if args[:1] == ["ci"] and cwd is not None:
+        for dependency in git_dependencies(cwd):
+            theirs = dependency["scripts"]
+            if "prepare" not in theirs:
+                continue
+            runs = ["prepare"] + [event for target in re.findall(r"\bnpm run ([\w:.-]+)", theirs["prepare"])
+                                  for event in ("pre" + target, target, "post" + target) if event in theirs]
+            found += [(event, name, dependency["name"]) for event in runs for name in script_programs(theirs[event])]
+    return found
+
+
+def git_dependencies(cwd):
+    """Each git dependency package-lock.json in cwd locks, which pacote fetches and prepares from its
+    source: its path under node_modules, its resolved spec, and the name and scripts of the package.json
+    npm installed there."""
+    lock = Path(cwd) / "package-lock.json"
+    try:
+        packages = json.loads(lock.read_text(encoding="utf-8")).get("packages") or {}
+    except (OSError, ValueError, AttributeError):
+        return []
+    found = []
+    for path, entry in packages.items():
+        resolved = str((entry or {}).get("resolved") or "") if isinstance(entry, dict) else ""
+        if path.startswith("node_modules/") and resolved.startswith(("git+", "git:", "github:")):
+            installed, _ = package_json(Path(cwd) / path)
+            scripts = installed.get("scripts") if isinstance(installed.get("scripts"), dict) else {}
+            found.append({"path": path, "resolved": resolved, "scripts": scripts,
+                          "name": installed.get("name") or path.rsplit("node_modules/", 1)[-1]})
+    return found
 
 
 def child_problems(records, env_root, platform, expected=()):
     """Why the Node children of one build step did not keep every cache and temporary in the env root:
-    a place one reported outside it, no child reported at all, or a program the step's scripts start
-    that never ran with the probe, whose caches would then be unproven."""
+    a place one reported outside it, git variables one would hand the git it runs (git_problems()), no
+    child reported at all, or a program the step's scripts start that never ran with the probe, whose
+    caches would then be unproven. expected: (script, program) or (script, program, package)."""
     problems = [] if records else ["no child process reported where it keeps caches and temporaries"]
     for record in records:
         event = lookup(record.get("env") or {}, "npm_lifecycle_event")
@@ -1440,10 +1541,13 @@ def child_problems(records, env_root, platform, expected=()):
             if not within(path, env_root, platform):
                 problems.append(f"a child escapes the controlled roots: {program(record)} ({event or 'npm'}) "
                                 f"keeps {place} at {path}")
-    for event, name in expected:
+        problems += [f"a child would hand git what escapes the controlled roots: {program(record)} "
+                     f"({event or 'npm'}): {problem}" for problem in git_problems(record.get("env") or {}, env_root, platform)]
+    for event, name, *package in expected:
         if not any(lookup(r.get("env") or {}, "npm_lifecycle_event") == event and runs_program(r, name)
-                   for r in records):
-            problems.append(f"no child of the {event} script ran {name} with the probe: where it writes is unproven")
+                   and (not package or lookup(r.get("env") or {}, "npm_package_name") == package[0]) for r in records):
+            whose = f"{package[0]}'s " if package else ""
+            problems.append(f"no child of {whose}{event} script ran {name} with the probe: where it writes is unproven")
     return list(dict.fromkeys(problems))
 
 
@@ -1685,7 +1789,7 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
     refused += unsafe
     key = str.upper if os.name == "nt" else str
     environment = {variable: child.get(key(variable))
-                   for variable in [*policy["controlled_env"], *routed(folder), *FIXED]}
+                   for variable in [*policy["controlled_env"], *routed(folder), *FIXED, *git_env(folder)]}
     result = {"status": "red", "problems": [], "record": None, "steps": [], "environment": environment, "sizes": {},
               "finished": None, "running": None}
     if refused:
@@ -1751,6 +1855,7 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
     def work():
         for sub in ("tmp", "home", "children"):
             budget.make_real_dir(folder / sub)
+        make_home(folder)
         if node:
             probe = folder / "child-probe.cjs"
             probe.write_text(PROBE, encoding="utf-8")
@@ -1769,8 +1874,12 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
             if node:
                 records.extend(child_records(folder / "children" / str(index)) for index in range(len(result["steps"])))
                 for (label, command, _), entry, (found, unread) in zip(steps, result["steps"], records):
-                    expected = expected_children(command, package) if entry.get("exit_code") == 0 else ()
+                    expected = expected_children(command, package, cwd) if entry.get("exit_code") == 0 else ()
                     entry["children"] = children_summary(found, unread, cwd, here)
+                    if not callable(command) and list(command[1:2]) == ["ci"]:
+                        entry["git_dependencies"] = [{"package": d["name"], "path": d["path"], "resolved": d["resolved"],
+                                                      "prepare": d["scripts"].get("prepare")}
+                                                     for d in git_dependencies(cwd)]
                     judged.extend(f"{label}: {problem}"
                                   for problem in child_problems(found, cfg["env_root"], here, expected))
                     judged.extend([f"{label}: {unread} child records could not be read"] if unread else [])

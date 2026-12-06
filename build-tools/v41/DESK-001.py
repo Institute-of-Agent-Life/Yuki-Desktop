@@ -2772,15 +2772,17 @@ def b_git(ctx, base):
     ssh = shutil.which("ssh")
     if ssh:
         words = shlex.split(child.get("GIT_SSH_COMMAND") or "ssh", posix=True)
-        done = subprocess.run([*words, "-G", "github.com"], env=child, capture_output=True, timeout=30)
+        done = subprocess.run([*words, "-G", "github.com"], env=child, capture_output=True, timeout=30,
+                              stdin=subprocess.DEVNULL)
         settings = dict(line.split(" ", 1) for line in done.stdout.decode("utf-8", "replace").splitlines() if " " in line)
         known = settings.get("userknownhostsfile", "").split()
         ctx.check("the ssh git runs, as ssh -G reads that environment, keeps host keys only in the run's folder, "
                   "accepts a new one there alone and shares no connection",
                   done.returncode == 0 and known and all(inside(path, run) for path in known)
-                  and settings.get("controlpath") == "none" and settings.get("controlmaster") in ("false", "no")
+                  and settings.get("controlpath") in (None, "none")  # ssh -G prints no ControlPath=none
+                  and settings.get("controlmaster") in ("false", "no") and settings.get("updatehostkeys") in ("false", "no")
                   and settings.get("stricthostkeychecking") in ("accept-new", "true", "yes"),
-                  {"known": known, "controlpath": settings.get("controlpath"),
+                  {"known": known, "controlpath": settings.get("controlpath"), "updatehostkeys": settings.get("updatehostkeys"),
                    "strict": settings.get("stricthostkeychecking"),
                    "stderr": done.stderr.decode("utf-8", "replace")[-500:]})
     host = BHost(base, "b-git-run", registered=False)
