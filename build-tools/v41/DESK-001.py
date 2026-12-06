@@ -20,6 +20,7 @@ once the tools are loaded, so no check ever runs the whole case again."""
 
 import argparse
 import contextlib
+import ctypes
 import getpass
 import hashlib
 import json
@@ -27,6 +28,7 @@ import os
 import plistlib
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -2726,6 +2728,140 @@ def b_groups(ctx, base):
               (card.get("returned") or {}).get("alive") is False, card.get("returned"))
     ctx.equal("no process of the build writes in the checkout after stage B returned",
               [(card.get("returned") or {}).get("outputs"), (card.get("later") or {}).get("outputs")], [[], []])
+
+
+# A step whose direct child starts a process that runs on, notes its pid, then stays argv[2] seconds and
+# exits; and a card, its own process, that runs it through run_step in a slot it took, or in its runner's
+# slot when YUKI_V4_LEASE names one.
+LINGERING_STEP = """import os, subprocess, sys, time
+lingering = subprocess.Popen([sys.executable, "-c", "import time\\nwhile True:\\n    time.sleep(0.1)"])
+with open(sys.argv[1] + ".tmp", "w", encoding="utf-8") as handle:
+    handle.write(str(lingering.pid))
+os.replace(sys.argv[1] + ".tmp", sys.argv[1])
+time.sleep(float(sys.argv[2]))
+"""
+CARD_STEP = """import json, os, sys
+from pathlib import Path
+spec = json.loads(sys.argv[1])
+sys.path.insert(0, spec["tools"])
+import core_tools
+core_tools.load(Path(spec["folder"]))
+import budget, desktop
+cfg = budget.host(spec["roots"], spec["host"], Path(spec["folder"]))
+token = os.environ.get("YUKI_V4_LEASE")
+if token:
+    lease = desktop.Inherited(cfg["lock"], token, spec["policy"], budget.held_by(cfg["lock"], token, spec["policy"]))
+else:
+    lease = budget.Lease(cfg["lock"], "desktop:DESK-001", spec["policy"], cfg)
+    lease.acquire(timeout=0)
+desktop.run_step([sys.executable, "-c", spec["step"], spec["pid"], str(spec["stay"])], cwd=spec["folder"],
+                 env=dict(os.environ), timeout=120, lease=lease)
+"""
+
+
+@k00
+def b_card_death(ctx, base):
+    """A card that dies, in a slot it took or one it joined, takes every process of its running step with it:
+    killed while the step's direct child runs, and killed once that child has exited but before the card
+    ended the rest of its group, the window a keeper that exits with its child leaves open (review r2 B5)."""
+    if os.name == "nt":
+        return  # a Windows step runs in a job, which its holder's job or runner ends: b_job_wait
+    carried = base / "carried-death"
+    for path, data in TOOLS.files.items():
+        write(carried / path, data)
+    script = base / "card-step.py"
+    script.write_text(CARD_STEP, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in TOOL_VARS} | {"YUKI_CORE_TOOLS_DIR": str(carried)}
+    for slot in ("taken", "joined"):
+        for when, stay in (("while its child runs", 60), ("once its child has exited", 0.5)):
+            name = f"b-death-{slot}-{stay}".replace(".", "-")
+            folder, cfg = fake_host(base, name, repos=(), env_root=True)
+            pid_file = base / f"{name}.pid"
+            spec = {"tools": str(ROOT / "build-tools/v41"), "roots": fake_roots(name, ()), "host": name,
+                    "folder": str(folder), "policy": FAST, "step": LINGERING_STEP, "pid": str(pid_file), "stay": stay}
+            runner = None
+            if slot == "joined":
+                runner = budget.Lease(cfg["lock"], "runner", POLICY, cfg)
+                runner.acquire(timeout=0)
+            card = subprocess.Popen([sys.executable, "-I", str(script), json.dumps(spec)],
+                                    env=env | ({"YUKI_V4_LEASE": runner.token} if runner else {}),
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            lingering = group = None
+            try:
+                deadline = time.monotonic() + 60
+                while not pid_file.exists() and card.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                lingering = int(pid_file.read_text()) if pid_file.exists() else None
+                group = os.getpgid(lingering) if lingering else None
+                if stay < 1:
+                    card.send_signal(signal.SIGSTOP)  # the card cannot end the group once the child exits
+                    time.sleep(stay + 1.5)
+                card.kill()
+                card.wait()
+                deadline = time.monotonic() + 10
+                while lingering and budget.alive(lingering) and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                ctx.check(f"a card in a slot it {'took' if slot == 'taken' else 'joined'}, killed {when}, leaves no "
+                          "process of the step running", lingering is not None and not budget.alive(lingering),
+                          {"lingering": lingering, "alive": budget.alive(lingering) if lingering else None})
+            finally:
+                if card.poll() is None:
+                    card.kill()
+                    card.wait()
+                if group and group != os.getpgrp() and budget.group_alive(group):  # what a step left: never past this check
+                    os.killpg(group, signal.SIGKILL)
+                if runner is not None:
+                    runner.release()
+
+
+class FakeJobKernel:
+    """kernel32 as run_in_job() calls it on a step's job: each query answers the next active-process count
+    of live, then 0; every call is recorded."""
+
+    def __init__(self, live):
+        self.live, self.calls = list(live), []
+
+    def TerminateJobObject(self, job, code):
+        self.calls.append("terminate")
+        return True
+
+    def QueryInformationJobObject(self, job, kind, info, size, returned):
+        count = self.live.pop(0) if self.live else 0
+        self.calls.append(count)
+        ctypes.memmove(info, bytes(40) + count.to_bytes(4, "little") + bytes(4), 48)
+        return True
+
+    def CloseHandle(self, handle):
+        self.calls.append("close")
+        return True
+
+
+@k00
+def b_job_wait(ctx, base):
+    """On Windows a step's job is terminated and then waited on until no process of it is active, not only
+    its leader: one still cancelling its I/O may outlive the leader. Simulated here with a kernel that
+    reports the job's active processes; a real job only on hjw (review r2 B5)."""
+    step = getattr(desktop, "run_in_job", None)
+    results = []
+    for live in ([3, 1], [1] * 10 ** 6):
+        kernel = FakeJobKernel(live)
+
+        def started(command, options, outer=None):
+            return subprocess.Popen([sys.executable, "-c", "pass"], **options), "job"
+        with mock.patch.object(budget, "_win", lambda: (ctypes, None, kernel)), \
+                mock.patch.object(budget, "start_in_job", started), \
+                mock.patch.object(budget, "on_path", lambda command, env: command), \
+                mock.patch.object(desktop, "GROUP_GRACE", 0.5):
+            try:
+                done = step(["npm", "ci"], cwd=base, env=dict(os.environ), timeout=30, lease=None)
+                results.append(("returned", done.returncode, kernel.calls))
+            except Exception as error:
+                results.append((type(error).__name__, None, kernel.calls[:6]))
+    ctx.equal("a step's job is terminated, then waited on until it has no active process, then closed",
+              results[0], ("returned", 0, ["terminate", 3, 1, 0, "close"]))
+    ctx.check("a job with a process still active GROUP_GRACE seconds after it was terminated raises Running",
+              results[1][0] == "Running" and results[1][2][:2] == ["terminate", 1] and "close" in kernel.calls,
+              results[1])
 
 
 FAKE_PYTHON = """import json, os, sys
