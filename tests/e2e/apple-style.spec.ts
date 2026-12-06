@@ -373,7 +373,7 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
       expect.soft(bubble.glass, 'a bubble is content, not glass').toBeNull()
       expect.soft(bubble.rim, 'no lit rim').toBe('none')
       expect.soft(bubble.lift, 'no shadow').toBe('none')
-      expect.soft(bubble.filter, 'no lens').not.toMatch(/yuki-glass-/)
+      expect.soft(bubble.filter, 'no lens').not.toMatch(/meniscus-glass-/)
       if (opaque) {
         expect.soft(bubble.filter, 'opaque: no blur').toBe('none')
         expect.soft(alphaOf(bubble.fill), 'opaque: a solid fill').toBe(1)

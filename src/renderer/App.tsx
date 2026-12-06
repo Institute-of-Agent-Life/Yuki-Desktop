@@ -27,7 +27,7 @@ import { ApplicationMenu } from './components/ApplicationMenu'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from './i18n'
 import { backdropVariables, followBackdrop, keepBackdrop } from './materials/backdrop'
-import { dockToneLayer } from './materials/dock'
+import { dockToneLayer } from 'meniscus-glass'
 
 export function App({ boot }: { boot: BootInfo }) {
   const { t } = useTranslation(['workspace'])

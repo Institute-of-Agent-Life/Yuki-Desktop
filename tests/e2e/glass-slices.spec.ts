@@ -79,7 +79,7 @@ test('the same glass lights and bends its corners and edges alike at any size', 
     await page.waitForTimeout(400)
     const box = (await composer.boundingBox())!
     const pieces = await composer.evaluate((element) => {
-      const id = getComputedStyle(element).backdropFilter.match(/#(yuki-glass-\d+)/)![1]!
+      const id = getComputedStyle(element).backdropFilter.match(/#(meniscus-glass-\d+)/)![1]!
       return [...document.getElementById(id)!.querySelectorAll('feImage')].map((image) => ({
         result: image.getAttribute('result'),
         href: image.getAttribute('href'),

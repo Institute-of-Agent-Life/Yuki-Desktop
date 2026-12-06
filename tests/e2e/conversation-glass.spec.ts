@@ -372,7 +372,7 @@ test('the floating composer lets the conversation backdrop through in both theme
       return sample.getImageData(0, 0, 1, 1).data[3]! / 255
     })
 
-  // The macOS Dock's glass carries no tint: its colour is its filter's (materials/dock.ts).
+  // The macOS Dock's glass carries no tint: its colour is its filter's (meniscus-glass: dock.ts).
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate((value) => (document.documentElement.dataset.theme = value), theme)
     await expect(composer).toHaveCSS('backdrop-filter', /url\(/)

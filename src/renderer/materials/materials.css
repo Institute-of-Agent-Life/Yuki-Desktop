@@ -1,61 +1,10 @@
+@import 'meniscus-glass/glass.css';
+@import 'meniscus-glass/controls.css';
 /*
- * The glass tiers (docs/reports/2026-11-23-liquid-glass §15), the Dock's glass (materials/dock.ts).
- * They are declared on each pane, so the lens each pane was given (`--refract`, which also gives it
- * the Dock's colour and rim) is its own; glass with no filter of its own takes the colour alone
- * (`--glass-native`). Every one ends in the seal.
- *   regular: the sidebar, toolbars, the composer and cards: blurred a little, then bent (glass.ts).
- *   sheet: the same glass for panes that open over the page (dialogs, the palette, menus), blurred
- *     until the page's text beneath cannot be read through their own, and tinted
- *     (`--mat-sheet-glass`).
- *   lens: a control held under the finger, nearly clear.
- * No tint, hairline or shadow lies on the Dock's glass.
+ * The glass itself, its tiers, rim light and press glow are meniscus-glass's (glass.css), as are the
+ * switch, the segmented control and the slider (controls.css). Here: the window's pages over a
+ * picture of one's own, content's frost, and the materials without transparency.
  */
-:root {
-  --glass-native: url(#yuki-glass-tone-light);
-}
-:root[data-theme='dark'] {
-  --glass-native: url(#yuki-glass-tone-dark);
-}
-[data-glass] {
-  --glass-regular: blur(var(--glass-blur)) var(--refract, var(--glass-native)) var(--seal,);
-  --glass-sheet: blur(32px) var(--refract, var(--glass-native)) var(--seal,);
-  --glass-lens: blur(0.4px) var(--refract,) var(--seal,);
-}
-/*
- * Light catches a rim where the pointer is near (glass.ts: followPointer, which writes the
- * pointer's place only on the rims within its reach): white at 0.1 at the pointer, gone 100px
- * from it, laid on the rim's outermost pixel, so it lifts a few levels where it falls (over mid
- * grey +5 on a light rim's top, +9 on a dark one's) and reads as light on the edge, not a
- * spotlight. The tinted button lays it over
- * its own rim (Controls.module.css). Not where the glass is not glass.
- */
-[data-rim-light] {
-  --rim-light: radial-gradient(
-    circle 100px at var(--pointer-x) var(--pointer-y),
-    rgb(255 255 255 / 0.1),
-    transparent
-  );
-}
-:root:is([data-opaque='true'], [data-gpu-compositing='false']) [data-rim-light] {
-  --rim-light: none;
-}
-[data-glass][data-rim-light]::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: var(--line);
-  pointer-events: none;
-  background: var(--rim-light);
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-/* Increased contrast draws the glass's edge, which the Dock's glass otherwise shows by its rim. */
-:root[data-contrast='true'] [data-glass] {
-  box-shadow: 0 0 0 var(--line) var(--edge);
-}
 /* Over a picture of one's own, every page lies on it (App.module.css): no page colour of its own,
    but without transparency, where pages are solid and the picture is not shown. */
 :root[data-backdrop='custom']:not([data-opaque='true']) {
@@ -142,23 +91,4 @@
 }
 [data-opaque='true'][data-theme='dark'] {
   --scrim: rgba(0, 0, 0, 0.5);
-}
-[data-opaque='true'] [data-glass] {
-  backdrop-filter: none !important;
-}
-/* A pressed control glows where it is held: laid over it, not blended. A blend makes the nearest
-   stacking context an isolated group drawn apart (the workspace's main column, the settings),
-   and any glass in it then reads an empty backdrop instead of the window. */
-[data-press]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: var(--hp, 0);
-  background: radial-gradient(circle at var(--hx, 50%) var(--hy, 50%), var(--hl), transparent 72%);
-}
-html[data-control-drag],
-html[data-control-drag] * {
-  user-select: none !important;
 }

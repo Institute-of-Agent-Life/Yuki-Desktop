@@ -5,7 +5,7 @@ import type {
   PreferencesPatch,
 } from '../../shared/desktop'
 import { unwrap } from '../queries/client'
-import { dockColour } from './dock'
+import { frostPicture } from 'meniscus-glass'
 
 /*
  * A picture of the person's own behind the conversation (docs/reports/2026-11-23-liquid-glass
@@ -172,51 +172,22 @@ function followIn(backdrop: CustomBackdrop, theme: 'light' | 'dark') {
       void frost(radius)
     }
   }
-  // The picture blurred by `radius` of its own pixels and its colour raised as the glass raises it,
-  // made smaller first as far as the blur allows (what it removes is finer than any pixel it drops).
+  // The picture blurred once as the glass blurs it, in the Dock's colour (meniscus-glass: frost.ts),
+  // with the page's colour laid over it as much as it is dimmed (Conversation.module.css).
   const frost = async (radius: number) => {
-    const reduce = Math.max(1, Math.floor(radius / 4)),
-      width = Math.max(1, Math.round(image.naturalWidth / reduce)),
-      height = Math.max(1, Math.round(image.naturalHeight / reduce))
-    // What lies past its edges, for the blur to reach: itself again when tiled, else its edges'
-    // colour (a stretched copy under it).
-    const margin = Math.ceil((3 * radius) / reduce),
-      around = new OffscreenCanvas(width + 2 * margin, height + 2 * margin),
-      drawing = around.getContext('2d')!
-    drawing.imageSmoothingQuality = 'high'
-    if (backdrop.fit === 'tile')
-      for (const dx of [-width, 0, width])
-        for (const dy of [-height, 0, height])
-          drawing.drawImage(image, margin + dx, margin + dy, width, height)
-    else {
-      drawing.drawImage(image, 0, 0, around.width, around.height)
-      drawing.drawImage(image, margin, margin, width, height)
-    }
-    // The page's colour laid over it as much as it is dimmed (Conversation.module.css), before the
-    // glass takes its colour.
     const [r, g, b] = getComputedStyle(root)
       .getPropertyValue('--bg-content')
       .trim()
       .match(/[0-9a-f]{2}/gi)!
       .map((value) => parseInt(value, 16))
-    drawing.fillStyle = `rgb(${r} ${g} ${b} / ${shown.dim / 100})`
-    drawing.fillRect(0, 0, around.width, around.height)
-    const canvas = new OffscreenCanvas(width, height),
-      context = canvas.getContext('2d')!
-    context.filter = `blur(${radius / reduce}px)`
-    context.drawImage(around, -margin, -margin)
-    // The Dock's colour of the theme (dock.ts), as the glass's filter gives it.
-    const pixels = context.getImageData(0, 0, width, height),
-      data = pixels.data,
-      colour = dockColour(theme, Number(root.dataset.glassTint ?? 0.49))
-    for (let k = 0; k < data.length; k += 4) {
-      const [red, green, blue] = colour(data[k]!, data[k + 1]!, data[k + 2]!)
-      data[k] = red!
-      data[k + 1] = green!
-      data[k + 2] = blue!
-    }
-    context.putImageData(pixels, 0, 0)
-    const url = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }))
+    const picture = await frostPicture(image, {
+      radius,
+      tile: backdrop.fit === 'tile',
+      wash: [r!, g!, b!, shown.dim / 100],
+      theme,
+      tint: Number(root.dataset.glassTint ?? 0.49),
+    })
+    const url = URL.createObjectURL(picture)
     if (!live || radius !== frosted) return URL.revokeObjectURL(url)
     if (frostUrl) URL.revokeObjectURL(frostUrl)
     frostUrl = url

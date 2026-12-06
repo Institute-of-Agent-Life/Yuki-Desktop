@@ -20,7 +20,7 @@ export function dockGlass(pane: Locator): Promise<DockGlass> {
   return pane.evaluate(async (element) => {
     const style = getComputedStyle(element),
       backdrop = style.backdropFilter
-    const id = backdrop.match(/url\("?#(yuki-glass-[^")]+)/)?.[1]
+    const id = backdrop.match(/url\("?#(meniscus-glass-[^")]+)/)?.[1]
     const filter = id ? document.getElementById(id) : null
     const composite = filter?.querySelector('feComposite[in="rimGrey"]')
     let rim: DockGlass['rim'] = null
@@ -60,7 +60,9 @@ export function dockGlass(pane: Locator): Promise<DockGlass> {
 /** The rim's levels at points of the glass (CSS pixels from its top left), read off its map. */
 export function rimAt(pane: Locator, points: [number, number][]): Promise<number[]> {
   return pane.evaluate(async (element, points) => {
-    const id = getComputedStyle(element).backdropFilter.match(/url\("?#(yuki-glass-[^")]+)/)![1]!
+    const id = getComputedStyle(element).backdropFilter.match(
+      /url\("?#(meniscus-glass-[^")]+)/,
+    )![1]!
     const pieces = [...document.getElementById(id)!.querySelectorAll('feImage')].filter((node) =>
       node.getAttribute('result')!.startsWith('bevel-'),
     )
