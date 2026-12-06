@@ -3,6 +3,7 @@
   "format": 2,
   "dry_run": true,
   "deleted_bytes": 0,
+  "slot_recovery": null,
   "h_bytes": 3221225472,
   "precondition": "immediately before acting, re-measure each action and compare its fingerprint, recheck a checkout's lock, HEAD and status, re-hash every preserved receipt, re-probe open files; skip the action on any change",
   "open_probe": {
@@ -16,13 +17,13 @@
   "allocated_measured": true,
   "totals": {
     "reclaimable": 0,
-    "keep": 4035579904,
+    "keep": 4044791808,
     "needs_review": 24465887232,
     "by_kind": {
-      "git-metadata": 672530432,
+      "git-metadata": 681705472,
       "source": 85852160,
       "unknown": 44957696,
-      "worktree": 10031104,
+      "worktree": 10067968,
       "evidence": 1298137088,
       "desktop-image": 24214241280,
       "desktop-package": 2092302336,
@@ -30,9 +31,10 @@
       "cache": 83218432
     },
     "units": 48,
-    "all": 28501467136
+    "all": 28510679040,
+    "kept_by_other_names": 0
   },
-  "projected_after_bytes": 28501467136,
+  "projected_after_bytes": 28510679040,
   "blockers": [
     {
       "path": "{workspace}/.yuki-v41/archive/9c6c1258d47b4f87/Yuki-Desktop/dist/application-menu-candidates-cd0efd7-hfs.sparseimage",
@@ -186,14 +188,14 @@
       "path": "{workspace}/Yuki-Desktop/.git",
       "kind": "git-metadata",
       "action": "keep",
-      "bytes": 672530432,
+      "bytes": 681705472,
       "reasons": [],
       "preserve": [],
       "fingerprint": {
-        "files": 4899,
-        "logical_bytes": 50604620,
-        "newest_mtime_ns": 1796521986280000000,
-        "identity": "91980785ca522a648a80e9ab27ac23b19b937f94894a9fc56c04261399bbac32"
+        "files": 4969,
+        "logical_bytes": 50929568,
+        "newest_mtime_ns": 1796526384950000000,
+        "identity": "28f1cbd40c73970aa588634322df571df640f38ebb694099cd06c5d8c21d1b0b"
       },
       "scope": "checkout"
     },
@@ -342,7 +344,7 @@
       "path": "{home}/.yuki-v41/worktrees/desk-001",
       "kind": "worktree",
       "action": "keep",
-      "bytes": 10031104,
+      "bytes": 10067968,
       "reasons": [
         "card-worktree",
         "unmerged"
@@ -350,13 +352,13 @@
       "preserve": [],
       "fingerprint": {
         "files": 647,
-        "logical_bytes": 8526149,
-        "newest_mtime_ns": 1796521964103361041,
-        "identity": "9b9a3ba1109236262f2c5fdfed8b792dbe91671a91026b5178b9a380d8142476"
+        "logical_bytes": 8562206,
+        "newest_mtime_ns": 1796526322609112166,
+        "identity": "dfda155672751d675cf821452f124a23f061f428cba14275c142e9c1c343ccd4"
       },
       "git": {
         "repo": "{workspace}/Yuki-Desktop",
-        "head": "5ea874209a09c609afc286df5b0c5c50cd09a100",
+        "head": "bb45099020b16121efc625e07a5064c46fa983fa",
         "integration_refs": [
           "refs/remotes/origin/main"
         ]
@@ -1111,11 +1113,8 @@
   ],
   "card": "DESK-001",
   "receipts": {
-    "read": 3386,
+    "read": 3441,
     "unread": []
   },
-  "binding": {
-    "roots_sha256": "988a01177c63dda66bee806c2cb75952d6c210b45b6cc007c6de5d519e0f5f84",
-    "processes": []
-  }
+  "inventory_errors": []
 }
