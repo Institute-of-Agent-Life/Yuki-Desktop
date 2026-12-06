@@ -29,6 +29,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -2767,15 +2768,31 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             # The outputs a run kept for the next one and was judged red only after its cleanup, or that a
             # round refused before its stage began left, go in a K16 stage of their own: its post_cleanup is
             # the host's level after stage B.
+            # The removal is the stage's work, so its observations measure it; the stage's cleanup removes
+            # only when the work did not run, a host over H before the stage included.
+            calls, seen = [], threading.Event()
+
+            def observed():
+                calls.append(None)
+                if len(calls) >= 2:  # the stage measures once before its work: the second is in flight
+                    seen.set()
+                return measure()
+
+            def removal():
+                try:
+                    last()
+                finally:  # K16 needs an observation that overlaps the work, and removing little takes no time
+                    seen.wait(60)
             try:
-                budget.stage(f"{cfg['name']}:{card}:cleanup", lambda: None, measure, policy, lease=lease,
-                             cleanup=last, save=lambda record: cleanup.update(k16=record))
+                budget.stage(f"{cfg['name']}:{card}:cleanup", removal, observed, policy, lease=lease,
+                             cleanup=lambda: None if cleanup["final"] else last(),
+                             save=lambda record: cleanup.update(k16=record))
             except BaseException as error:  # interrupted again: the stage saved its record first
                 interrupted.append(error)
                 artifact["problems"].append(f"stage B's cleanup was interrupted: {type(error).__name__}")
             record = cleanup.get("k16") or {}
             cleanup["in_k16_stage"] = cleanup["final"] and isinstance(record.get("post_cleanup"), int) \
-                and not any(p.startswith("cleanup failed") for p in record.get("problems") or [])
+                and not any(p.startswith(("stage failed", "cleanup failed")) for p in record.get("problems") or [])
         if not cleanup["final"]:
             why = guard() or "stage B's final cleanup did not run"
             note([], [{"path": name, "why": why} for name in OUTPUTS if os.path.lexists(cwd / name)]
@@ -2842,16 +2859,18 @@ def stage_b_problems(artifact, policy):
         problems.append("stage B ran without a passing K16 precheck of desktop_build's allowance")
     problems += [f"the K16 precheck before the {c.get('round')} round observed the host over H: {c['pre_stage']} > {h}"
                  for c in checks if type(c.get("pre_stage")) is int and c["pre_stage"] > h]
-    refused = {c.get("round") for c in checks if c.get("status") == "fail"}
     flow = artifact.get("flow") or artifact.get("platform")
+    runs = artifact.get("runs") or []
+    names = [run.get("run") for run in runs]
+    packaging = artifact.get("packaging") or {}
+    problems += precheck_problems(checks, flow, names, packaging, policy)
+    last = {c.get("round", "cold"): c.get("status") for c in checks}  # a cold run rechecks after its reclaim
+    refused = {name for name, status in last.items() if status == "fail"}
     wanted = ["cold", "warm"]
     if flow == "macos" and "package" not in refused:
         wanted += ["package"] + ([] if "dmg" in refused else ["dmg"])
-    runs = artifact.get("runs") or []
-    names = [run.get("run") for run in runs]
     if names != wanted:
         problems.append(f"stage B ran {names}, not {wanted}")
-    packaging = artifact.get("packaging") or {}
     if flow == "macos":
         folder, dmg = packaging.get("dir") or {}, packaging.get("dmg") or {}
         if packaging.get("status") == "measured" and not (
@@ -2881,9 +2900,58 @@ def stage_b_problems(artifact, policy):
         values = [o.get("bytes") for o in final.get("observations") or [] if isinstance(o, dict)]
         if final.get("over_h") or any(type(v) is int and v > h for v in values):
             problems.append("the cleanup stage was over H")
+        problems += [f"the cleanup stage's record: {problem}" for problem in budget.validate(final, policy)]
+        if final.get("status") != "pass":
+            problems.append(f"the cleanup stage is {final.get('status')}: " + "; ".join(final.get("problems") or []))
     problems += [f"{entry.get('path')} was left: {entry.get('why')}"
                  for entry in (artifact.get("cleanup") or {}).get("left", [])]
     return list(dict.fromkeys(problems))
+
+
+PRECHECKED = ("cold", "package", "dmg")  # the rounds K16's precheck asks for, in the order they run
+
+
+def precheck_problems(checks, flow, names, packaging, policy):
+    """Why stage B's K16 prechecks, checks, do not hold for the rounds it ran, names: each a round of the
+    flow, in order, against the H of policy, with the bytes its round plans (desktop_build's allowance,
+    PACKAGE_BYTES, the hdiutil estimate of the measured app) and the status those give; every precheck
+    round that ran had a passing precheck of its own last, and none follows a refused one."""
+    h = policy["hard_limit_bytes"]
+    order = list(PRECHECKED) if flow == "macos" else ["cold"]
+    app = (packaging.get("dir") or {}).get("app_bytes_4k")
+    planned = {"cold": ((policy.get("categories") or {}).get("desktop_build") or {}).get("soft_guidance_bytes"),
+               "package": PACKAGE_BYTES,
+               "dmg": staging_kib(app) * 1024 + app if type(app) is int and app > 0 else None}
+    problems, seen, refused = [], [], None
+    for c in checks:
+        name = c.get("round", "cold")
+        if name not in order:
+            problems.append(f"a K16 precheck of a {name} round, which the {flow} flow does not have")
+            continue
+        if seen and order.index(name) < order.index(seen[-1]):
+            problems.append(f"the K16 precheck of the {name} round comes after the {seen[-1]} round's")
+        if refused and order.index(name) > order.index(refused):
+            problems.append(f"the K16 precheck of the {name} round comes after the {refused} round was refused")
+        seen.append(name)
+        if c.get("h_bytes") != h:
+            problems.append(f"the K16 precheck of the {name} round asked against {c.get('h_bytes')}, not H {h}")
+        if c.get("planned_bytes") != planned[name]:
+            problems.append(f"the K16 precheck of the {name} round planned {c.get('planned_bytes')} bytes, "
+                            f"not the round's {planned[name]}")
+        level, plan = c.get("pre_stage"), c.get("planned_bytes")
+        due = "pass" if type(level) is int and type(plan) is int and level + plan <= h else "fail"
+        if c.get("status") != due:
+            problems.append(f"the K16 precheck of the {name} round says {c.get('status')}, but {level} + {plan} "
+                            f"against H {h} is a {due}")
+        refused = name if due == "fail" and name != "cold" else refused
+    last = {c.get("round", "cold"): c.get("status") for c in checks}
+    problems += [f"the {name} round ran without a passing K16 precheck of its own"
+                 for name in PRECHECKED if name in names and last.get(name) != "pass"]
+    dmg = packaging.get("dmg") or {}
+    if "estimate_bytes" in dmg and dmg["estimate_bytes"] != planned["dmg"]:
+        problems.append(f"the hdiutil probe's estimate {dmg['estimate_bytes']} is not the measured app's "
+                        f"{planned['dmg']}")
+    return problems
 
 
 def receipt_with_b(receipt, built):
