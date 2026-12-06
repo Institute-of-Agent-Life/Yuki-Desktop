@@ -25,8 +25,6 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 CARD = "DESK-001"
 LOCK = ROOT / "ci/v4/core-tools.lock.json"
-INTEGRATION = "docs/taskbook/v4.1/audit/desktop-integration-lock.json"
-LEDGER = "docs/taskbook/v4.1/execution-ledger.json"
 ARTIFACTS = ("desktop-baseline-lock.json", "desktop-inventory-before-after.json", "desktop-cleanup-plan.json",
              "desktop-protected-evidence-index.json", "desktop-slot-receipt.json", "desktop-cold-warm-build.json")
 CHECKS = []
@@ -220,14 +218,16 @@ def dry_run_plan(ctx, base):
     folder, cfg = fake_host(base, "plan")
     repo, home, tmp = folder / "desktop", folder / "home", folder / "tmp"
     dist, gone = repo / "dist", folder / "archive/0123456789abcdef/Yuki-Desktop"
+    source = git(repo, "rev-parse", "--short=7", "HEAD")
     for path, data in {
         dist / "mounted.sparseimage": b"m" * 64,
         dist / "held-abc1234.zip": b"h" * 64,
         dist / "named.sparseimage": b"n" * 64,
         dist / "loose.sparseimage": b"l" * 64,
         dist / "named-def5678.zip": b"z" * 64,
-        dist / "loose-0123abc.zip": b"y" * 64,
-        repo / "docs/local/progress.md": "dist/named.sparseimage holds named-def5678.zip\n".encode(),
+        dist / f"loose-{source}.zip": b"y" * 64,
+        dist / "orphan-feedbee.zip": b"o" * 64,
+        repo / "docs/local/progress.md": "映像保存在dist/named.sparseimage後，named-def5678.zip的雜湊已核對\n".encode(),
         home / ".electron-gyp/42.11.15/include/node.h": b"h",
         home / ".npm/_cacache/index-v5/00": b"i",
         home / "Library/Application Support/yuki-desktop/desktop.sqlite3": b"s",
@@ -251,8 +251,9 @@ def dry_run_plan(ctx, base):
         "{workspace}/desktop/dist/named.sparseimage": ("review", "named-by-receipt"),
         "{workspace}/desktop/dist/loose.sparseimage": ("delete", "unmounted-image"),
         "{workspace}/desktop/dist/named-def5678.zip": ("keep", "named-by-receipt"),
-        "{workspace}/desktop/dist/loose-0123abc.zip": ("delete", "candidate-package"),
-        "{workspace}/desktop/docs/local": ("keep", "local-original"),
+        f"{{workspace}}/desktop/dist/loose-{source}.zip": ("delete", "candidate-package"),
+        "{workspace}/desktop/dist/orphan-feedbee.zip": ("review", "source-unknown"),
+        "{workspace}/desktop/docs": ("keep", "local-original"),  # git reports a folder holding only ignored files whole
         "{home}/.electron-gyp": ("delete", "escaped-cache"),
         "{home}/.npm": ("review", "shared-cache"),
         "{home}/Library/Application Support/yuki-desktop": ("keep", "product-data"),
@@ -483,13 +484,12 @@ def artifacts(ctx, out, core, workspace):
     policy, roots = budget.load_policy(), budget.load_roots()
     cfg = budget.host(roots, None, workspace)
     places = desktop.places(workspace)
-    pin = json.loads((core / INTEGRATION).read_text(encoding="utf-8"))["repositories"]["desktop"]
-    ledger = json.loads((core / LEDGER).read_text(encoding="utf-8"))
+    pin = json.loads((core / desktop.INTEGRATION).read_text(encoding="utf-8"))["repositories"]["desktop"]
     repo = cfg["repos"].get("desktop")
     generation = budget.Lease(cfg["lock"], "reader", policy).current() if Path(cfg["lock"]).is_dir() else -1
-    record = desktop.stage_a(CARD, cfg, policy, places, pin, ledger, lock, own=ROOT,
-                             accepted=json.loads(Path(os.environ["YUKI_V4_ACCEPTED_GAPS"]).read_text(encoding="utf-8"))
-                             if os.environ.get("YUKI_V4_ACCEPTED_GAPS") else None)
+    gaps = os.environ.get("YUKI_V4_ACCEPTED_GAPS")  # an operator's accepted open-file probe gaps, as clean.py takes
+    record = desktop.stage_a(CARD, cfg, policy, places, core, lock, ROOT,
+                             accepted=json.loads(Path(gaps).read_text(encoding="utf-8")) if gaps else None)
     for name in ARTIFACTS:
         data = record[name] if isinstance(record[name], bytes) else desktop.dump(record[name])
         (out / name).write_bytes(data)
@@ -502,8 +502,9 @@ def artifacts(ctx, out, core, workspace):
     ctx.equal("no protected item is planned for deletion",
               [a["path"] for a in plan["actions"]
                if a["action"] not in ("keep", "review") and set(a["reasons"]) & desktop.PROTECTED], [])
-    missing = [a["path"] for a in plan["actions"] if not Path(desktop.expand(a["path"], places)).exists()
-               and "absent" not in a["reasons"]]
+    missing = [a["path"] for a in plan["actions"] if "absent" not in a["reasons"] and not all(
+        os.path.lexists(path) for path in ([desktop.expand(a["path"], places).parent / m for m in a["members"]]
+                                           if a.get("members") else [desktop.expand(a["path"], places)]))]
     ctx.equal("every planned path still exists after the run", missing, [])
     baseline = json.loads(texts["desktop-baseline-lock.json"])
     if repo:
