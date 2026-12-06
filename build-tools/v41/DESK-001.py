@@ -2538,7 +2538,7 @@ def b_observations(ctx, base):
     ctx.check("a package round recorded as measured without its .app is refused",
               any(".app" in p for p in desktop.stage_b_problems(tampered, policy)))
     files = dict(B_FILES, **{r"exec .* --dir .*": [["dist/builder-debug.yml", 64]]})
-    artifact, _ = host.run(plan={"files": files})
+    artifact, _ = host.run(plan={"files": files, "links": {}})
     ctx.check("a --dir package that exits 0 and makes no .app turns stage B red",
               artifact.get("status") == "red" and (artifact.get("packaging") or {}).get("status") == "red"
               and ".app" in b_problems(artifact), {"packaging": artifact.get("packaging"), "problems": b_problems(artifact)})

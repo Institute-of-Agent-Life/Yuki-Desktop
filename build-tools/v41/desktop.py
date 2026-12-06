@@ -122,10 +122,13 @@ STEP_TIMEOUTS = {"npm ci": 1800, "npm run build": 900, "electron-builder --dir":
 # into the run's home 134,283,264, and its temporaries), and observations every 5 s may miss a short
 # peak, so at least 10% more, rounded up to whole 64 MiB: 640 MiB, a margin of 69,439,488 bytes (11.5%).
 PACKAGE_BYTES = 640 << 20
-# The hdiutil staging probe sizes its read-write image as dmg-builder 1.2.5's dmgbuild does (core.py):
-# 1.2 x (the app's files rounded up to 4 KiB + 128 MiB), in 512-byte sectors, HFS+ with dmgbuild's
-# catalog, allocation and extent clump sizes. hdiutil allocates the image whole when it makes it.
+# The hdiutil staging probe sizes its read-write image as dmg-builder 26.15.6's dmgbuild (dmg-builder@1.2.5,
+# bundle 75c8a6c, core.py build_dmg) does: 128 MiB, plus each file below the app rounded up to 4 KiB, plus 4 KiB
+# for each link of the image's contents (dmg-builder's default contents hold one, to /Applications), times
+# 1.2, in whole KiB; HFS+ with dmgbuild's catalog, allocation and extent clump sizes. hdiutil allocates the
+# image whole when it makes it.
 DMG_FLOOR = 128 << 20
+DMG_LINKS = 1
 DMG_FSARGS = "-c c=64,a=16,e=16"
 GROUP_GRACE = 30  # seconds the processes of an ended step may take to exit before cleanup is refused
 PENDING, NOT_RUN = "pending", "not run"
@@ -2016,19 +2019,19 @@ COLD = ("cold: the checkout holds no node_modules, no build output (out/main, ou
 
 
 def blocks(top):
-    """The bytes of every file and link below top, links not followed, each rounded up to 4 KiB: what
-    dmgbuild sizes its image by."""
+    """The bytes of the files below top, each rounded up to 4 KiB, as dmgbuild sums an app: os.walk's file
+    names, a link to a file among them and a link to a folder not, no link followed."""
     total = 0
     for folder, dirs, files in os.walk(top):
-        for name in files + [d for d in dirs if os.path.islink(os.path.join(folder, d))]:
+        for name in files:
             total += -(-os.lstat(os.path.join(folder, name)).st_size // 4096) * 4096
     return total
 
 
-def staging_sectors(app_bytes):
-    """The 512-byte sectors of the read-write image dmgbuild makes for an app whose files take app_bytes,
-    each rounded up to 4 KiB (blocks())."""
-    return -(-int(1.2 * (app_bytes + DMG_FLOOR)) // 512)
+def staging_kib(app_bytes):
+    """The KiB of the read-write image dmgbuild makes for an app whose files sum to app_bytes (blocks()), in
+    its own arithmetic."""
+    return int(max((DMG_FLOOR + app_bytes + 4096 * DMG_LINKS) * 1.2 / 1024, 1024))
 
 
 def shell_config(root):
@@ -2253,27 +2256,13 @@ def _remove_by_path(top, path, blocked):
         budget.inventory_remove(path)  # a link or junction itself, or a file, read-only ones included
 
 
-def detach_images(paths):
-    """On macOS, detach by force every whole disk hdiutil info names for an attached image backed by one
-    of paths, and say what each detach answered."""
-    wanted = {os.path.realpath(path) for path in paths}
-    listing = subprocess.run(["hdiutil", "info", "-plist"], capture_output=True, check=True, timeout=120).stdout
-    answers = []
-    for image in plistlib.loads(listing).get("images", []):
-        if os.path.realpath(image.get("image-path", "")) not in wanted:
-            continue
-        for entity in image.get("system-entities", []):
-            device = entity.get("dev-entry", "")
-            if re.fullmatch(r"/dev/disk\d+", device):
-                done = subprocess.run(["hdiutil", "detach", "-force", device], capture_output=True, timeout=120)
-                answers.append({"device": device, "exit_code": done.returncode})
-    return answers
-
-
-def attached_in(mounted, tops):
-    """{label: why} for each folder of tops, {label: folder}, that backs an attached disk image, read
-    from mounted(); on macOS this run's own images there are first detached by force (detach_images()).
-    When the mount state cannot be read every one of tops is named: an image there cannot be ruled out."""
+def attached_in(mounted, tops, own=(), run=None):
+    """{label: why} for each folder of tops, {label: folder}, that backs an attached disk image, read from
+    mounted(). An image this run attached and has not detached, an entry of own ({"image": its backing file
+    resolved, "device": the whole disk its attach named, "detached"}), is first detached by force through
+    run(argv), and only while hdiutil info still lists that backing file on that disk; any other image is
+    never touched, and keeps its folder. When the mount state cannot be read every one of tops is named:
+    an image there cannot be ruled out."""
     here = budget.platform_name()
 
     def read():
@@ -2281,14 +2270,24 @@ def attached_in(mounted, tops):
         return {label: [image for image in images if within(image, top, here)] for label, top in tops.items()}
     try:
         found = read()
-        if here == "macos" and any(found.values()):
-            detach_images([image for images in found.values() for image in images])
+        listed = {os.path.realpath(image) for images in found.values() for image in images}
+        ours = [entry for entry in own if not entry.get("detached") and entry["image"] in listed]
+        if ours:
+            info = plistlib.loads(run(["hdiutil", "info", "-plist"]).stdout).get("images", [])
+            for entry in ours:
+                disks = {e.get("dev-entry") for image in info if os.path.realpath(image.get("image-path", ""))
+                         == entry["image"] for e in image.get("system-entities", [])}
+                if entry["device"] in disks:
+                    run(["hdiutil", "detach", "-force", entry["device"]])
+                    entry["detached"] = "forced"
             found = read()
     except Exception as error:
         why = (f"the mount state could not be read ({type(error).__name__}: {error}): it stays until no image "
                "backed in it can be attached")
         return {label: why for label in tops}
-    return {label: f"a disk image backed in it is attached: {shown(images[0])}"
+    mine = {entry["image"] for entry in own}
+    return {label: (f"a disk image backed in it is attached: {shown(images[0])}"
+                    + ("" if os.path.realpath(images[0]) in mine else "; this run did not attach it, so it is left"))
             for label, images in found.items() if images}
 
 
@@ -2433,6 +2432,14 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             / f"desktop-stage-b-{uuid.uuid4().hex[:12]}"
         allowance = int(policy["categories"]["desktop_build"]["soft_guidance_bytes"])
         cleanup, still, interrupted = artifact["cleanup"], [], []
+        own = []  # the images this run attached, for attached_in()
+
+        def hdiutil(argv):
+            """One hdiutil call of the cleanup, run as a step's command is (run_step())."""
+            done = run_step(argv, cwd=cwd, env={**os.environ, **(env or {})}, timeout=120, lease=lease)
+            if done.returncode:
+                raise StepFailed(argv, done)
+            return done
 
         def guard():
             """Why nothing may be deleted now, or None."""
@@ -2451,8 +2458,8 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             the stage's own folder."""
             def stop():
                 return (blocked() if blocked else None) or guard()
-            attached = attached_in(mounted, {"dist": cwd / "dist"}) if os.path.lexists(cwd / "dist") and not stop() \
-                else {}
+            attached = attached_in(mounted, {"dist": cwd / "dist"}, own, hdiutil) \
+                if os.path.lexists(cwd / "dist") and not stop() else {}
             removed, left = remove_paths(cwd, OUTPUTS, attempt, stop, attached)
             more, kept = remove_made(cwd, made, stop)
             removed, left = removed + more, left + kept
@@ -2515,9 +2522,9 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             shell once K16's precheck finds room for PACKAGE_BYTES, its cleanup keeping only the .app; then,
             once the package round is green to its last check, the hdiutil staging probe of that app once the
             precheck finds room for its estimate. The probe makes a read-write HFS+ image of the size dmgbuild
-            gives it (staging_sectors()), attaches it outside every measured root, copies the app in with ditto,
-            detaches it, shrinks it and compresses it as UDZO, all in dist, and its cleanup removes dist once no
-            image backed there is attached."""
+            gives it (staging_kib()), attaches it, copies the app in with ditto once its mount point lies outside
+            every root K16 measures, detaches it, shrinks it and compresses it as UDZO, all in dist, and its
+            cleanup removes dist once no image backed there is attached."""
             builder = ["npm", "exec", "--no", "--", "electron-builder"]
             if not precheck("package", PACKAGE_BYTES):
                 artifact["packaging"] = dict(refused_by("package", "the --dir package"),
@@ -2547,7 +2554,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                 names += [f"dist/{entry.name}" for entry in sorted(dist.iterdir())]
                 names += [f"{folder}/{entry.name}" for entry in sorted((cwd / folder).iterdir())]
                 names = [name for name in names if name not in (folder, app)]
-                removed, left = remove_paths(cwd, names, attempt, stop, attached_in(mounted, {"dist": dist}))
+                removed, left = remove_paths(cwd, names, attempt, stop, attached_in(mounted, {"dist": dist}, own, hdiutil))
                 more, kept = remove_made(cwd, [name for name in made if name != "dist"], stop)
                 removed, left = removed + more, left + kept
                 note(removed, left)
@@ -2569,13 +2576,13 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             if not (packaged and measured_app):
                 return
             app, files = cwd / decision["app"], decision["app_bytes_4k"]
-            sectors = staging_sectors(files)
-            dmg = {"app": decision["app"], "app_bytes_4k": files, "sectors": sectors,
-                   "staging_estimate_bytes": sectors * 512, "estimate_bytes": sectors * 512 + files, "h_bytes": h,
+            kib = staging_kib(files)
+            dmg = {"app": decision["app"], "app_bytes_4k": files, "size_kib": kib,
+                   "staging_estimate_bytes": kib * 1024, "estimate_bytes": kib * 1024 + files, "h_bytes": h,
                    "rule": "run the hdiutil probe only when K16's precheck finds the host's total with only the .app "
                            "kept, plus the estimate, at or under H: the read-write image dmgbuild would make, 1.2 x "
-                           "(the app's files rounded up to 4 KiB + 128 MiB) in 512-byte sectors, which hdiutil "
-                           "allocates whole, and a compressed copy no larger than the app"}
+                           "(128 MiB + the app's files rounded up to 4 KiB + 4 KiB for the /Applications link) in "
+                           "whole KiB, which hdiutil allocates whole, and a compressed copy no larger than the app"}
             artifact["packaging"]["dmg"] = dmg
             if not precheck("dmg", dmg["estimate_bytes"]):
                 dmg.update(refused_by("dmg", "the hdiutil probe"))
@@ -2604,13 +2611,21 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                                            if re.fullmatch(r"/dev/disk\d+", e.get("dev-entry", ""))), None))
                 if not staged["device"]:
                     raise RuntimeError("hdiutil attach named no whole disk for the staging image")
+                own.append({"image": os.path.realpath(image), "device": staged["device"], "detached": None})
                 try:
                     if not staged["mount_point"]:
                         raise RuntimeError("hdiutil attach named no mount point for the staging image")
+                    roots, unlisted = k16_paths(cfg)
+                    inside = [top for top in [*roots, cwd, *cfg["repos"].values()]
+                              if within(staged["mount_point"], top, here)]
+                    if unlisted or inside:  # ditto would write where K16 counts, or into the checkout
+                        raise RuntimeError(f"the staging image's mount point {shown(staged['mount_point'])} lies in "
+                                           f"{shown(inside[0]) if inside else 'a root K16 cannot list'}, which K16 "
+                                           "measures: the app was not copied in")
                     execute(["ditto", str(app), str(Path(staged["mount_point"]) / app.name)])
                     staged["staging_bytes"] = measured(image)["bytes"]
                 finally:
-                    staged["detach"] = detach(execute, staged["device"])
+                    staged["detach"] = own[-1]["detached"] = detach(execute, staged["device"])
                 return dict(staged)
 
             def finished(clean, blocked):
@@ -2621,7 +2636,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                     staged["detached_why"] = f"the mount state could not be read: {type(error).__name__}: {error}"
                 return last(clean, blocked)
             made_it = one("dmg", [
-                ("hdiutil create", ["hdiutil", "create", "-ov", "-sectors", str(sectors), "-fs", "HFS+", "-fsargs",
+                ("hdiutil create", ["hdiutil", "create", "-ov", "-size", f"{kib}K", "-fs", "HFS+", "-fsargs",
                                     DMG_FSARGS, "-volname", volume, str(image)]),
                 ("hdiutil staging", staging),
                 ("hdiutil resize", ["hdiutil", "resize", "-sectors", "min", str(image)]),
