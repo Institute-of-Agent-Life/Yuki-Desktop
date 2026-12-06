@@ -2710,6 +2710,36 @@ def b_package_room(ctx, base):
     ctx.equal("the judge accepts a stage B whose package round had no room", judged, [])
 
 
+    def judge(change):
+        tampered = json.loads(json.dumps(artifact))
+        change(tampered)
+        with mock.patch.object(desktop, "PACKAGE_BYTES", allowance + (128 << 20), create=True):
+            return desktop.stage_b_problems(tampered, policy)
+    found = {"no cleanup stage": judge(lambda a: a["cleanup"].pop("k16", None)),
+             "package measured": judge(lambda a: a["packaging"].update(
+                 status="measured", dir={"app": "ghost.app", "app_bytes_4k": 4096})),
+             "probe run": judge(lambda a: a["packaging"].update(dmg={"status": "run"}))}
+    ctx.check("the judge refuses such a stage B without the K16 record of the cleanup stage it needs, or with the "
+              "package or the hdiutil probe its refused precheck kept from running recorded as run (review r3 B11)",
+              all(found.values()), found)
+    real = budget.stage
+
+    def heavy(name, run, measure, policy, **kwargs):  # only the cleanup stage observes the host over H
+        if name.endswith(":cleanup"):
+            measure = lambda: policy["hard_limit_bytes"] + 1  # noqa: E731
+        return real(name, run, measure, policy, **kwargs)
+    host.clear()
+    with mock.patch.object(desktop, "PACKAGE_BYTES", allowance + (128 << 20), create=True), \
+            mock.patch.object(budget, "stage", heavy):
+        artifact, _ = host.run(policy=policy)
+    receipt = desktop.receipt_with_b(READY, artifact)
+    ctx.check("a cleanup stage over H turns stage B red by the judge's own reading, and the slot receipt with it "
+              "(review r3 B11)", artifact.get("status") == "red" and receipt["stage_b"].get("result") == "red"
+              and receipt["cold_warm_build"].get("status") == "red" and "cleanup stage" in b_problems(artifact),
+              {"status": artifact.get("status"), "receipt": receipt["stage_b"].get("result"),
+               "problems": b_problems(artifact)})
+
+
 @k00
 def b_observations(ctx, base):
     """Every host observation stage B makes counts for H, its prechecks' and the hdiutil probe's included,
