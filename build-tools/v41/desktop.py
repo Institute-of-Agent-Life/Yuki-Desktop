@@ -777,13 +777,16 @@ def k16_paths(cfg):
 
 
 def leftover_images(paths):
-    """Scratch disk images below paths, links not followed, and the folders that could not be read."""
+    """Scratch disk images at or below paths, links not followed, and the folders that could not be read.
+    A path that is a file is judged by its own name."""
     found, unreadable = [], []
     for top in map(Path, paths):
         if not os.path.lexists(top) or inventory.is_link(top):
             continue
         if top.suffix.lower() in SCRATCH_IMAGES:
             found.append(top)
+            continue
+        if not plain_dir(top):
             continue
         for folder, dirs, files in os.walk(top, onerror=lambda error: unreadable.append(error.filename)):
             found += [Path(folder) / name for name in files + dirs if Path(name).suffix.lower() in SCRATCH_IMAGES]
