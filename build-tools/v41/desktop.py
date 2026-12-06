@@ -955,26 +955,33 @@ def build_slot(cfg, policy, token, owner=OWNER):
     generation file says of its holder: pid, process start and start time, never its token or machine.
     Once the slot is released the record adds what its release marker says, so the run's own record
     shows it held and released that generation after a later holder has pruned the generation's files.
-    A slot that cannot be had is a blocker, and lease is None: nothing is measured without it."""
-    lease = None
+    A slot that cannot be had is a blocker, and lease is None: nothing is measured without it. A slot
+    taken whose setup then fails is still released, and the record names the release."""
+    lease = taken = None
     try:
         if token:
             holder = budget.held_by(cfg["lock"], token, policy)
             lease = Inherited(cfg["lock"], token, policy, holder)
             record = {"slot": "inherited", "holder": holder.get("owner"), "generation": holder.get("generation")}
         else:
-            lease = budget.Lease(cfg["lock"], owner, policy, cfg)
-            lease.acquire(timeout=policy["lease"].get("wait_seconds", 3600))
+            taken = budget.Lease(cfg["lock"], owner, policy, cfg)
+            taken.acquire(timeout=policy["lease"].get("wait_seconds", 3600))
+            lease = taken
             record = {"slot": "taken", "owner": owner, "generation": lease.generation, "recovery": lease.recovery,
                       "holder": lease_holder(lease)}
     except (budget.Busy, OSError) as error:
         lease, record = None, {"slot": "unavailable", "blocker": f"the host's build slot could not be had: {error}"}
+        if taken is not None and taken.held:  # acquire() holds the slot before it beats, recovers and logs
+            record["blocker"] += f" (generation {taken.generation} was taken, and is released)"
     try:
         yield record, (lease.still_held if lease is not None else lambda: False), lease
     finally:
-        if isinstance(lease, budget.Lease) and lease.held:
-            lease.release()
-            record["released"] = lease_release(lease)
+        if isinstance(taken, budget.Lease) and taken.held:
+            try:
+                taken.release()
+                record["released"] = lease_release(taken)
+            except OSError as error:
+                record["release_failed"] = f"{type(error).__name__}: {error}"
         elif isinstance(lease, Inherited) and lease.lost:
             record["lost"] = lease.lost
 
@@ -2066,7 +2073,7 @@ def checkout_names(top, skip=None):
             if here == top and name == ".git" or skip is not None and name == skip.name and path.resolve() == skip:
                 continue
             names.add(path.relative_to(top).as_posix())
-            if not os.path.islink(path):
+            if plain_dir(path):  # never into a link or junction: what lies beyond is not the checkout's
                 kept.append(name)
         dirs[:] = kept
         names.update((here / name).relative_to(top).as_posix() for name in files
@@ -2108,8 +2115,8 @@ def cold_blockers(cwd):
 
 def unmeasured(cfg, cwd):
     """Why budget.observe_host would not count what stage B makes in the checkout cwd, None when it would:
-    cwd lies in a root it walks, or is a registered repository or one of its linked worktrees, whose
-    ignored and untracked paths it walks."""
+    cwd lies in a root it walks, or in a registered repository or one of its linked worktrees, whose
+    ignored and untracked paths it walks; never in a repository's .git, which git status never lists."""
     here = budget.platform_name()
     if any(within(cwd, top, here) for top in cfg["measured"] if not str(top).startswith(budget.WSL)):
         return None
@@ -2118,7 +2125,9 @@ def unmeasured(cfg, cwd):
             trees = inventory.worktrees(repo) or []
         except Exception:  # a checkout git cannot list vouches for nothing
             trees = []
-        if any(within(cwd, place, here) for place in [repo, *[tree["worktree"] for tree in trees]]):
+        git = Path(repo) / ".git"
+        if any(within(cwd, place, here) and not within(cwd, git, here) and not within(place, git, here)
+               for place in [repo, *[tree["worktree"] for tree in trees]]):
             return None
     return (f"stage B would build in {shown(cwd)}, which lies in no root observe_host measures and is no "
             "registered checkout or worktree of one: its outputs would never count for H")
@@ -2406,10 +2415,11 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
         if lease is None:
             artifact["gate"]["blockers"].append(slot["blocker"])
             artifact["packaging"] = {"status": NOT_RUN, "why": "stage B did not start"}
+            taken.close()  # a slot taken whose setup failed is released here, so that its record names the release
             return publish()
         # Judged again now that the slot is this run's: what an earlier holder left while this run waited.
         try:
-            again = cold_blockers(cwd)
+            again = [why for why in [unmeasured(cfg, cwd)] if why] + cold_blockers(cwd)
             try:
                 again += [f"a disk image is attached: {shown(image)}" for image in mounted()]
             except Exception as error:
@@ -2703,11 +2713,12 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             note([], [{"path": name, "why": why} for name in OUTPUTS if os.path.lexists(cwd / name)]
                  + ([{"path": str(base), "why": why}] if os.path.lexists(base) else []))
         cleanup["slot_lost"] = lease.lost
-        # The checkout and package-lock.json as stage B leaves them, read before the slot is released.
+        # The checkout, its outputs and package-lock.json as stage B leaves them, read before the slot is
+        # released: once it is, what a later holder makes there is not stage B's.
         after = checkout_names(cwd, attempt)
+        cleanup["outputs_left"] = [name for name in OUTPUTS if os.path.lexists(cwd / name)]
         lock_after = sha256(lock_file.read_bytes()) if lock_file.is_file() else None
-    problems = [f"{name} was left in the checkout after stage B"
-                for name in OUTPUTS if os.path.lexists(cwd / name)]
+    problems = [f"{name} was left in the checkout after stage B" for name in cleanup["outputs_left"]]
     problems += [f"{name} was left in the checkout after stage B" for name in outermost(after - before)[:20]]
     problems += [f"{name} was in the checkout before stage B and is gone" for name in outermost(before - after)[:20]]
     problems += [f"{entry['path']} was left: {entry['why']}" for entry in cleanup["left"]]
