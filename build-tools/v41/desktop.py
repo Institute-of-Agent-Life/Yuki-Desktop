@@ -14,6 +14,7 @@ located() and targets(), never by its display text."""
 
 import contextlib
 import decimal
+import errno
 import hashlib
 import io
 import json
@@ -2346,8 +2347,9 @@ def remove_paths(cwd, names, attempt=None, blocked=lambda: None, held=None):
 
 
 def remove_made(cwd, made, blocked=lambda: None):
-    """Remove each folder of made, those holding OUTPUTS that the build made, once it is empty: never one
-    that is a link or junction, nor while blocked() names a reason."""
+    """Remove each folder of made, those holding OUTPUTS that the build made, by rmdir alone, so one that
+    is not empty, whatever arrived in it, stays: never one that is a link or junction, nor while blocked()
+    names a reason."""
     removed, left = [], []
     for name in made:
         folder = Path(cwd) / name
@@ -2357,15 +2359,36 @@ def remove_made(cwd, made, blocked=lambda: None):
                             f"{name} is a link, a junction or no folder: stage B never deletes through one")
         if why:
             left.append({"path": name, "why": why})
-        elif not any(folder.iterdir()):
-            try:
-                remove_tree(cwd, name, blocked)
+            continue
+        try:
+            if remove_empty(cwd, name):
                 removed.append({"path": name, "bytes": 0, "files": 0})
-            except Stopped as stopped:
-                left.append({"path": name, "why": str(stopped)})
-            except OSError as error:
-                left.append({"path": name, "why": f"{type(error).__name__}: {error}"})
+        except OSError as error:
+            left.append({"path": name, "why": f"{type(error).__name__}: {error}"})
     return removed, left
+
+
+def remove_empty(top, name):
+    """rmdir name, a relative POSIX path below the folder top, which is reached without links: False, and
+    the folder kept, when it is not empty."""
+    top = budget.real_dir(top)
+    try:
+        if os.name == "nt":
+            if linked_parent(top, name) is not None:
+                raise OSError(f"a folder above {name} is a link or junction")
+            os.rmdir(top / name)
+            return True
+        *parents, last = name.split("/")
+        fd = _descend(top, parents)
+        try:
+            os.rmdir(last, dir_fd=fd)
+        finally:
+            os.close(fd)
+    except OSError as error:
+        if error.errno in (errno.ENOTEMPTY, errno.EEXIST):
+            return False
+        raise
+    return True
 
 
 class Stopped(Exception):
@@ -2385,15 +2408,25 @@ def remove_tree(top, name, blocked):
         _remove_by_path(top, top / name, blocked)
         return
     *parents, last = name.split("/")
+    fd = _descend(top, parents)
+    try:
+        _remove_at(fd, last, blocked)
+    finally:
+        os.close(fd)
+
+
+def _descend(top, parents):
+    """POSIX: a descriptor of the folder parents names below top, each opened without following a link."""
     fd = os.open(top, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for part in parents:
             inner = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = inner
-        _remove_at(fd, last, blocked)
-    finally:
+    except BaseException:
         os.close(fd)
+        raise
+    return fd
 
 
 def _go_on(blocked):
@@ -2413,6 +2446,7 @@ def _remove_at(parent, name, blocked):
             if not os.path.samestat(os.fstat(fd), info):
                 raise OSError(f"{name} changed while it was removed")
             if info.st_mode & stat.S_IRWXU != stat.S_IRWXU:  # POSIX removes by the folder's permission
+                _go_on(blocked)  # which only a run still in the slot changes
                 os.fchmod(fd, stat.S_IMODE(info.st_mode) | stat.S_IRWXU)
             for entry in os.listdir(fd):
                 _remove_at(fd, entry, blocked)
@@ -2909,15 +2943,23 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             why = guard() or "stage B's final cleanup did not run"
             note([], [{"path": name, "why": why} for name in OUTPUTS if os.path.lexists(cwd / name)]
                  + ([{"path": str(base), "why": why}] if os.path.lexists(base) else []))
-        cleanup["slot_lost"] = lease.lost
         # The checkout, its outputs and package-lock.json as stage B leaves them, read before the slot is
         # released: once it is, what a later holder makes there is not stage B's.
         after = checkout_names(cwd, attempt)
         cleanup["outputs_left"] = [name for name in OUTPUTS if os.path.lexists(cwd / name)]
         lock_after = sha256(lock_file.read_bytes()) if lock_file.is_file() else None
-    problems = [f"{name} was left in the checkout after stage B" for name in cleanup["outputs_left"]]
-    problems += [f"{name} was left in the checkout after stage B" for name in outermost(after - before)[:20]]
-    problems += [f"{name} was in the checkout before stage B and is gone" for name in outermost(before - after)[:20]]
+        if not held():  # the listing may hold what a later holder wrote once the slot was lost
+            after = cleanup["outputs_left"] = None
+            cleanup["listing"] = (f"not stage B's: the build slot was lost ({lease.lost}), so the checkout may hold "
+                                  "what a later holder wrote")
+        cleanup["slot_lost"] = lease.lost
+    problems = [f"{name} was left in the checkout after stage B" for name in cleanup["outputs_left"] or []]
+    if after is None:
+        problems.append(f"the checkout's last listing is {cleanup['listing']}")
+    else:
+        problems += [f"{name} was left in the checkout after stage B" for name in outermost(after - before)[:20]]
+        problems += [f"{name} was in the checkout before stage B and is gone"
+                     for name in outermost(before - after)[:20]]
     problems += [f"{entry['path']} was left: {entry['why']}" for entry in cleanup["left"]]
     if cleanup["final"] and not cleanup["in_k16_stage"]:
         problems.append("the outputs were removed outside a K16 stage, so no post_cleanup measured it")
@@ -2926,7 +2968,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     if lock_after != lock_before:
         problems.append("package-lock.json changed during stage B")
     artifact["checkout"].update(package_lock_unchanged=lock_after == lock_before)
-    cleanup.update(listing_unchanged=after == before,
+    cleanup.update(listing_unchanged=None if after is None else after == before,
                    kept="nothing: every output and cache stage B made is regenerable from package-lock.json and the "
                         "source, and all of it is removed" if after == before else None)
     runs = artifact["runs"]
