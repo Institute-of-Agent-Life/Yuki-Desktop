@@ -1629,14 +1629,14 @@ class BHost:
         self.bin, self.record = fake_npm(self.folder), self.folder / "npm-record.jsonl"
         self.places = desktop.places(self.folder, home=base / "home" / "ci", tmp=base / "tmp")
 
-    def run(self, receipt=READY, policy=None, plan=None, platform="macos", mounted=None, **kwargs):
+    def run(self, receipt=READY, policy=None, plan=None, flow="macos", mounted=None, **kwargs):
         """stage_b on this host with the fake npm, and the npm calls it made."""
         self.record.unlink(missing_ok=True)
         plan = {"files": B_FILES, "children": B_CHILDREN, **(plan or {})}
         env = npm_env(self.bin, self.record, plan.pop("files"), **plan)
         policy = policy or dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39)
         artifact = desktop.stage_b(CARD, self.cfg, policy, self.places, receipt, cwd=self.repo, env=env,
-                                   mounted=mounted or (lambda: []), platform=platform, **kwargs)
+                                   mounted=mounted or (lambda: []), flow=flow, **kwargs)
         return artifact, [c["args"] for c in calls(self.record)]
 
     def outputs(self):
@@ -1723,7 +1723,7 @@ def b_measurements(ctx, base):
     """A stage-B record without one of the four measurements is no evidence: the judge refuses it, and a
     measurement that fails turns the stage red."""
     host = BHost(base, "b-measure")
-    artifact, _ = host.run(platform="linux")
+    artifact, _ = host.run(flow="linux")
     for key in ("pre_stage", "post_stage", "peak_observed", "post_cleanup"):
         for how, change in (("missing", lambda k16: k16.pop(key)), ("null", lambda k16: k16.update({key: None}))):
             tampered = json.loads(json.dumps(artifact))
@@ -1733,7 +1733,7 @@ def b_measurements(ctx, base):
 
     def broken():
         raise OSError("the walk could not finish")
-    failed, ran = host.run(platform="linux", measure=broken)
+    failed, ran = host.run(flow="linux", measure=broken)
     ctx.check("a measurement that fails turns stage B red before npm runs",
               failed.get("status") == "red" and ran == [] and "missing pre_stage" in b_problems(failed))
 
@@ -1764,11 +1764,11 @@ def b_escape(ctx, base):
         "a postinstall that never ran electron-builder with the probe": (
             dict(B_CHILDREN, ci=[{"program": "patch-package", "env": postinstall}]), "electron-builder")}
     for name, (children, needle) in cases.items():
-        artifact, _ = host.run(plan={"children": children}, platform="linux")
+        artifact, _ = host.run(plan={"children": children}, flow="linux")
         ctx.check(f"{name} turns stage B red", artifact.get("status") == "red" and needle in b_problems(artifact),
                   b_problems(artifact))
         ctx.equal(f"{name}: the cleanup still removes every output", host.outputs(), [])
-    artifact, _ = host.run(plan={"spawn": False, "children": {}}, platform="linux")
+    artifact, _ = host.run(plan={"spawn": False, "children": {}}, flow="linux")
     ctx.check("a build no child of which reported where it writes turns stage B red",
               artifact.get("status") == "red" and "no child" in b_problems(artifact))
     root = PureWindowsPath("D:/yuki-v41/windows")
@@ -1807,7 +1807,7 @@ def b_over_h(ctx, base):
     pre = budget.observe_host(host.cfg)
     categories = dict(FAST["categories"], desktop_build=dict(FAST["categories"]["desktop_build"], soft_guidance_bytes=0))
     policy = dict(FAST, hard_limit_bytes=pre + 1, warning_bytes=pre + 1, categories=categories)
-    artifact, ran = host.run(policy=policy, platform="linux")
+    artifact, ran = host.run(policy=policy, flow="linux")
     cold = (artifact.get("runs") or [{}])[0]
     ctx.check("an observation over H turns stage B red",
               artifact.get("status") == "red" and (cold.get("k16") or {}).get("over_h") is True
@@ -1830,7 +1830,7 @@ def b_precheck(ctx, base):
     host = BHost(base, "b-precheck")
     allowance = FAST["categories"]["desktop_build"]["soft_guidance_bytes"]
     roomy = dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39)
-    artifact, _ = host.run(policy=roomy, platform="linux")
+    artifact, _ = host.run(policy=roomy, flow="linux")
     checked = artifact.get("precheck") or [{}]
     ctx.equal("a stage B with room records the passing precheck of desktop_build's allowance",
               [artifact.get("status"), [c.get("status") for c in checked], checked[0].get("planned_bytes")],
@@ -1839,7 +1839,7 @@ def b_precheck(ctx, base):
               any("precheck" in p for p in desktop.stage_b_problems(dict(artifact, precheck=[]), roomy)))
     pre = budget.observe_host(host.cfg)
     tight = dict(FAST, hard_limit_bytes=pre + (2 << 20), warning_bytes=pre + (1 << 20))
-    artifact, ran = host.run(policy=tight, platform="linux")
+    artifact, ran = host.run(policy=tight, flow="linux")
     checked = artifact.get("precheck") or [{}]
     ctx.check("below the warning line, a host without room for the allowance under H does not start stage B",
               artifact.get("status") == desktop.PENDING and ran == [] and artifact.get("runs") == []
@@ -1869,7 +1869,7 @@ def b_precheck(ctx, base):
         return {"removed": 0, "skipped": {}, "running_generations": []}
     policy = target()
     with mock.patch.object(budget.Lease, "reclaim", emptied):
-        artifact, ran = host.run(policy=policy, platform="linux")
+        artifact, ran = host.run(policy=policy, flow="linux")
     cold = (artifact.get("runs") or [{}])[0]
     ctx.equal("above the warning line the cold run's K16 stage reclaims, a second precheck finds room, and "
               "stage B runs",
@@ -1878,7 +1878,7 @@ def b_precheck(ctx, base):
               ["green", True, ["fail", "pass"], [["ci"]]])
     policy = target()
     with mock.patch.object(budget.Lease, "reclaim", kept):
-        artifact, ran = host.run(policy=policy, platform="linux")
+        artifact, ran = host.run(policy=policy, flow="linux")
     ctx.check("when the reclaim makes no room the cold run runs no npm and stage B is red",
               artifact.get("status") == "red" and ran == [] and "precheck" in b_problems(artifact)
               and [c.get("status") for c in artifact.get("precheck") or []] == ["fail", "fail"],
@@ -1893,12 +1893,12 @@ def b_images(ctx, base):
     hold it, turns stage B red."""
     host = BHost(base, "b-images")
     files = dict(B_FILES, **{"run build": B_FILES["run build"] + [["staging-hfs.sparseimage", 64]]})
-    artifact, _ = host.run(plan={"files": files}, platform="linux")
+    artifact, _ = host.run(plan={"files": files}, flow="linux")
     ctx.check("a sparse image left in the checkout turns stage B red",
               artifact.get("status") == "red" and "sparseimage" in b_problems(artifact), b_problems(artifact))
     (host.repo / "staging-hfs.sparseimage").unlink(missing_ok=True)
     files = dict(B_FILES, **{"ci": B_FILES["ci"] + [[str(Path(host.cfg["env_root"]) / "e2e/build.sparseimage"), 64]]})
-    artifact, _ = host.run(plan={"files": files}, platform="linux")
+    artifact, _ = host.run(plan={"files": files}, flow="linux")
     ctx.check("a sparse image left in the env root turns stage B red",
               artifact.get("status") == "red" and "build.sparseimage" in b_problems(artifact), b_problems(artifact))
     (Path(host.cfg["env_root"]) / "e2e/build.sparseimage").unlink(missing_ok=True)
@@ -1933,7 +1933,7 @@ def b_gate(ctx, base):
     other = BHost(base, "b-gate-other", registered=False)
     unobserved = desktop.unobserved(other.cfg)["blockers"]
     artifact, ran = other.run(receipt={"stage_b": {"ready": False, "blockers": unobserved + ["over H: 4 > 3"]}},
-                              platform="linux")
+                              flow="linux")
     ctx.check("on a host without a Desktop checkout, a blocker besides that one refuses stage B",
               artifact.get("status") == "pending" and ran == [])
     write(host.repo / "node_modules/theirs/index.js", b"not this stage's")
@@ -1948,7 +1948,7 @@ def b_cleanup(ctx, base):
     file it does not know, or an output it could not remove, turns stage B red and is named."""
     host = BHost(base, "b-cleanup")
     files = dict(B_FILES, **{"run build": B_FILES["run build"] + [["tsconfig.tsbuildinfo", 128]]})
-    artifact, _ = host.run(plan={"files": files}, platform="linux")
+    artifact, _ = host.run(plan={"files": files}, flow="linux")
     ctx.check("a build file the cleanup does not know turns stage B red and is named",
               artifact.get("status") == "red" and "tsconfig.tsbuildinfo" in b_problems(artifact), b_problems(artifact))
     (host.repo / "tsconfig.tsbuildinfo").unlink(missing_ok=True)
@@ -1959,7 +1959,7 @@ def b_cleanup(ctx, base):
             raise PermissionError(13, "held by another process", str(path))
         return real(path)
     with mock.patch.object(budget, "inventory_remove", stuck):
-        artifact, _ = host.run(platform="linux")
+        artifact, _ = host.run(flow="linux")
     ctx.check("node_modules or build output the cleanup could not remove turns stage B red and is named",
               artifact.get("status") == "red" and "node_modules" in b_problems(artifact)
               and "out/main" in b_problems(artifact), b_problems(artifact))
@@ -1974,7 +1974,7 @@ def b_timeout(ctx, base):
     the run is red with the timeout named; the cleanup still runs."""
     host = BHost(base, "b-timeout")
     started = time.monotonic()
-    artifact, ran = host.run(plan={"sleep": {"run build": 60}}, timeouts={"npm run build": 1}, platform="linux")
+    artifact, ran = host.run(plan={"sleep": {"run build": 60}}, timeouts={"npm run build": 1}, flow="linux")
     cold = (artifact.get("runs") or [{}])[0]
     step = next((s for s in cold.get("steps", []) if s.get("step") == "npm run build"), {})
     ctx.check("a step over its timeout is ended and turns stage B red",
@@ -2009,7 +2009,7 @@ def b_dmg(ctx, base):
     ctx.equal("the package output is removed after it is measured", host.outputs(), [])
     other = BHost(base, "b-dmg-linux", registered=False)
     artifact, ran = other.run(receipt={"stage_b": {"ready": False, "blockers": desktop.unobserved(other.cfg)["blockers"]}},
-                              platform="linux")
+                              flow="linux")
     ctx.equal("off macOS the packaging probe is recorded as not run, a fact and no failure",
               [artifact.get("status"), (artifact.get("packaging") or {}).get("status"), [a for a in ran if a[:1] == ["exec"]]],
               ["green", desktop.NOT_RUN, []])
@@ -2032,7 +2032,7 @@ def b_runner(ctx, base):
     runner.acquire(timeout=0)
     try:
         held = generation(host.cfg["lock"])
-        artifact, ran = host.run(receipt=receipt, platform=plain, token=runner.token, attempt=attempt)
+        artifact, ran = host.run(receipt=receipt, flow=plain, token=runner.token, attempt=attempt)
         during = generation(host.cfg["lock"])
     finally:
         runner.release()

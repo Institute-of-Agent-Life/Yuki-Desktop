@@ -1927,11 +1927,12 @@ def run_entry(run, result, seconds):
 
 
 def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None, env=None, measure=None,
-            mounted=None, platform=None, sites=(), timeouts=None):
+            mounted=None, flow=None, sites=(), timeouts=None):
     """Stage B in this host's build slot, joined through token or taken once for every run: a cold run,
     npm ci then npm run build, and a warm run, npm run build on what the cold run left, in cwd; on macOS
     then electron-builder's --dir package of the shell for this Mac's arch, unsigned and unpublished, and
-    the DMG of that app when dmg_plan() finds room for it. Before the cold run K16's precheck
+    the DMG of that app when dmg_plan() finds room for it; flow names the platform whose flow runs, this
+    host's by default. Before the cold run K16's precheck
     (budget.precheck) asks whether the host has room under H for desktop_build's allowance in the policy,
     the size a Desktop build may make: a K16 stage reclaims only above the warning line, and H less W is
     smaller than a cold build. Without room stage B does not start, unless the host is above the warning
@@ -1944,7 +1945,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     green only when every run is, nothing is left in the checkout that it did not list before, and
     package-lock.json did not change. It starts only as gate_b() allows; otherwise nothing runs and no
     slot is taken."""
-    platform = platform or budget.platform_name()
+    flow = flow or budget.platform_name()
     timeouts = {**STEP_TIMEOUTS, **(timeouts or {})}
     mounted, measure = mounted or mounted_images, measure or (lambda: budget.observe_host(cfg))
     cwd, attempt = Path(cwd), Path(attempt) if attempt is not None else None
@@ -1954,13 +1955,13 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     lock_before = sha256(lock_file.read_bytes()) if lock_file.is_file() else None
     h, warn = policy["hard_limit_bytes"], policy["warning_bytes"]
     artifact = {
-        "format": 1, "card": card, "stage": "B", "host": cfg["name"], "platform": platform, "arch": arch,
+        "format": 1, "card": card, "stage": "B", "host": cfg["name"], "platform": flow, "arch": arch,
         "status": PENDING, "problems": [], "gate": gate_b(receipt, cfg, cwd),
         "checkout": {"path": str(cwd), "package_lock_sha256": lock_before}, "cold_means": COLD,
         "timeouts_seconds": {**timeouts, "build slot wait": policy["lease"].get("wait_seconds", 3600)},
         "slot": None, "precheck": [], "runs": [],
         "packaging": {"status": NOT_RUN, "why": "electron-builder's DMG and hdiutil are macOS-only: this host runs "
-                                                "the cold and warm build alone"} if platform != "macos" else
+                                                "the cold and warm build alone"} if flow != "macos" else
                      {"status": PENDING, "why": "the cold and warm build did not both pass"},
         "cleanup": {},
         "pending": {"DESK-005": ["the Connector runtime and the deploy packages of every OS and arch, signed and "
@@ -2033,14 +2034,14 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             result = run_once(f"{cfg['name']}:{card}:{run}", cfg, policy,
                               [(label, command, timeouts[label]) for label, command in steps], cwd=cwd,
                               folder=base / run, lease=lease, held=held, env=env, sites=sites, measure=measure,
-                              mounted=mounted, reclaim=run == "cold", platform=platform, prepare=prepare, finish=finish)
+                              mounted=mounted, reclaim=run == "cold", platform=flow, prepare=prepare, finish=finish)
             artifact["runs"].append(run_entry(run, result, time.monotonic() - started))
             return result["status"] == "green"
 
         def config(folder):
             (folder / "shell-builder.mjs").write_text(shell_config(cwd), encoding="utf-8")
         builder = ["npm", "exec", "--no", "--", "electron-builder"]
-        mac = platform == "macos"
+        mac = flow == "macos"
         green = one("cold", [("npm ci", ["npm", "ci"]), ("npm run build", ["npm", "run", "build"])], lambda ok: ok,
                     prepare=cold_prepare) \
             and one("warm", [("npm run build", ["npm", "run", "build"])], lambda ok: ok and mac)
