@@ -1900,12 +1900,18 @@ def b_escape(ctx, base):
 def b_over_h(ctx, base):
     """An observation over H, from a build that makes more than desktop_build's allowance (here none), so
     that the precheck finds room, turns the run and stage B red; nothing after it runs, and its cleanup
-    still removes what the stage made."""
+    still removes what the stage made. The host stays well under H until the fake build has written its
+    output, then is observed at H + 1: taking the slot writes the env root's slot-id first, and on exFAT
+    any write moves the total by a cluster (review r2 B1)."""
     host = BHost(base, "b-over")
-    pre = budget.observe_host(host.cfg)
+    h = budget.observe_host(host.cfg) + (64 << 20)
+    built = host.repo / "out/main/app.js"
+
+    def measure():
+        return h + 1 if built.exists() else budget.observe_host(host.cfg)
     categories = dict(FAST["categories"], desktop_build=dict(FAST["categories"]["desktop_build"], soft_guidance_bytes=0))
-    policy = dict(FAST, hard_limit_bytes=pre + 1, warning_bytes=pre + 1, categories=categories)
-    artifact, ran = host.run(policy=policy, flow="linux")
+    policy = dict(FAST, hard_limit_bytes=h, warning_bytes=h, categories=categories)
+    artifact, ran = host.run(policy=policy, flow="linux", measure=measure)
     cold = (artifact.get("runs") or [{}])[0]
     ctx.check("an observation over H turns stage B red",
               artifact.get("status") == "red" and (cold.get("k16") or {}).get("over_h") is True
