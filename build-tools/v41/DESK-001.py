@@ -2056,20 +2056,20 @@ def b_cleanup(ctx, base):
     ctx.check("a build file the cleanup does not know turns stage B red and is named",
               artifact.get("status") == "red" and "tsconfig.tsbuildinfo" in b_problems(artifact), b_problems(artifact))
     (host.repo / "tsconfig.tsbuildinfo").unlink(missing_ok=True)
-    real = budget.inventory_remove
+    real = os.rmdir
 
-    def stuck(path):
+    def stuck(path, *args, **kwargs):  # the system refuses to remove these folders, as when a process holds them
         if Path(path).name in ("node_modules", "out", "main"):
             raise PermissionError(13, "held by another process", str(path))
-        return real(path)
-    with mock.patch.object(budget, "inventory_remove", stuck):
+        return real(path, *args, **kwargs)
+    with mock.patch.object(os, "rmdir", stuck):
         artifact, _ = host.run(flow="linux")
     ctx.check("node_modules or build output the cleanup could not remove turns stage B red and is named",
               artifact.get("status") == "red" and "node_modules" in b_problems(artifact)
               and "out/main" in b_problems(artifact), b_problems(artifact))
     for name in ("node_modules", "out"):
         if os.path.lexists(host.repo / name):
-            real(host.repo / name)
+            budget.inventory_remove(host.repo / name)
 
 
 @k00
@@ -2967,7 +2967,8 @@ def artifacts(ctx, out, workspace):
     if all(a["passed"] for a in ctx.assertions):
         built = desktop.stage_b(CARD, cfg, policy, places, record["desktop-slot-receipt.json"], cwd=ROOT, token=token,
                                 attempt=out, sites=[s for s in desktop.sites(budget.platform_name(), places)
-                                                    if s["rule"] in ("escape", "shared")])
+                                                    if s["rule"] in ("escape", "shared")],
+                                save=lambda kept: (out / "desktop-cold-warm-build.json").write_bytes(desktop.dump(kept)))
         record["desktop-cold-warm-build.json"] = built
         record["desktop-slot-receipt.json"] = desktop.receipt_with_b(record["desktop-slot-receipt.json"], built)
     else:

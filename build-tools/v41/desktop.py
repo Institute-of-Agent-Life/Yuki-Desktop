@@ -1531,7 +1531,10 @@ def run_step(command, *, cwd, env, timeout, lease):
     spawn() when this process took the slot, so the slot stays live while any of it runs; otherwise, in a
     run that joined its driver's slot, through KEEPER, which ends the group if this process dies. The
     group is signalled while its leader is unreaped, so its number is still the group's; Running is
-    raised when a process of it is still alive GROUP_GRACE seconds later."""
+    raised when a process of it is still alive GROUP_GRACE seconds later. Nothing starts once the slot is
+    no longer this run's."""
+    if not lease.still_held():
+        raise RuntimeError(f"the build slot was lost ({lease.lost}): {' '.join(map(str, command[:2]))} never started")
     if os.name == "nt":
         return budget.execute(command, cwd=cwd, env=env, capture_output=True, timeout=timeout)
     options = {"cwd": cwd, "env": env, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
@@ -1695,11 +1698,13 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
             done.append(True)
             result["sizes"] = sizes(cwd, folder)
             why = blocked()
+            if why is None and os.path.lexists(folder):
+                try:
+                    remove_tree(folder.parent, folder.name, blocked)
+                except Stopped as stopped:
+                    why = str(stopped)
             if why:
                 result["left"] = {"path": str(folder), "why": why}
-            elif os.path.lexists(folder):
-                budget.real_dir(folder)
-                budget.inventory_remove(folder)
         finally:
             if finish:
                 clean = bool(passed and done) and not judged and all(v <= policy["hard_limit_bytes"] for v in seen)
@@ -2139,8 +2144,10 @@ def remove_paths(cwd, names, attempt=None, blocked=lambda: None, held=None):
             continue
         size = measured(path)
         try:
-            budget.inventory_remove(path)
+            remove_tree(cwd, name, blocked)
             removed.append({"path": name, **size})
+        except Stopped as stopped:
+            left.append({"path": name, "why": str(stopped)})
         except OSError as error:
             left.append({"path": name, "why": f"{type(error).__name__}: {error}"})
     return removed, left
@@ -2160,11 +2167,90 @@ def remove_made(cwd, made, blocked=lambda: None):
             left.append({"path": name, "why": why})
         elif not any(folder.iterdir()):
             try:
-                budget.inventory_remove(folder)
+                remove_tree(cwd, name, blocked)
                 removed.append({"path": name, "bytes": 0, "files": 0})
+            except Stopped as stopped:
+                left.append({"path": name, "why": str(stopped)})
             except OSError as error:
                 left.append({"path": name, "why": f"{type(error).__name__}: {error}"})
     return removed, left
+
+
+class Stopped(Exception):
+    """A removal ended because blocked() named a reason to remove nothing more."""
+
+
+def remove_tree(top, name, blocked):
+    """Remove name, a relative POSIX path below the folder top, which is reached without links, and all below
+    it; a link or junction is removed, never followed. blocked() is asked before each entry goes, at every
+    depth, and once it names a reason nothing more is removed: Stopped carries it. Each folder is removed
+    through what it was when it was checked, so one swapped for a link meanwhile leads nowhere else: on POSIX
+    through descriptors opened without following links from top down; on Windows, which removes by path, by
+    checking again before each entry that no folder between top and it is a link or junction and that the
+    entry is still the one listed."""
+    top = budget.real_dir(top)
+    if os.name == "nt":
+        _remove_by_path(top, top / name, blocked)
+        return
+    *parents, last = name.split("/")
+    fd = os.open(top, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in parents:
+            inner = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+        _remove_at(fd, last, blocked)
+    finally:
+        os.close(fd)
+
+
+def _go_on(blocked):
+    why = blocked()
+    if why:
+        raise Stopped(why)
+
+
+def _remove_at(parent, name, blocked):
+    """POSIX: remove name in the folder the descriptor parent holds, a folder's entries first through a
+    descriptor of its own."""
+    info = os.lstat(name, dir_fd=parent)
+    folder = stat.S_ISDIR(info.st_mode)
+    if folder:
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        try:
+            if not os.path.samestat(os.fstat(fd), info):
+                raise OSError(f"{name} changed while it was removed")
+            if info.st_mode & stat.S_IRWXU != stat.S_IRWXU:  # POSIX removes by the folder's permission
+                os.fchmod(fd, stat.S_IMODE(info.st_mode) | stat.S_IRWXU)
+            for entry in os.listdir(fd):
+                _remove_at(fd, entry, blocked)
+        finally:
+            os.close(fd)
+    _go_on(blocked)
+    if not os.path.samestat(os.lstat(name, dir_fd=parent), info):
+        raise OSError(f"{name} changed while it was removed")
+    (os.rmdir if folder else os.unlink)(name, dir_fd=parent)
+
+
+def _remove_by_path(top, path, blocked):
+    """Windows: remove path below top, a folder's entries first, each checked again just before it goes."""
+    info = os.lstat(path)
+
+    def same():
+        part = linked_parent(top, path.relative_to(top).as_posix())
+        if part is not None or not os.path.samestat(os.lstat(path), info):
+            raise OSError(f"{shown(path)} changed, or a folder above it became a link, while it was removed")
+    folder = stat.S_ISDIR(info.st_mode) and not inventory.is_link(path)
+    if folder:
+        for entry in os.listdir(path):
+            same()
+            _remove_by_path(top, path / entry, blocked)
+    _go_on(blocked)
+    same()
+    if folder:
+        os.rmdir(path)
+    else:
+        budget.inventory_remove(path)  # a link or junction itself, or a file, read-only ones included
 
 
 def detach_images(paths):
@@ -2250,7 +2336,7 @@ def scrubbed(value, tokens):
 
 
 def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None, env=None, measure=None,
-            mounted=None, flow=None, sites=(), timeouts=None):
+            mounted=None, flow=None, sites=(), timeouts=None, save=None):
     """Stage B in this host's build slot, joined through token or taken once for every run. A cold run,
     npm ci then npm run build, and a warm run, npm run build on what the cold run left, in cwd; in the
     macOS flow then electron-builder's --dir package of the shell for this machine's arch, unsigned and
@@ -2278,7 +2364,9 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     slot held, when the checkout is listed; the checkout is listed again, and package-lock.json read,
     before the slot is released. The artifact, every host path through a placeholder, the checkout as
     {checkout} and every lease token as {lease}, is green only when every run that had room is, nothing
-    is left in the checkout that it did not list before, and package-lock.json did not change."""
+    is left in the checkout that it did not list before, and package-lock.json did not change. An
+    interrupt, Ctrl-C included, is handled as a failure is, the outputs removed in the slot; then the
+    artifact goes to save(artifact), when given, and the interrupt propagates."""
     here = budget.platform_name()
     flow = flow or here
     mac = flow == "macos"
@@ -2344,7 +2432,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
         base = Path(budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"])["TMPDIR"]) \
             / f"desktop-stage-b-{uuid.uuid4().hex[:12]}"
         allowance = int(policy["categories"]["desktop_build"]["soft_guidance_bytes"])
-        cleanup, still = artifact["cleanup"], []
+        cleanup, still, interrupted = artifact["cleanup"], [], []
 
         def guard():
             """Why nothing may be deleted now, or None."""
@@ -2372,8 +2460,9 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                 why = stop()
                 try:
                     if why is None:
-                        budget.real_dir(base)
-                        budget.inventory_remove(base)
+                        remove_tree(base.parent, base.name, stop)
+                except Stopped as stopped:
+                    why = str(stopped)
                 except OSError as error:
                     why = f"{type(error).__name__}: {error}"
                 if why:
@@ -2578,15 +2667,22 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                 package()
         except Exception as error:  # the outputs are still handled and the artifact written, in the slot
             artifact["problems"].append(f"stage B stopped: {type(error).__name__}: {error}")
+        except BaseException as error:  # Ctrl-C included: the same, and it propagates once the artifact is saved
+            interrupted.append(error)
+            artifact["problems"].append(f"stage B was interrupted: {type(error).__name__}")
         if not cleanup["final"] and held():
             # The outputs a run kept for the next one and was judged red only after its cleanup, or that a
             # round refused before its stage began left, go in a K16 stage of their own: its post_cleanup is
             # the host's level after stage B.
-            record = budget.stage(f"{cfg['name']}:{card}:cleanup", lambda: None, measure, policy, lease=lease,
-                                  cleanup=last)
-            cleanup["k16"] = record
+            try:
+                budget.stage(f"{cfg['name']}:{card}:cleanup", lambda: None, measure, policy, lease=lease,
+                             cleanup=last, save=lambda record: cleanup.update(k16=record))
+            except BaseException as error:  # interrupted again: the stage saved its record first
+                interrupted.append(error)
+                artifact["problems"].append(f"stage B's cleanup was interrupted: {type(error).__name__}")
+            record = cleanup.get("k16") or {}
             cleanup["in_k16_stage"] = cleanup["final"] and isinstance(record.get("post_cleanup"), int) \
-                and not any(p.startswith("cleanup failed") for p in record["problems"])
+                and not any(p.startswith("cleanup failed") for p in record.get("problems") or [])
         if not cleanup["final"]:
             why = guard() or "stage B's final cleanup did not run"
             note([], [{"path": name, "why": why} for name in OUTPUTS if os.path.lexists(cwd / name)]
@@ -2629,6 +2725,10 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     artifact["problems"] = list(dict.fromkeys(artifact["problems"] + problems))
     artifact["status"] = "green" if runs and all(run["status"] == "green" for run in runs) \
         and not artifact["problems"] else "red"
+    if interrupted:
+        if save:
+            save(publish())
+        raise interrupted[0]
     return publish()
 
 
