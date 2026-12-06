@@ -227,7 +227,7 @@ test('no pane disperses, and blue buttons are tinted glass lit like the rest', a
   const lit = await look(primary)
   evidence.tinted = lit
   expect(lit.glass).toBe('control')
-  expect(lit.filter).toMatch(/#yuki-glass-\d/)
+  expect(lit.filter).toMatch(/#meniscus-glass-\d/)
   expect(lit.fill).toBe('none')
   expect(lit.tint).toMatch(/ 0\.38\)$/)
   // The rim nearest the pointer catches more light, as on clear glass.

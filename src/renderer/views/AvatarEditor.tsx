@@ -1,4 +1,4 @@
-import { capturePointer } from '../motion/hooks'
+import { capturePointer } from 'meniscus-glass'
 import { useCallback, useContext, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ImagePlus, RotateCcw } from 'lucide-react'

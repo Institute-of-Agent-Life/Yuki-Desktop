@@ -1189,7 +1189,7 @@ else {
       highContrast: nativeTheme.shouldUseHighContrastColors,
       glassTint: glassTint(),
       // The colour space of the display the window is on: the glass's filter maps are made for it
-      // (renderer materials/display.ts).
+      // (renderer meniscus-glass: display.ts).
       displayColorSpace: (win && !win.isDestroyed()
         ? screen.getDisplayMatching(win.getBounds())
         : screen.getPrimaryDisplay()

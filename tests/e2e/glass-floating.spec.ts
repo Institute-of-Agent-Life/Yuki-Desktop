@@ -50,7 +50,7 @@ const audit = (page: Page) =>
         })
         .map(describe),
       lenses: all
-        .filter((element) => getComputedStyle(element).backdropFilter.includes('#yuki-glass-'))
+        .filter((element) => getComputedStyle(element).backdropFilter.includes('#meniscus-glass-'))
         .filter(inView).length,
     }
   })
@@ -104,7 +104,7 @@ test('the new-messages pill is a lens and notices over the conversation are fros
   // 1: the pill floats over the conversation as a lens.
   await expect(pill).toHaveAttribute('data-refracting', 'true')
   expect(await pill.evaluate((element) => getComputedStyle(element).backdropFilter)).toContain(
-    '#yuki-glass-',
+    '#meniscus-glass-',
   )
   await page.evaluate(() => (window as unknown as GlassWindow).regression.connection('offline'))
   const notice = page.locator('[data-floating-notices] [role="status"]').first()
@@ -133,7 +133,7 @@ test('secondary buttons are small glass, not a white coat (Q2)', async ({ page }
   }))
   evidence.secondary = look
   expect(look.glass).toBe('control')
-  expect(look.filter).toMatch(/#yuki-glass-\d/)
+  expect(look.filter).toMatch(/#meniscus-glass-\d/)
   expect(look.background).toBe('rgba(0, 0, 0, 0)')
   const gallery = await audit(page)
   evidence.gallery = gallery

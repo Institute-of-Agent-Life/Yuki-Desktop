@@ -8,7 +8,7 @@ import { expect, type Page } from '@playwright/test'
  *
  * `tint: 'fitted'` (a picture of one's own) takes each bubble's tint from what it shows (the best
  * straight line from the blurred backdrop, given the Dock's colour of the theme, to it, per
- * channel: materials/dock.ts), for a window where something else also fades
+ * channel: meniscus-glass: dock.ts), for a window where something else also fades
  * a bubble (the conversation's edges): what is left is then only whether the bubble shows the
  * backdrop blurred by `radius`, and in its place.
  */
@@ -133,7 +133,7 @@ export async function frost(
   )
   return page.evaluate(
     async ({ shown, backdrop, bubbles, radius, tint, glassTint }) => {
-      // The Dock's colour of a theme (materials/dock.ts), for one sRGB colour in levels.
+      // The Dock's colour of a theme (meniscus-glass: dock.ts), for one sRGB colour in levels.
       const toward = Math.min(1, Math.max(0, (glassTint - 0.49) / 0.51))
       const dock = (theme: string, r: number, g: number, b: number) => {
         const y = 0.2126 * r + 0.7152 * g + 0.0722 * b

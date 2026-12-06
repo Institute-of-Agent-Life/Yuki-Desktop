@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { reducedMotion } from './hooks'
+import { reducedMotion } from 'meniscus-glass'
 
 interface Layout {
   active: boolean

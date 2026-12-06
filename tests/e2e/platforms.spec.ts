@@ -68,7 +68,7 @@ const settle = async (page: Page) => {
             document.querySelectorAll(
               ':is([data-glass="segment"], [data-glass="toggle"], [data-glass="slider"])[data-refracting]',
             ).length +
-            // A pressed control's glow, still fading (motion/hooks.ts).
+            // A pressed control's glow, still fading (meniscus-glass: react/hooks.ts).
             [...document.querySelectorAll<HTMLElement>('[data-press]')].filter(
               (node) => Number(node.style.getPropertyValue('--hp') || 0) > 0,
             ).length +

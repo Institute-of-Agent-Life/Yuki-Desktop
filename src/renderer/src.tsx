@@ -6,7 +6,7 @@ import './materials/materials.css'
 import { keyboardCommand } from '../shared/commands'
 import { applyLanguage, t } from './i18n'
 import { systemLanguage } from '../shared/locales'
-import { springEasing, springs } from './motion/spring'
+import { springEasing, springs } from 'meniscus-glass'
 
 // CSS transitions that overshoot follow the same spring as the controls do.
 {

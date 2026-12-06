@@ -42,7 +42,7 @@
   --control-edge: rgb(0 0 0 / 0.12);
   /* Content: another's message frosted in a neutral tint, one's own with this much of the accent
      mixed in (Conversation). */
-  /* A bubble is frosted with the Dock's colour (materials/dock.ts), laid as a grey over the
+  /* A bubble is frosted with the Dock's colour (meniscus-glass: dock.ts), laid as a grey over the
      backdrop blurred once; the slider moves it (App.tsx). */
   --bubble-material: rgb(234 234 234 / 0.52);
   --bubble-accent: 22%;
@@ -355,7 +355,7 @@
  */
 :root:is([data-material='vibrancy'], [data-material='mica']) {
   background: transparent;
-  --seal: url(#yuki-backdrop-seal);
+  --seal: url(#meniscus-seal);
   --mat-ground: transparent;
   --mat-sidebar: color-mix(in srgb, var(--bg-sidebar) var(--wash-sidebar), transparent);
   --surface-page: color-mix(in srgb, var(--bg-content) var(--wash-page), transparent);

@@ -294,7 +294,7 @@ test.describe('the edges of the glass', () => {
     expect(at(16), 'past the band the ramp resumes').toBeGreaterThan(at(13))
     const spans = await page.locator('[data-name]').evaluateAll((nodes) =>
       nodes.map((node) => {
-        const id = getComputedStyle(node).backdropFilter.match(/#(yuki-glass-[^")]+)/)?.[1]
+        const id = getComputedStyle(node).backdropFilter.match(/#(meniscus-glass-[^")]+)/)?.[1]
         const map = id && document.getElementById(id)!.querySelector('feDisplacementMap')
         return {
           name: (node as HTMLElement).dataset.name!,

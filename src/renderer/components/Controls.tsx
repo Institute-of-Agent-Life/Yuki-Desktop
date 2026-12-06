@@ -1,7 +1,6 @@
-import { reducedMotion, usePress } from '../motion/hooks'
-import { sampleSpring, springs } from '../motion/spring'
+import { emerge, reducedMotion, sampleSpring, springs, withdraw } from 'meniscus-glass'
+import { usePress } from 'meniscus-glass/react'
 import { useGlass } from '../materials/glass'
-import { emerge, withdraw } from '../motion/emerge'
 import { useSessionActive } from '../state/workspace'
 import {
   useEffect,
@@ -219,7 +218,8 @@ export function Banner({ status = 'offline', children }: { status?: Status; chil
     </div>
   )
 }
-export { Toggle, Segmented, Slider, SelectionPill } from './InteractiveControls'
+export { Segmented, Slider, Toggle } from 'meniscus-glass/react'
+export { SelectionPill } from './InteractiveControls'
 export function EmptyState({
   title,
   children,
