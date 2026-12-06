@@ -1701,6 +1701,11 @@ READY = {"stage_b": {"status": "ready", "ready": True, "blockers": []}}
 DMGBUILD_KIB = "157310K"
 
 
+def bhost_policy():
+    """The policy a BHost runs stage B with unless a check gives one: H far above any fixture."""
+    return dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39)
+
+
 class BHost:
     """A host for stage B: a Desktop checkout holding B_PACKAGE, registered in its roots.json as git,
     or as the runner unpacks a snapshot on a host that registers none: a folder without git at checkout
@@ -1730,7 +1735,7 @@ class BHost:
         plan = {"files": B_FILES, "children": B_CHILDREN,
                 "links": {r"exec .* --dir .*": [[f"{contents}/Current", str(self.repo / contents)]]}, **(plan or {})}
         env = npm_env(self.bin, self.record, plan.pop("files"), **plan)
-        policy = policy or dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39)
+        policy = policy or bhost_policy()
         with mock.patch.dict(os.environ, {"PATH": env["PATH"], "FAKE_NPM": env["FAKE_NPM"]}):
             artifact = desktop.stage_b(CARD, self.cfg, policy, self.places, receipt, cwd=self.repo, env=env,
                                        mounted=mounted or (lambda: []), flow=flow, **kwargs)
@@ -1847,7 +1852,7 @@ def b_green(ctx, base):
     ctx.equal("stage B takes one slot generation and releases it",
               [generation(host.cfg["lock"]) - before, slot_owner(host.cfg["lock"])[1], artifact["slot"].get("slot"),
                bool((artifact["slot"].get("released") or {}).get("at"))], [1, "ended", "taken", True])
-    ctx.equal("the judge finds nothing in a green stage B", desktop.stage_b_problems(artifact, FAST), [])
+    ctx.equal("the judge finds nothing in a green stage B", desktop.stage_b_problems(artifact, bhost_policy()), [])
     cold = artifact.get("cold_means") or ""
     ctx.check("stage B never says the cold run downloads Electron's executable: electron-builder fetches its zip "
               "in the package round (review S1)",
@@ -1870,7 +1875,7 @@ def b_measurements(ctx, base):
             tampered = json.loads(json.dumps(artifact))
             change(tampered["runs"][1]["k16"])
             ctx.check(f"a warm run whose {key} is {how} is refused",
-                      any(key in p for p in desktop.stage_b_problems(tampered, FAST)))
+                      any(key in p for p in desktop.stage_b_problems(tampered, bhost_policy())))
 
     def broken():
         raise OSError("the walk could not finish")
@@ -2147,6 +2152,7 @@ def b_dmg(ctx, base):
     policy = dict(FAST, hard_limit_bytes=pre + (64 << 20), warning_bytes=pre + (64 << 20), categories=categories)
     with mock.patch.object(desktop, "PACKAGE_BYTES", 1 << 20, create=True):
         artifact, ran = host.run(policy=policy)
+        judged = desktop.stage_b_problems(artifact, policy)
     packaging = artifact.get("packaging") or {}
     dmg, folder = packaging.get("dmg") or {}, packaging.get("dir") or {}
     app = 8192 + 8192  # the two files of the fake app, each rounded up to 4096; dmgbuild counts no folder link
@@ -2158,13 +2164,80 @@ def b_dmg(ctx, base):
     ctx.equal("the stage ends with the package run and is green", [run_names(artifact), artifact.get("status")],
               [["cold", "warm", "package"], "green"])
     ctx.equal("the package output is removed after it is measured", host.outputs(), [])
-    ctx.equal("the judge accepts a stage B whose probe had no room", desktop.stage_b_problems(artifact, policy), [])
+    ctx.equal("the judge accepts a stage B whose probe had no room", judged, [])
     other = BHost(base, "b-dmg-linux", registered=False)
     artifact, ran = other.run(receipt={"stage_b": {"ready": False, "blockers": desktop.unobserved(other.cfg)["blockers"]}},
                               flow="linux")
     ctx.equal("off macOS the packaging probe is recorded as not run, a fact and no failure",
               [artifact.get("status"), (artifact.get("packaging") or {}).get("status"), [a for a in ran if a[:1] == ["exec"]]],
               ["green", desktop.NOT_RUN, []])
+
+
+@k00
+def b_judge(ctx, base):
+    """The judge holds each K16 precheck to its round: cold, package and dmg in that order, each with the H it
+    is judged by, the bytes that round plans (desktop_build's allowance, PACKAGE_BYTES, the hdiutil estimate
+    of the measured app) and the status those give; every round that ran had its own passing precheck, and a
+    round counts as refused only by a precheck that found no room. A cleanup stage of its own measures its
+    real removal, and its record must pass budget.validate (review r2 B8)."""
+    host = BHost(base, "b-judge")
+    policy = bhost_policy()
+    h = policy["hard_limit_bytes"]
+    artifact, _ = host.run(policy=policy)
+    linux, _ = host.run(policy=policy, flow="linux")
+    ctx.equal("the judge accepts green macOS and Linux stage Bs",
+              [desktop.stage_b_problems(artifact, policy), desktop.stage_b_problems(linux, policy)], [[], []])
+
+    def judged(source, change):
+        tampered = json.loads(json.dumps(source))
+        change(tampered)
+        return desktop.stage_b_problems(tampered, policy)
+
+    def of(a, round_):
+        return next(c for c in a["precheck"] if c.get("round") == round_)
+
+    def refused_dmg(a):  # the probe recorded as refused by a precheck of 0 + 0 bytes, which had room
+        a["precheck"] = [c for c in a["precheck"] if c.get("round") != "dmg"]
+        a["precheck"].append(dict(of(a, "package"), round="dmg", status="fail", pre_stage=0, planned_bytes=0))
+        a["runs"] = a["runs"][:3]
+        a["packaging"]["dmg"] = {"status": desktop.PENDING}
+
+    def over_with_pass(a):
+        of(a, "package").update(pre_stage=h - 1)
+    cases = [
+        ("a package round run without a precheck of its own", artifact,
+         lambda a: a["precheck"].remove(of(a, "package"))),
+        ("a dmg precheck in the Linux flow, refused at 0 + 0 bytes (the review's repro)", linux,
+         lambda a: a["precheck"].append(dict(round="dmg", status="fail", pre_stage=0, planned_bytes=0))),
+        ("a probe counted as refused by a precheck of 0 + 0 bytes", artifact, refused_dmg),
+        ("a cold precheck of 0 bytes, not desktop_build's allowance", artifact,
+         lambda a: of(a, "cold").update(planned_bytes=0)),
+        ("a package precheck against another H", artifact, lambda a: of(a, "package").update(h_bytes=h * 2)),
+        ("a package precheck before the cold one", artifact,
+         lambda a: a["precheck"].insert(0, a["precheck"].pop(a["precheck"].index(of(a, "package"))))),
+        ("a passing package precheck whose level and plan exceed H", artifact, over_with_pass),
+        ("a dmg precheck of other bytes than the estimate of the measured app", artifact,
+         lambda a: of(a, "dmg").update(planned_bytes=of(a, "dmg")["planned_bytes"] - 4096)),
+        ("a cleanup stage whose work is empty, which budget.validate fails", linux,
+         lambda a: a["cleanup"].update(k16=budget.stage("cleanup", lambda: None, lambda: 0, policy,
+                                                        cleanup=lambda: None))),
+    ]
+    for name, source, change in cases:
+        found = judged(source, change)
+        ctx.check(f"the judge refuses {name}", bool(found), found)
+    pre = budget.observe_host(host.cfg)
+    categories = dict(FAST["categories"], desktop_build=dict(FAST["categories"]["desktop_build"],
+                                                             soft_guidance_bytes=1 << 20))
+    tight = dict(FAST, hard_limit_bytes=pre + (64 << 20), warning_bytes=pre + (64 << 20), categories=categories)
+    with mock.patch.object(desktop, "PACKAGE_BYTES", 1 << 20, create=True):
+        refused, _ = host.run(policy=tight)
+        found = desktop.stage_b_problems(refused, tight)
+    final = (refused.get("cleanup") or {}).get("k16") or {}
+    ctx.equal("a probe without room leaves the .app to a cleanup stage of its own, which measures the removal, "
+              "validates and passes, and the judge accepts it",
+              [rounds(refused)[-1:], budget.validate(final, tight), final.get("status"),
+               (refused.get("cleanup") or {}).get("in_k16_stage"), found],
+              [[("dmg", "fail")], [], "pass", True, []])
 
 
 @k00
@@ -2517,6 +2590,7 @@ def b_package_room(ctx, base):
     policy = dict(FAST, hard_limit_bytes=line, warning_bytes=line)
     with mock.patch.object(desktop, "PACKAGE_BYTES", allowance + (128 << 20), create=True):
         artifact, ran = host.run(policy=policy)
+        judged = desktop.stage_b_problems(artifact, policy)
     packaging, checked = artifact.get("packaging") or {}, (artifact.get("precheck") or [{}])[-1]
     ctx.equal("without room for the package the cold and warm runs stay green and the package round is pending",
               [artifact.get("status"), run_names(artifact), [a[:1] for a in ran], packaging.get("status")],
@@ -2526,7 +2600,7 @@ def b_package_room(ctx, base):
               [[("cold", "pass"), ("package", "fail")], allowance + (128 << 20), True])
     ctx.equal("the outputs the warm run kept go in a K16 cleanup stage of their own",
               [host.outputs(), (artifact.get("cleanup") or {}).get("in_k16_stage")], [[], True])
-    ctx.equal("the judge accepts a stage B whose package round had no room", desktop.stage_b_problems(artifact, policy), [])
+    ctx.equal("the judge accepts a stage B whose package round had no room", judged, [])
 
 
 @k00
