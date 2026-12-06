@@ -2743,6 +2743,19 @@ def b_slot_setup(ctx, base):
               {"ran": ran, "slot": artifact.get("slot"), "verdict": slot_owner(host.cfg["lock"]), "held": len(stuck)})
     for lease in stuck:  # a lease the old code kept held: release it here so it beats no longer
         lease.release()
+    host = BHost(base, "b-slot-setup-interrupt")
+    raised = False
+    with mock.patch.object(budget.Lease, "_recover", side_effect=KeyboardInterrupt):
+        try:
+            host.run(flow="linux")
+        except KeyboardInterrupt:
+            raised = True
+    stuck = [lease for lease in budget.HELD if Path(lease.directory) == Path(host.cfg["lock"])]
+    ctx.check("Ctrl-C once the slot is taken, before its heartbeat starts, still releases it, then propagates "
+              "(review r3 B2)", raised and slot_owner(host.cfg["lock"])[1] == "ended" and not stuck,
+              {"raised": raised, "verdict": slot_owner(host.cfg["lock"]), "held": len(stuck)})
+    for lease in stuck:
+        lease.release()
 
 
 @k00
