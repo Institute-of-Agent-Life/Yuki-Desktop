@@ -148,12 +148,20 @@ function python() {
   return { path, version }
 }
 
-// The regular files below directory, a link never among them, so each artifact listed is one the
-// runner packs.
-function filesBelow(directory) {
-  return readdirSync(directory, { recursive: true })
-    .map((name) => join(directory, name))
-    .filter((path) => lstatSync(path).isFile() && !/(^|[\\/])\._/.test(relative(directory, path)))
+// [name, path] of each regular file below directory, its name the path below it joined by '/': each
+// folder is listed here and entered only when it is a folder itself, never through a link, so every
+// artifact listed is one the runner packs, and a POSIX name holding a backslash stays as it is.
+// AppleDouble files (._*) are left out.
+function filesBelow(directory, prefix = '') {
+  const found = []
+  for (const name of readdirSync(directory).sort()) {
+    if (name.startsWith('._')) continue
+    const path = join(directory, name)
+    const info = lstatSync(path)
+    if (info.isDirectory()) found.push(...filesBelow(path, prefix + name + '/'))
+    else if (info.isFile()) found.push([prefix + name, path])
+  }
+  return found
 }
 
 function runCard(card, out) {
@@ -211,8 +219,7 @@ function runCard(card, out) {
     manifest.failure = portable(error.message)
   } finally {
     manifest.duration_seconds = (Date.now() - started) / 1000
-    for (const path of filesBelow(out).sort())
-      manifest.artifacts[relative(out, path).split('\\').join('/')] = sha256(readFileSync(path))
+    for (const [name, path] of filesBelow(out)) manifest.artifacts[name] = sha256(readFileSync(path))
     writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
   }
   console.log(JSON.stringify({ card, status: manifest.status, out, failure: manifest.failure }))

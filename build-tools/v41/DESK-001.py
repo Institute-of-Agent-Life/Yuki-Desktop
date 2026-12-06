@@ -14,6 +14,7 @@ A K00 check starts the wrapper itself with DESK001_K00_PROBE set: a case started
 once the tools are loaded, so no check ever runs the whole case again."""
 
 import argparse
+import contextlib
 import getpass
 import hashlib
 import json
@@ -149,15 +150,44 @@ def placed(path, places):
 
 
 def entry_at(plan, path, places):
-    """The action of plan at path, the fixture's own path, {} when there is none."""
-    text = placed(path, places)
-    return next((a for a in plan["actions"] if a["path"] == text), {})
+    """The action of plan at path, the fixture's own path, {} when there is none: each action found by
+    the bytes it records through desktop.located(), as clean.py would find it, whatever separator the
+    plan was published with."""
+    return next((a for a in plan["actions"] if desktop.located(a, places) == path), {})
+
+
+PATH_END = r"(?=$|[\\/\s\"',:;)\]}])"  # where a path or a component of one ends in text
+PATH_START = r"(?<![^\s\"'(\[{=,;:])"  # where a path starts in text: nothing but a delimiter before it
 
 
 def personal(value, hosts, login):
-    """Why value names something personal, [] when it does not."""
-    text = desktop.dump(value).decode("utf-8")
-    return [f"names {p}" for p in [*map(str, hosts), login] if p in text]
+    """Why value names something personal, [] when it does not: one of hosts, as given or resolved and
+    written with either separator, starting where a path starts and ending where one ends; the login as
+    a whole component of a path; or a string that is the login. Keys and values are read. A file-system
+    root names nobody, and text that holds the login's letters, such as npm ci or ci/v4/roots.json, is
+    no personal data. Case is ignored where the file system ignores it."""
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    forms = set()
+    for host in hosts:
+        for path in (Path(host), Path(host).resolve()):
+            if path != Path(path.anchor):
+                forms |= {str(path), path.as_posix()}
+    checks = [(f"names the host path {form}", re.compile(PATH_START + re.escape(form) + PATH_END, flags))
+              for form in sorted(forms, key=len, reverse=True)]
+    checks.append((f"names the login {login} as a path component",
+                   re.compile(r"(?<=[\\/])" + re.escape(login) + PATH_END, flags)))
+    found, stack = set(), [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack += [*item.keys(), *item.values()]
+        elif isinstance(item, (list, tuple)):
+            stack += item
+        elif isinstance(item, str):
+            found |= {why for why, pattern in checks if pattern.search(item)}
+            if (item.casefold() == login.casefold()) if flags else item == login:
+                found.add(f"is the login {login}")
+    return sorted(found)
 
 
 def fake_probe(held=(), seen=None):
@@ -238,24 +268,45 @@ def logged_recovery(lock, n):
     return found or None
 
 
+def logged(lock, n, owner):
+    """The events the slot's append-only log records for generation n under owner, in order."""
+    try:
+        text = (Path(lock) / "lease-log.jsonl").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    events = []
+    for line in text.splitlines():
+        with contextlib.suppress(ValueError):
+            entry = json.loads(line)
+            if isinstance(entry, dict) and entry.get("generation") == n and entry.get("owner") == owner:
+                events.append(entry.get("event"))
+    return events
+
+
 def slot_problems(receipt, lock, policy, places, token=None):
     """Why the slot a receipt records is not this run's own, [] when it is. A slot this run took is the
-    generation the receipt names: held by this process and released, and the recovery the receipt shows
-    beside the plan's deleted_bytes is the one the slot's log records for that generation. An inherited
-    slot is the live generation of the token this run was given, held by the holder the receipt names.
-    No generation is found by its owner's name."""
+    generation the receipt names: its record names this process as the holder its generation file
+    recorded while it held the slot, and the release its marker recorded right after, with the slot
+    never lost; the slot's append-only log records that owner acquiring and releasing that generation;
+    and the recovery the receipt shows beside the plan's deleted_bytes is the one the log records for
+    it. Nothing is read from the generation's own files, which a later holder prunes. An inherited slot
+    is the live generation of the token this run was given, held by the holder the receipt names. No
+    generation is found by its owner's name alone."""
     slot, cleanup = receipt["slot"], receipt.get("cleanup") or {}
     problems = []
     if cleanup.get("slot_recovery") != slot.get("recovery"):
         problems.append("the recovery beside deleted_bytes is not the slot record's")
     if slot.get("slot") == "taken":
         n = slot.get("generation")
-        reader = budget.Lease(lock, "reader", policy)
-        holder = (reader._generation(n)[1] or {}) if isinstance(n, int) and Path(lock).is_dir() else {}
-        if [holder.get("pid"), holder.get("start")] != [os.getpid(), budget.process_start(os.getpid())]:
+        holder, released = slot.get("holder") or {}, slot.get("released") or {}
+        if [holder.get("generation"), holder.get("owner"), holder.get("pid"), holder.get("start")] \
+                != [n, slot.get("owner"), os.getpid(), budget.process_start(os.getpid())]:
             problems.append(f"generation {n} is not held by this run")
-        if not (Path(lock) / f"lease.{n}.released").exists():
+        if released.get("generation") != n or not released.get("at") or released.get("lost") is not None:
             problems.append(f"generation {n} was not released")
+        events = logged(lock, n, slot.get("owner"))
+        if "acquired" not in events or "released" not in events[events.index("acquired"):]:
+            problems.append(f"the slot's log records no acquiring and releasing of generation {n} by {slot.get('owner')}")
         if desktop.published(logged_recovery(lock, n), places) != slot.get("recovery"):
             problems.append(f"the slot's log records another recovery for generation {n}")
     elif slot.get("slot") == "inherited":
@@ -681,8 +732,9 @@ def receipt_encodings(ctx, base):
     """A receipt is decoded as the JSON or JSON Lines it is, besides its raw text: a document with a UTF-8
     byte order mark, one whose whole value is a string, a .jsonl file and a log of JSON lines all name a
     file by the decoded string, escapes and all. A name whose bytes are not UTF-8 is matched by those
-    bytes, never through a replacement character. A document nested deeper than the decoder reads is a
-    source left unread, which keeps every candidate, and never stops the plan (review r2 B5, r3 B6)."""
+    bytes, never through a replacement character. A document nested deeper than Python's recursion limit
+    is still read; one deeper than the decoder reads is a source left unread, which keeps every
+    candidate, and never stops the plan (review r2 B5, r3 B6)."""
     escaped, lined, marked, whole, jsonl = ("原件.sparseimage", "副本.sparseimage", "標記.sparseimage",
                                             "字串.sparseimage", "事件.sparseimage")
     raw = "\udcff-raw.sparseimage" if os.name == "nt" else os.fsdecode(b"\xff-raw.sparseimage")
@@ -705,15 +757,17 @@ def receipt_encodings(ctx, base):
               {"escaped": ["escaped.json"], "lined": ["lines.log"], "marked": ["marked.json"], "whole": ["whole.json"],
                "jsonl": ["events.jsonl"], "raw": ["raw.md"], "decoy": []})
     ctx.check("a .jsonl file is a receipt", ".jsonl" in desktop.RECEIPTS)
-    deep = base / "deep.json"
-    write(deep, b"[" * 1100 + json.dumps("dist/" + escaped).encode() + b"]" * 1100)
-    try:
-        found = desktop.read_receipts([deep], {escaped}, set())
-        ctx.check("a document nested deeper than the decoder reads is a source left unread",
-                  len(found["unread"]) == 1 and "deep.json" in found["unread"][0], found["unread"])
-    except RecursionError as error:
-        ctx.check("a document nested deeper than the decoder reads is a source left unread", False,
-                  f"{type(error).__name__}: {error}")
+    # 1100 levels decode, deeper than Python's own recursion limit walks; 100000 the decoder refuses.
+    for depth, expected in ((1100, "named"), (100000, "unread")):
+        deep = base / f"deep-{depth}.json"
+        write(deep, b"[" * depth + json.dumps("dist/" + escaped).encode() + b"]" * depth)
+        try:
+            found = desktop.read_receipts([deep], {escaped}, set())
+            ctx.equal(f"a document nested {depth} levels deep is {expected}",
+                      ["named" if found["names"].get(escaped) else "unread" if found["unread"] else "neither",
+                       len(found["unread"])], [expected, 0 if expected == "named" else 1])
+        except RecursionError as error:
+            ctx.check(f"a document nested {depth} levels deep is {expected}", False, f"{type(error).__name__}: {error}")
 
 
 @k00
@@ -1457,8 +1511,13 @@ def build_stage(ctx, base):
     # npm passes package.json's config to its scripts as npm_package_config_<key>: no variable the stage
     # sets wins against config.node_gyp_devdir, so the stage refuses such a package.
     write(base / "configured/package.json", json.dumps({"config": {"node_gyp_devdir": "/headers"}}).encode())
+
+    def moved(folder):
+        package, unreadable = desktop.package_json(folder)
+        return unreadable + [p for p in desktop.child_env(FAST, cfg, package=desktop.npm_package_env(package))[1]
+                             if "node-gyp" in p]
     ctx.check("a package.json config that would move node-gyp's devdir is found before npm runs",
-              desktop.package_devdir(base / "configured") and desktop.package_devdir(ROOT) == [])
+              moved(base / "configured") and moved(ROOT) == [])
     own = [Path(env["TMPDIR"]) for env in envs]
     ctx.check("npm's temporary folder is one this run made in the controlled TMPDIR, and it is gone after",
               own and all(path.parent.resolve() == tmp.resolve() and not path.exists() for path in own))
@@ -1529,8 +1588,10 @@ def fake_python(folder, name):
     return path
 
 
+# What a wrapper started here never inherits. YUKI_SOURCE_SNAPSHOT_SHA256 is kept: the wrapper runs inside
+# the snapshot this run was verified from, so it verifies against the same ZIP's digest.
 TOOL_VARS = ("YUKI_CORE_TOOLS_DIR", "YUKI_CORE_ROOT", "YUKI_V4_CORE_TOOLS", "YUKI_V4_LEASE", "PYTHONPATH",
-             "PYTHONHOME", "YUKI_SOURCE_SNAPSHOT_SHA256", *GIT_LOCATORS)
+             "PYTHONHOME", *GIT_LOCATORS)
 
 
 def wrapper(base, *args, script=ROOT / "build-tools/check-v41.mjs", cwd=ROOT, wait=True, **env):
