@@ -13,6 +13,7 @@ Every path a plan names is found again by the bytes it records (path_hex, member
 located() and targets(), never by its display text."""
 
 import contextlib
+import ctypes
 import decimal
 import errno
 import hashlib
@@ -1628,7 +1629,12 @@ KEEPER = ("import os, signal, socket, sys, threading\n"
 
 
 class Running(Exception):
-    """A step's processes still ran GROUP_GRACE seconds after the step was ended."""
+    """A step's processes still ran GROUP_GRACE seconds after the step was ended; interrupt, the interrupt
+    that ended the step, if one did, which propagates once this is recorded."""
+
+    def __init__(self, message, interrupt=None):
+        super().__init__(message)
+        self.interrupt = interrupt
 
 
 class StepFailed(Exception):
@@ -1658,7 +1664,8 @@ def run_step(command, *, cwd, env, timeout, lease):
     while any of it runs; otherwise, in a run that joined its driver's slot, in a session of its own.
     KEEPER ends the group if this process dies. The group is signalled while its leader, KEEPER, is
     unreaped, so its number is still the group's; Running is raised when a process of it is still alive
-    GROUP_GRACE seconds later. Nothing starts once the slot is no longer this run's."""
+    GROUP_GRACE seconds later. An interrupt, Ctrl-C included, ends the group the same way and propagates
+    only once the group is gone, else in Running. Nothing starts once the slot is no longer this run's."""
     if not lease.still_held():
         raise RuntimeError(f"the build slot was lost ({lease.lost}): {' '.join(map(str, command[:2]))} never started")
     if os.name == "nt":
@@ -1685,16 +1692,19 @@ def run_step(command, *, cwd, env, timeout, lease):
     finally:
         theirs.close()
     streams = budget.Streams(process, None)
-    code = None
+    code = interrupt = None
     try:
         code = exit_code(mine, timeout)
-    finally:  # on an exit, a timeout and an interrupt alike
-        end(process)
-        mine.close()
-        output, errors = streams.collect()
+    except BaseException as error:  # Ctrl-C included: the group is ended and confirmed gone before it propagates
+        interrupt = error
+    end(process)
+    mine.close()
+    output, errors = streams.collect()
     if not gone(process.pid):
         raise Running(f"{' '.join(map(str, command[:2]))}: a process of its group {process.pid} still runs "
-                      f"{GROUP_GRACE} s after it was ended")
+                      f"{GROUP_GRACE} s after it was ended", interrupt)
+    if interrupt is not None:
+        raise interrupt
     if code is None:
         raise subprocess.TimeoutExpired(command, timeout, output, errors)
     return subprocess.CompletedProcess(command, process.returncode if code == "gone" else code, output, errors)
@@ -1720,43 +1730,93 @@ def exit_code(link, timeout):
 
 
 def run_in_job(command, *, cwd, env, timeout, lease):
-    """Windows: one command of a build run in a job of its own, nested in the slot's job when this process
-    took the slot. The job is terminated when the command exits, runs over timeout or is interrupted, and
-    then waited on until no process of it is active, not only its leader: one still cancelling its I/O
-    may outlive the leader. Running is raised when one is still active GROUP_GRACE seconds later."""
+    """Windows: one command of a build run in a job of its own (start_in_job()), nested in the slot's job
+    when this process took the slot. The job is terminated when the command exits, runs over timeout or is
+    interrupted, and then waited on until no process of it is active, not only its leader: one still
+    cancelling its I/O may outlive the leader. Every wait after the termination shares one deadline,
+    GROUP_GRACE seconds on; Running is raised when the job could not be terminated or still has an active
+    process then. An interrupt, Ctrl-C included, propagates only once the job is empty, else in Running."""
     kernel = budget._win()[2]
     options = {"cwd": cwd, "env": env, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
                "stdin": subprocess.DEVNULL}
     outer = lease.job() if isinstance(lease, budget.Lease) and lease.held else None
-    process, job = budget.start_in_job(budget.on_path(command, env), options, outer)
+    process, job = start_in_job(budget.on_path(command, env), options, outer)
     streams = budget.Streams(process, None)
-    done = empty = False
+    done, interrupt = False, None
     try:
+        process.wait(timeout)
+        done = True
+    except subprocess.TimeoutExpired:
+        pass
+    except BaseException as error:  # Ctrl-C included: the job is ended and confirmed empty before it propagates
+        interrupt = error
+    deadline = time.monotonic() + GROUP_GRACE
+    try:
+        empty = bool(kernel.TerminateJobObject(job, 1)) and job_empty(job, deadline)
         with contextlib.suppress(subprocess.TimeoutExpired):
-            process.wait(timeout)
-            done = True
-    finally:  # on an exit, a timeout and an interrupt alike
-        try:
-            kernel.TerminateJobObject(job, 1)
-            empty = job_empty(job)
-        finally:
-            process.wait()
-            kernel.CloseHandle(job)
-            output, errors = streams.collect()
+            process.wait(max(0.0, deadline - time.monotonic()))
+    finally:
+        kernel.CloseHandle(job)  # its last handle: whatever the job still holds is ended with it
+        output, errors = streams.collect()
     if not empty:
-        raise Running(f"{' '.join(map(str, command[:2]))}: a process of its job still runs {GROUP_GRACE} s after "
-                      "the job was terminated")
+        raise Running(f"{' '.join(map(str, command[:2]))}: its job could not be terminated, or a process of it "
+                      f"still runs {GROUP_GRACE} s after", interrupt)
+    if interrupt is not None:
+        raise interrupt
     if not done:
         raise subprocess.TimeoutExpired(command, timeout, output, errors)
     return subprocess.CompletedProcess(command, process.returncode, output, errors)
 
 
-def job_empty(job):
-    """Wait up to GROUP_GRACE seconds for Windows job `job` to have no active process. A job that cannot
-    be queried is not known to be empty."""
+class _BasicLimits(ctypes.Structure):  # JOBOBJECT_BASIC_LIMIT_INFORMATION
+    _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                ("LimitFlags", ctypes.c_uint32), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", ctypes.c_uint32),
+                ("Affinity", ctypes.c_size_t), ("PriorityClass", ctypes.c_uint32), ("SchedulingClass", ctypes.c_uint32)]
+
+
+class _Limits(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    _fields_ = [("BasicLimitInformation", _BasicLimits), ("IoInfo", ctypes.c_uint64 * 6),
+                ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+
+def start_in_job(command, options, outer=None):
+    """budget.start_in_job, the step's own job first set to end every process in it once its last handle
+    closes (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE): only this process holds it, so a card that dies takes its
+    step with it, whatever its runner does. The child starts suspended and runs only once it is in that
+    job, nested in outer when given."""
+    kernel = budget._win()[2]
+    job = kernel.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        limits = _Limits()
+        limits.BasicLimitInformation.LimitFlags = 0x2000
+        setting = kernel.SetInformationJobObject
+        setting.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+        setting.restype = ctypes.c_int
+        if not setting(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):  # JobObjectExtendedLimitInformation
+            raise ctypes.WinError(ctypes.get_last_error())
+        process = subprocess.Popen(command, creationflags=options.pop("creationflags", 0) | 0x4, **options)
+    except BaseException:
+        kernel.CloseHandle(job)
+        raise
+    try:
+        budget.join_jobs([j for j in (outer, job) if j], process.pid)
+    except BaseException:
+        process.kill()
+        process.wait()
+        kernel.CloseHandle(job)
+        raise
+    return process, job
+
+
+def job_empty(job, deadline):
+    """Wait until deadline, a time.monotonic() value, for Windows job `job` to have no active process. A
+    job that cannot be queried is not known to be empty."""
     ctypes, kernel = budget._win()[0], budget._win()[2]
     info = ctypes.create_string_buffer(48)  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
-    deadline = time.monotonic() + GROUP_GRACE
     while kernel.QueryInformationJobObject(job, 1, info, 48, None):
         if int.from_bytes(info.raw[40:44], "little") == 0:  # ActiveProcesses
             return True
@@ -1767,7 +1827,7 @@ def job_empty(job):
 
 
 def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=(), measure, mounted,
-             reclaim=False, prepare=None, finish=None, node=True):
+             reclaim=False, prepare=None, finish=None, node=True, save=None):
     """One build run as one K16 stage in a slot this process took (a budget.Lease) or joined (an
     Inherited), judged. steps: (label, command, timeout in seconds), run in order in cwd, command an
     argument list or a callable given execute(argv), which runs one command of the step within what
@@ -1786,7 +1846,9 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
     slot is lost or while a process of a step still runs. The run is red when the stage fails or its
     record does not validate, an observation is over H, a cache site outside the roots changed, a child
     escaped, a disk image is still mounted or was left in any registered root or the checkout, or the
-    mount state or a root cannot be read."""
+    mount state or a root cannot be read. An interrupt, Ctrl-C included, is judged as a failure is, with the
+    K16 record its stage saved; save, when given, receives the result either way, before the run returns
+    or the interrupt propagates."""
     here = budget.platform_name()
     cwd, folder = Path(cwd), Path(folder)
     package, refused = package_json(cwd)
@@ -1799,6 +1861,8 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
               "finished": None, "running": None}
     if refused:
         result["problems"] = ["npm did not run: " + problem for problem in refused]
+        if save:
+            save(result)
         return result
     before = {site["name"]: fingerprint(site["path"]) for site in sites}
     passed, records, judged, seen = [], [], [], []
@@ -1848,6 +1912,8 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
         except Running as error:
             result["running"] = str(error)
             entry.update(seconds=round(time.monotonic() - started, 3), exit_code=None, still_running=str(error))
+            if error.interrupt is not None:  # recorded, so the cleanup keeps what the group may still write
+                raise error.interrupt
             raise RuntimeError(f"{label}: {error}") from None
         except StepFailed as error:
             entry.update(seconds=round(time.monotonic() - started, 3), exit_code=error.done.returncode,
@@ -1902,9 +1968,15 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
             if finish:
                 clean = bool(passed and done) and not judged and all(v <= policy["hard_limit_bytes"] for v in seen)
                 result["finished"] = finish(clean, blocked)
-    record = budget.stage(name, work, observed, policy,
-                          reclaim=lease.reclaim if isinstance(lease, budget.Lease) and reclaim else None,
-                          lease=lease, cleanup=cleanup)
+    interrupted = None
+    try:
+        record = budget.stage(name, work, observed, policy,
+                              reclaim=lease.reclaim if isinstance(lease, budget.Lease) and reclaim else None,
+                              lease=lease, cleanup=cleanup, save=lambda value: result.update(record=value))
+    except BaseException as error:  # Ctrl-C included: the stage saved its record first
+        if result["record"] is None:
+            raise
+        interrupted, record = error, result["record"]
     problems = list(record["problems"]) + budget.validate(record, policy) + judged
     if record.get("over_h"):
         problems.append(f"an observation was over H: peak {record.get('peak_observed')} > {policy['hard_limit_bytes']}")
@@ -1925,8 +1997,12 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
         problems.append(f"the mount state could not be read: {type(error).__name__}: {error}")
     if not lease.still_held():
         problems.append("the build slot was lost during the stage")
-    result.update(status="red" if problems or record["status"] != "pass" else "green",
+    result.update(status="red" if problems or record["status"] != "pass" or interrupted else "green",
                   problems=list(dict.fromkeys(problems)), record=record)
+    if save:
+        save(result)
+    if interrupted:
+        raise interrupted
     return result
 
 
@@ -2715,15 +2791,19 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             return record["status"] == "pass"
 
         def one(run, steps, finish, prepare=None, node=True):
-            """A run; finish(clean, blocked) keeps or removes the outputs as run_once() calls it."""
+            """A run; finish(clean, blocked) keeps or removes the outputs as run_once() calls it. The run is
+            recorded even when an interrupt ends it."""
             started = time.monotonic()
+
+            def recorded(result):
+                if result.get("running"):
+                    still.append(result["running"])
+                artifact["runs"].append(run_entry(run, result, time.monotonic() - started))
             result = run_once(f"{cfg['name']}:{card}:{run}", cfg, policy,
                               [(label, command, timeouts[label]) for label, command in steps], cwd=cwd,
                               folder=base / run, lease=lease, env=env, sites=sites, measure=measure,
-                              mounted=mounted, reclaim=run == "cold", prepare=prepare, finish=finish, node=node)
-            if result.get("running"):
-                still.append(result["running"])
-            artifact["runs"].append(run_entry(run, result, time.monotonic() - started))
+                              mounted=mounted, reclaim=run == "cold", prepare=prepare, finish=finish, node=node,
+                              save=recorded)
             return result["status"] == "green"
 
         def kept(clean, blocked):
