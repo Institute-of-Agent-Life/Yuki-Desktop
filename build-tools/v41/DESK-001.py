@@ -3634,7 +3634,7 @@ def evidence_masked(ctx, base):
               text.replace(token, "<token>")[:600])
     source = inspect.getsource(artifacts) + inspect.getsource(main)
     ctx.check("the case writes every artifact, stage B's saved one and case-result.json through it, and prints the "
-              "plan's SHA-256 from the file it wrote", writer is not None and "desktop.dump(" not in source
+              "plan's SHA-256 from the file it wrote", writer is not None and "write_bytes(desktop.dump(" not in source
               and source.count("evidence(") >= 3
               and 'sha256((out / "desktop-cleanup-plan.json").read_bytes())' in source, writer is not None)
 
@@ -3813,6 +3813,55 @@ def run_checks(ctx, base):
             traceback.print_exc()
 
 
+def marks(workspace):
+    """(text, mark) of each place check-v41.mjs's portable() writes as a mark, the longest first: the
+    checkout {checkout}, the workspace {workspace} and the home {home}, each as given and resolved, with
+    either separator, and the lease token {lease}."""
+    found = {}
+    for path, mark in ((ROOT, "{checkout}"), (Path(workspace), "{workspace}"), (Path.home(), "{home}")):
+        for form in (path, path.resolve()):
+            found.setdefault(str(form), mark)
+            found.setdefault(form.as_posix(), mark)
+    if os.environ.get("YUKI_V4_LEASE"):
+        found[os.environ["YUKI_V4_LEASE"]] = "{lease}"
+    return sorted(found.items(), key=lambda item: -len(item[0]))
+
+
+def masked(value, places):
+    """value with each place (text, mark) written as its mark, in every string and key, and in the bytes each
+    *_hex field holds, so that none decodes back to what its text no longer shows."""
+    def text(item):
+        for real, mark in places:
+            item = item.replace(real, mark)
+        return item
+
+    def raw(item):
+        try:
+            data = bytes.fromhex(item)
+        except (TypeError, ValueError):
+            return item
+        for real, mark in places:
+            data = data.replace(os.fsencode(real), mark.encode())
+        return data.hex()
+    if isinstance(value, str):
+        return text(value)
+    if isinstance(value, list):
+        return [masked(item, places) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {text(key): masked(item, places) if not key.endswith("_hex")
+            else [raw(one) for one in item] if isinstance(item, list) else raw(item) for key, item in value.items()}
+
+
+def evidence(value, workspace):
+    """value as the case writes evidence, an artifact or case-result.json: UTF-8 JSON, a name that is not
+    UTF-8 kept as desktop.writable() keeps it, any other object as its text, every place of marks()
+    masked() first. The wrapper rewrites none of it, so a SHA-256 of the file is of what stays."""
+    plain = json.loads(json.dumps(desktop.writable(value) if desktop else value, default=str))
+    return (json.dumps(masked(plain, marks(workspace)), indent=2, ensure_ascii=False) + "\n").encode(
+        "utf-8", "backslashreplace")
+
+
 def main():
     global TOOLS, budget, inventory, clean, desktop, POLICY, FAST
     parser = argparse.ArgumentParser()
@@ -3853,8 +3902,7 @@ def main():
         result["failure"] = f"{type(error).__name__}: {error}"
         traceback.print_exc()
     # A detail may hold a path object, or a name whose bytes are not UTF-8: both are written as text.
-    (args.out / "case-result.json").write_bytes(
-        (json.dumps(result, indent=2, ensure_ascii=False, default=str) + "\n").encode("utf-8", "backslashreplace"))
+    (args.out / "case-result.json").write_bytes(evidence(result, args.workspace))
     return 1 if result["failure"] else 0
 
 
@@ -3881,14 +3929,14 @@ def artifacts(ctx, out, workspace):
         built = desktop.stage_b(CARD, cfg, policy, places, record["desktop-slot-receipt.json"], cwd=ROOT, token=token,
                                 attempt=out, sites=[s for s in desktop.sites(budget.platform_name(), places)
                                                     if s["rule"] in ("escape", "shared")],
-                                save=lambda kept: (out / "desktop-cold-warm-build.json").write_bytes(desktop.dump(kept)))
+                                save=lambda kept: (out / "desktop-cold-warm-build.json").write_bytes(evidence(kept, workspace)))
         record["desktop-cold-warm-build.json"] = built
         record["desktop-slot-receipt.json"] = desktop.receipt_with_b(record["desktop-slot-receipt.json"], built)
     else:
         ctx.check("stage B builds only once every K00 check passed", False)
-    for name in ARTIFACTS:
-        (out / name).write_bytes(desktop.dump(record[name]))
-    texts = {name: (out / name).read_text(encoding="utf-8") for name in ARTIFACTS}
+    for name in ARTIFACTS:  # masked as written, so the plan_sha256 printed below is of the file that stays
+        (out / name).write_bytes(evidence(record[name], workspace))
+    texts = {name: desktop.dump(record[name]).decode("utf-8") for name in ARTIFACTS}  # what was measured
     hosts = [workspace, Path.home(), tempfile.gettempdir(), ROOT, out]
     ctx.equal("no artifact names a host path or the login name",
               {name: found for name, text in texts.items()

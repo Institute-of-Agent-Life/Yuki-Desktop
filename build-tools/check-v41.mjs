@@ -58,7 +58,7 @@ function workspace() {
 // never this host, and {lease} for the slot's lease token a runner hands the card. hjw's runner
 // unpacks the snapshot at runs/<token>, so the checkout's own path names the token too. Each place
 // is replaced as it is written and as a JSON string holds it, a Windows path's backslashes doubled,
-// the longest first.
+// the longest first, in every file the wrapper writes; the case masks its own files as it writes them.
 function portable(text) {
   const token = process.env.YUKI_V4_LEASE
   const places = [
@@ -82,19 +82,6 @@ const masked = (value) =>
   JSON.parse(JSON.stringify(value), (key, item) =>
     typeof item === 'string' ? portable(item) : item,
   )
-
-// Every file of the attempt that is UTF-8 text made portable() in place, the case's own included,
-// so none names this host or the lease token whoever wrote it. Text, not parsed JSON: a JSON
-// number past 2^53 would not survive JavaScript.
-function maskAttempt(out) {
-  for (const [, path] of filesBelow(out)) {
-    const data = readFileSync(path)
-    const text = data.toString('utf8')
-    if (!Buffer.from(text, 'utf8').equals(data)) continue
-    const kept = portable(text)
-    if (kept !== text) writeFileSync(path, kept)
-  }
-}
 
 // Python's json.dumps(value, sort_keys=True) of a {name: digest} map, byte for byte: ci/source.py
 // hashes that text for tree_sha256.
@@ -251,8 +238,19 @@ function runCard(card, out) {
     manifest.failure = portable(error.message)
   } finally {
     manifest.duration_seconds = (Date.now() - started) / 1000
-    maskAttempt(out)
-    for (const [name, path] of filesBelow(out)) manifest.artifacts[name] = sha256(readFileSync(path))
+    // No file but the wrapper's own is rewritten: a build output kept in out stays as the build wrote it,
+    // and a SHA-256 the case printed of its file stays that file's. A name that portable() changes would
+    // name this host or the token in the manifest, so it is listed under none and fails the run.
+    const named = []
+    for (const [name, path] of filesBelow(out)) {
+      if (portable(name) === name) manifest.artifacts[name] = sha256(readFileSync(path))
+      else named.push(portable(name))
+    }
+    if (named.length) {
+      const why = 'a file of the attempt is named by this host or the lease token: ' + named.join(', ')
+      Object.assign(manifest, { status: 'failed', exit_code: 1 })
+      manifest.failure = manifest.failure ? `${manifest.failure}; ${why}` : why
+    }
     writeFileSync(join(out, 'manifest.json'), portable(JSON.stringify(manifest, null, 2)) + '\n')
   }
   const line = { card, status: manifest.status, out: portable(out), failure: manifest.failure }
