@@ -3,6 +3,7 @@
   "commit": "1bccedd77c5d3f4eebe2da4fd97e537a03011bf9",
   "files": {
     "ci/v4/budget.py": "d97d695fa3b13036811a5b38b1c3b27ffd1ffd2539ad16c6a8b287ffe9cd377c",
+    "ci/v4/clean.py": "ce8620ce974d8ab14e346bad1b5b9e11ff3e55651ee38ec74c33db6864745e64",
     "ci/v4/inventory.py": "ea1bb94b943281ac84e2f3fb26157af4087223b701188bbd071b696b85aab45d",
     "ci/v4/budget-policy.json": "d5b5c208504f5c941779c5baf970e6ef66530e79989a73010fbdb4b8279fd075",
     "ci/v4/roots.json": "7e0cbab3b43b057b07d52e63e605508cbe23d6aeb0655d266e4f1608571a3b36",

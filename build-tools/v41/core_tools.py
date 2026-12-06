@@ -2,8 +2,8 @@
 
 yuki-core is their only source; Yuki-Desktop keeps no copy. load() reads every locked file as that
 commit holds it, through git and never from yuki-core's working tree, or from a carried copy named in
-YUKI_CORE_TOOLS_DIR. It refuses any file whose SHA-256 is not the lock's, runs inventory and budget
-from the bytes it checked, in memory, and writes the policy and roots into a fresh directory it makes
+YUKI_CORE_TOOLS_DIR. It refuses any file whose SHA-256 is not the lock's, runs inventory, budget and
+clean from the bytes it checked, in memory, and writes the policy and roots into a fresh directory it makes
 for itself, where YUKI_V4_POLICY_PATH and YUKI_V4_ROOTS_PATH point. No yuki-core module is imported
 from a directory.
 
@@ -31,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "ci/v4/core-tools.lock.json"
-MODULES = ("inventory", "budget")  # in import order: budget imports inventory
+MODULES = ("inventory", "budget", "clean")  # in import order: budget imports inventory, clean both
 
 
 class Refused(Exception):
@@ -44,7 +44,7 @@ class Tools:
 
     def __init__(self, directory, source, lock, files, modules):
         self.dir, self.source, self.lock, self.files = directory, source, lock, files
-        self.inventory, self.budget = (modules[name] for name in MODULES)
+        self.inventory, self.budget, self.clean = (modules[name] for name in MODULES)
 
 
 def read_lock(path=LOCK):
