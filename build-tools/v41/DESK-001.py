@@ -3068,10 +3068,12 @@ if "-c" in sys.argv:
     sys.exit(0)
 with open(spec["record"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps({"python": sys.argv[0], "argv": sys.argv[1:], "env": dict(os.environ)}) + "\\n")
-if spec.get("echo"):  # as a case that prints where it runs, and the token its runner gave it
+out = sys.argv[sys.argv.index("--out") + 1]
+if spec.get("echo"):  # as a case that prints and writes where it runs, and the token its runner gave it
     print(json.dumps([sys.argv, os.environ.get("YUKI_V4_LEASE")]))
     print(json.dumps([sys.argv, os.environ.get("YUKI_V4_LEASE")]), file=sys.stderr)
-out = sys.argv[sys.argv.index("--out") + 1]
+    with open(os.path.join(out, "case-notes.json"), "w", encoding="utf-8") as handle:
+        json.dump({"checkout": os.getcwd(), "out": out, "lease": os.environ.get("YUKI_V4_LEASE")}, handle)
 if spec.get("link"):
     os.symlink(spec["link"], os.path.join(out, "linked.txt"))
 if spec.get("tree"):
@@ -3251,7 +3253,8 @@ def wrapper_token(ctx, base):
     echoed = (out / "stdout.txt").read_text(encoding="utf-8") if (out / "stdout.txt").exists() else ""
     ctx.check("no file of the attempt, nor the wrapper's own line, names the lease token; the manifest names the "
               "attempt in {checkout} and the case's output the token {lease}",
-              calls(record) and {"manifest.json", "stdout.txt", "stderr.txt"} <= set(files) and leaked == []
+              calls(record) and {"manifest.json", "stdout.txt", "stderr.txt", "case-notes.json"} <= set(files)
+              and leaked == []
               and token not in ran.stdout + ran.stderr and command[-1:] == ["{checkout}/out"] and "{lease}" in echoed,
               {"files": files, "leaked": leaked, "command": command, "stdout": echoed[:300],
                "printed": (ran.stdout + ran.stderr)[-300:].replace(token, "<token>")})

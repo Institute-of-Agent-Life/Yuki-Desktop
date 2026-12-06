@@ -54,14 +54,35 @@ function workspace() {
   }
 }
 
-// Evidence is committed to a public repository: it names {workspace} and {home}, never this host.
+// Evidence is committed to a public repository: it names {checkout}, {workspace} and {home}, never this
+// host, and {lease} for the slot's lease token a runner hands the card. hjw's runner unpacks the snapshot
+// at runs/<token>, so the checkout's own path names the token too.
+// Each place is replaced as it is written and as a JSON string holds it, a Windows path's backslashes
+// doubled, the longest first.
 function portable(text) {
-  const places = [
-    [workspace(), '{workspace}'],
-    [homedir(), '{home}'],
-  ].sort((a, b) => b[0].length - a[0].length)
+  const token = process.env.YUKI_V4_LEASE
+  const places = [[ROOT, '{checkout}'], [workspace(), '{workspace}'], [homedir(), '{home}'], [token, '{lease}']]
+    .filter(([real]) => real)
+    .flatMap(([real, mark]) => [[real, mark], [JSON.stringify(real).slice(1, -1), mark]])
+    .sort((a, b) => b[0].length - a[0].length)
   for (const [real, mark] of places) text = text.split(real).join(mark)
   return text
+}
+
+// value with every string in it portable(), as JSON holds it.
+const masked = (value) => JSON.parse(JSON.stringify(value), (key, item) => (typeof item === 'string' ? portable(item) : item))
+
+// Every file of the attempt that is UTF-8 text made portable() in place, the case's own included, so none
+// names this host or the lease token whoever wrote it. Text, not parsed JSON: a JSON number past 2^53
+// would not survive JavaScript.
+function maskAttempt(out) {
+  for (const [, path] of filesBelow(out)) {
+    const data = readFileSync(path)
+    const text = data.toString('utf8')
+    if (!Buffer.from(text, 'utf8').equals(data)) continue
+    const kept = portable(text)
+    if (kept !== text) writeFileSync(path, kept)
+  }
 }
 
 // Python's json.dumps(value, sort_keys=True) of a {name: digest} map, byte for byte: ci/source.py
@@ -191,12 +212,12 @@ function runCard(card, out) {
       env: { ...ENV, YUKI_V4_NODE: process.execPath },
       maxBuffer: 1 << 28,
     })
-    writeFileSync(join(out, 'stdout.txt'), run.stdout ?? '')
-    writeFileSync(join(out, 'stderr.txt'), run.stderr ?? '')
+    writeFileSync(join(out, 'stdout.txt'), portable((run.stdout ?? '').toString('utf8')))
+    writeFileSync(join(out, 'stderr.txt'), portable((run.stderr ?? '').toString('utf8')))
     if (run.error) throw run.error
     const result = JSON.parse(readFileSync(join(out, 'case-result.json'), 'utf8'))
-    manifest.core_tools = result.core_tools
-    const assertions = result.assertions
+    manifest.core_tools = masked(result.core_tools)
+    const assertions = masked(result.assertions)
     writeFileSync(join(out, 'assertions.json'), JSON.stringify(assertions, null, 2) + '\n')
     writeFileSync(
       join(out, 'v4-delta-assertions.json'),
@@ -219,10 +240,11 @@ function runCard(card, out) {
     manifest.failure = portable(error.message)
   } finally {
     manifest.duration_seconds = (Date.now() - started) / 1000
+    maskAttempt(out)
     for (const [name, path] of filesBelow(out)) manifest.artifacts[name] = sha256(readFileSync(path))
-    writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
+    writeFileSync(join(out, 'manifest.json'), portable(JSON.stringify(manifest, null, 2)) + '\n')
   }
-  console.log(JSON.stringify({ card, status: manifest.status, out, failure: manifest.failure }))
+  console.log(JSON.stringify({ card, status: manifest.status, out: portable(out), failure: manifest.failure }))
   return manifest.exit_code
 }
 
