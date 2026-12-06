@@ -1972,7 +1972,8 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     before = checkout_names(cwd, attempt)
     made = [name for name in dict.fromkeys(str(Path(o).parent.as_posix()) for o in OUTPUTS)
             if name != "." and not os.path.lexists(cwd / name)]
-    with build_slot(cfg, policy, token, "desktop:" + card) as (slot, held, lease):
+    with contextlib.ExitStack() as taken:
+        slot, held, lease = taken.enter_context(build_slot(cfg, policy, token, "desktop:" + card))
         artifact["slot"] = slot
         if slot["slot"] == "unavailable":
             artifact["gate"]["blockers"].append(slot["blocker"])
@@ -2012,6 +2013,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                 cold_prepare = recheck  # the cold run's K16 stage reclaims first, then asks again before npm
             if cold_prepare is None:
                 artifact["packaging"] = {"status": NOT_RUN, "why": "stage B did not start"}
+                taken.close()  # release the slot, so that its record names the release
                 return published(artifact, places)
 
         def last():
