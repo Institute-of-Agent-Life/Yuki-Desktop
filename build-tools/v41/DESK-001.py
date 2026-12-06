@@ -592,10 +592,11 @@ def receipt_encodings(ctx, base):
     for name, data in files.items():
         write(base / name, data)
     found = desktop.read_receipts([base / name for name in files], {escaped, lined, raw, decoy}, set())
+    labels = {"escaped": escaped, "lined": lined, "raw": raw, "decoy": decoy}  # raw is no text the result can hold
     ctx.equal("a JSON receipt names a file through its escapes, a JSON Lines receipt through each line, and a "
               "name that is not UTF-8 through its bytes alone",
-              {name: [Path(p).name for p in found["names"].get(name, [])] for name in (escaped, lined, raw, decoy)},
-              {escaped: ["escaped.json"], lined: ["lines.log"], raw: ["raw.md"], decoy: []})
+              {label: [Path(p).name for p in found["names"].get(name, [])] for label, name in labels.items()},
+              {"escaped": ["escaped.json"], "lined": ["lines.log"], "raw": ["raw.md"], "decoy": []})
 
 
 @k00
@@ -1465,8 +1466,9 @@ def main():
     except Exception as error:
         result["failure"] = f"{type(error).__name__}: {error}"
         traceback.print_exc()
-    (args.out / "case-result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n",
-                                               encoding="utf-8")
+    # A detail may hold a path object, or a name whose bytes are not UTF-8: both are written as text.
+    (args.out / "case-result.json").write_bytes(
+        (json.dumps(result, indent=2, ensure_ascii=False, default=str) + "\n").encode("utf-8", "backslashreplace"))
     return 1 if result["failure"] else 0
 
 
