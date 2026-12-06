@@ -2165,28 +2165,107 @@ def b_runner(ctx, base):
 def b_slot_lost(ctx, base):
     """Once the slot is no longer this run's nothing is deleted: a newer generation that takes it during the
     cold run, from a slot stage B took or from one it joined through its driver's token, leaves every
-    output where it is, recorded for the slot's reclaim, and stage B red (review B1)."""
-    for how in ("taken", "joined"):
-        host = BHost(base, f"b-lost-{how}")
+    output where it is, recorded for the slot's reclaim, and stage B red (review B1). Nor does a next step
+    start: a slot lost during npm ci never runs npm run build (review r2 B2)."""
+    for how, step in (("taken", "run build"), ("joined", "run build"), ("taken", "ci"), ("joined", "ci")):
+        host = BHost(base, f"b-lost-{how}-{step.replace(' ', '-')}")
         lock = Path(host.cfg["lock"])
         runner = budget.Lease(lock, desktop.OWNER, POLICY, host.cfg) if how == "joined" else None
         if runner:
             runner.acquire(timeout=0)
         # The generation after the one stage B runs in, written while its build runs.
         newer = generation(lock) + (1 if runner else 2)
-        files = dict(B_FILES, **{"run build": B_FILES["run build"] + [[str(lock / f"lease.{newer}"), 16]]})
+        files = dict(B_FILES, **{step: B_FILES[step] + [[str(lock / f"lease.{newer}"), 16]]})
         try:
             artifact, ran = host.run(plan={"files": files}, flow="linux", token=runner.token if runner else None)
         finally:
             if runner:
                 runner.release()
         found = left(artifact)
+        if step == "ci":
+            ctx.check(f"a slot {how} and lost during npm ci starts no next step and deletes nothing",
+                      artifact.get("status") == "red" and ran == [["ci"]] and "node_modules" in host.outputs()
+                      and "lost" in str(found.get("node_modules")),
+                      {"ran": ran, "outputs": host.outputs(), "left": found})
+            host.clear()
+            continue
         ctx.check(f"a slot {how} and lost during the cold run deletes no output",
                   artifact.get("status") == "red" and {"node_modules", "out/main"} <= set(host.outputs()),
                   {"outputs": host.outputs(), "problems": b_problems(artifact)})
         ctx.check(f"a slot {how} and lost during the cold run records what it left for the slot's reclaim",
                   "lost" in str(found.get("node_modules")) and "lost" in str(found.get("out/main")), found)
         host.clear()
+
+
+@k00
+def b_lost_depth(ctx, base):
+    """A removal asks whether the slot is still this run's before every entry it removes, at every depth, and
+    removes through the folders it checked: a slot lost once a removal has begun stops it at the next entry,
+    and a folder swapped for a link meanwhile leads nowhere else (review r2 B2)."""
+    cwd = base / "checkout"
+    for name in ("a", "b"):
+        for index in range(5):
+            write(cwd / f"node_modules/{name}/{index}.js", b"x")
+    total = len(list((cwd / "node_modules").rglob("*")))
+    removed, kept = desktop.remove_paths(cwd, ["node_modules"], blocked=lambda: "the build slot was lost" if len(
+        list((cwd / "node_modules").rglob("*"))) < total else None)
+    ctx.check("a slot lost once a removal has begun removes no further entry, and what stayed is named",
+              len(list((cwd / "node_modules").rglob("*"))) >= total - 1 and removed == []
+              and "lost" in str(kept), {"left": len(list((cwd / "node_modules").rglob("*"))), "of": total, "kept": kept})
+    budget.inventory_remove(cwd / "node_modules")
+    outside = base / "outside"
+    write(outside / "preload/theirs.js", b"not the checkout's")
+    for name in ("main", "preload"):
+        write(cwd / f"out/{name}/index.js", b"the build's")
+
+    def swapped():  # once out/main is gone, out becomes a link to a folder elsewhere
+        if not (cwd / "out/main").exists() and not os.path.islink(cwd / "out"):
+            (cwd / "out").rename(cwd / "out-moved")
+            dir_link(cwd / "out", outside)
+        return None
+    removed, kept = desktop.remove_paths(cwd, ["out/main", "out/preload"], blocked=swapped)
+    ctx.check("a folder swapped for a link during the removal is never removed through",
+              (outside / "preload/theirs.js").exists() and [entry["path"] for entry in removed] == ["out/main"],
+              {"removed": removed, "kept": kept})
+    for name in ("out", "out-moved"):
+        if os.path.lexists(cwd / name):
+            budget.inventory_remove(cwd / name)
+
+
+@k00
+def b_interrupt(ctx, base):
+    """An interrupt between rounds, Ctrl-C at the package round's precheck here, still removes in a K16
+    stage, in the slot, the outputs the cold and warm runs kept, saves stage B's artifact red with the
+    interruption named, then propagates (review r2 B7)."""
+    host = BHost(base, "b-interrupt")
+    real = budget.precheck
+
+    def interrupted(cfg, planned, policy, *args, **kwargs):
+        if planned == desktop.PACKAGE_BYTES:
+            raise KeyboardInterrupt
+        return real(cfg, planned, policy, *args, **kwargs)
+    raised = False
+    with mock.patch.object(budget, "precheck", interrupted):
+        try:
+            host.run()
+        except KeyboardInterrupt:
+            raised = True
+    ctx.equal("an interrupt between rounds propagates once the outputs are removed and the slot released",
+              [raised, host.outputs(), slot_owner(host.cfg["lock"])[1]], [True, [], "ended"])
+    host.clear()
+    saved = []
+    with mock.patch.object(budget, "precheck", interrupted):
+        try:
+            host.run(save=saved.append)
+        except KeyboardInterrupt:
+            pass
+    artifact = saved[0] if saved else {}
+    cleanup = artifact.get("cleanup") or {}
+    ctx.check("an interrupted stage B saves its artifact first: red, the interruption named, the outputs removed in "
+              "a K16 stage", artifact.get("status") == "red" and "interrupted" in b_problems(artifact)
+              and cleanup.get("in_k16_stage") is True and cleanup.get("left") == [],
+              {"status": artifact.get("status"), "problems": b_problems(artifact), "cleanup": cleanup})
+    host.clear()
 
 
 @k00
