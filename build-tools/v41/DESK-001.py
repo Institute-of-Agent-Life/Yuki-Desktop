@@ -3068,6 +3068,9 @@ if "-c" in sys.argv:
     sys.exit(0)
 with open(spec["record"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps({"python": sys.argv[0], "argv": sys.argv[1:], "env": dict(os.environ)}) + "\\n")
+if spec.get("echo"):  # as a case that prints where it runs, and the token its runner gave it
+    print(json.dumps([sys.argv, os.environ.get("YUKI_V4_LEASE")]))
+    print(json.dumps([sys.argv, os.environ.get("YUKI_V4_LEASE")]), file=sys.stderr)
 out = sys.argv[sys.argv.index("--out") + 1]
 if spec.get("link"):
     os.symlink(spec["link"], os.path.join(out, "linked.txt"))
@@ -3218,6 +3221,40 @@ def wrapper_lock(ctx, base):
     inherited = run("toString", "--out", base / "inherited")
     ctx.check("only a card the wrapper defines runs, never an inherited property",
               inherited.returncode == 2 and not (base / "inherited").exists())
+
+
+@k00
+def wrapper_token(ctx, base):
+    """On hjw the runner unpacks the snapshot at runs/<token>, the slot's lease token, and the wrapper's
+    {workspace} is then runs: every file the wrapper writes in the attempt, its manifest and the case's
+    stdout and stderr included, and the line it prints name the checkout {checkout} and the token {lease},
+    never the token itself (review r2 B12)."""
+    if os.name == "nt":
+        return  # a fake Python as a POSIX executable
+    token = uuid.uuid4().hex
+    snapshot = base / "runs" / token
+    write(snapshot / "build-tools/check-v41.mjs", (ROOT / "build-tools/check-v41.mjs").read_bytes())
+    write(snapshot / "ci/v4/core-tools.lock.json", LOCK.read_bytes())
+    write(snapshot / "README.md", b"snapshot\n")
+    listed = {p.relative_to(snapshot).as_posix(): sha256(p.read_bytes()) for p in snapshot.rglob("*") if p.is_file()}
+    write(snapshot / ".yuki-source.json", json.dumps({"commit": "c" * 40, "branch": "main", "dirty": False,
+                                                      "tree_sha256": sha256(json.dumps(listed, sort_keys=True).encode()),
+                                                      "files": listed}).encode())
+    record, out = base / "token-python.jsonl", snapshot / "out"
+    chosen = fake_python(base / "token-python", "python-chosen")
+    ran = wrapper(base, CARD, "--out", out, script=snapshot / "build-tools/check-v41.mjs", cwd=snapshot,
+                  YUKI_V4_PYTHON=chosen, FAKE_PYTHON=json.dumps({"record": str(record), "echo": True}),
+                  YUKI_V4_LEASE=token, YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
+    files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
+    leaked = [name for name in files if token.encode() in (out / name).read_bytes()]
+    command = manifest_of(out).get("command") or []
+    echoed = (out / "stdout.txt").read_text(encoding="utf-8") if (out / "stdout.txt").exists() else ""
+    ctx.check("no file of the attempt, nor the wrapper's own line, names the lease token; the manifest names the "
+              "attempt in {checkout} and the case's output the token {lease}",
+              calls(record) and {"manifest.json", "stdout.txt", "stderr.txt"} <= set(files) and leaked == []
+              and token not in ran.stdout + ran.stderr and command[-1:] == ["{checkout}/out"] and "{lease}" in echoed,
+              {"files": files, "leaked": leaked, "command": command, "stdout": echoed[:300],
+               "printed": (ran.stdout + ran.stderr)[-300:].replace(token, "<token>")})
 
 
 @k00
