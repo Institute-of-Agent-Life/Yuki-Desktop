@@ -960,27 +960,30 @@ def build_slot(cfg, policy, token, owner=OWNER):
     Once the slot is released the record adds what its release marker says, so the run's own record
     shows it held and released that generation after a later holder has pruned the generation's files.
     A slot that cannot be had is a blocker, and lease is None: nothing is measured without it. A slot
-    taken whose setup then fails is still released, and the record names the release."""
+    taken whose setup then fails, an interrupt included, is still released, and the record names the
+    release."""
     lease = taken = None
+    record = {}
     try:
-        if token:
-            holder = budget.held_by(cfg["lock"], token, policy)
-            lease = Inherited(cfg["lock"], token, policy, holder)
-            record = {"slot": "inherited", "holder": holder.get("owner"), "generation": holder.get("generation")}
-        else:
-            taken = budget.Lease(cfg["lock"], owner, policy, cfg)
-            taken.acquire(timeout=policy["lease"].get("wait_seconds", 3600))
-            lease = taken
-            record = {"slot": "taken", "owner": owner, "generation": lease.generation, "recovery": lease.recovery,
-                      "holder": lease_holder(lease)}
-    except (budget.Busy, OSError) as error:
-        lease, record = None, {"slot": "unavailable", "blocker": f"the host's build slot could not be had: {error}"}
-        if taken is not None and taken.held:  # acquire() holds the slot before it beats, recovers and logs
-            record["blocker"] += f" (generation {taken.generation} was taken, and is released)"
-    try:
+        try:
+            if token:
+                holder = budget.held_by(cfg["lock"], token, policy)
+                lease = Inherited(cfg["lock"], token, policy, holder)
+                record = {"slot": "inherited", "holder": holder.get("owner"), "generation": holder.get("generation")}
+            else:
+                taken = budget.Lease(cfg["lock"], owner, policy, cfg)
+                taken.acquire(timeout=policy["lease"].get("wait_seconds", 3600))
+                lease = taken
+                record = {"slot": "taken", "owner": owner, "generation": lease.generation,
+                          "recovery": lease.recovery, "holder": lease_holder(lease)}
+        except (budget.Busy, OSError) as error:
+            lease = None
+            record = {"slot": "unavailable", "blocker": f"the host's build slot could not be had: {error}"}
+            if taken is not None and taken.held:  # acquire() holds the slot before it beats, recovers and logs
+                record["blocker"] += f" (generation {taken.generation} was taken, and is released)"
         yield record, (lease.still_held if lease is not None else lambda: False), lease
-    finally:
-        if isinstance(taken, budget.Lease) and taken.held:
+    finally:  # Ctrl-C included, inside acquire() once it holds the slot as much as after
+        if taken is not None and taken.held:
             try:
                 taken.release()
                 record["released"] = lease_release(taken)
