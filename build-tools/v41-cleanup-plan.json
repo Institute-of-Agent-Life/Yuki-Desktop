@@ -16,10 +16,10 @@
   "allocated_measured": true,
   "totals": {
     "reclaimable": 0,
-    "keep": 4033220608,
+    "keep": 4035579904,
     "needs_review": 24465887232,
     "by_kind": {
-      "git-metadata": 670171136,
+      "git-metadata": 672530432,
       "source": 85852160,
       "unknown": 44957696,
       "worktree": 10031104,
@@ -30,9 +30,9 @@
       "cache": 83218432
     },
     "units": 48,
-    "all": 28499107840
+    "all": 28501467136
   },
-  "projected_after_bytes": 28499107840,
+  "projected_after_bytes": 28501467136,
   "blockers": [
     {
       "path": "{workspace}/.yuki-v41/archive/9c6c1258d47b4f87/Yuki-Desktop/dist/application-menu-candidates-cd0efd7-hfs.sparseimage",
@@ -186,14 +186,14 @@
       "path": "{workspace}/Yuki-Desktop/.git",
       "kind": "git-metadata",
       "action": "keep",
-      "bytes": 670171136,
+      "bytes": 672530432,
       "reasons": [],
       "preserve": [],
       "fingerprint": {
-        "files": 4881,
-        "logical_bytes": 50532140,
-        "newest_mtime_ns": 1796521849150000000,
-        "identity": "ccecfba8d9fabc310b3d72f31a27ee10bfde81ba1a4151aee8ea7a88bc222ec7"
+        "files": 4899,
+        "logical_bytes": 50604620,
+        "newest_mtime_ns": 1796521986280000000,
+        "identity": "91980785ca522a648a80e9ab27ac23b19b937f94894a9fc56c04261399bbac32"
       },
       "scope": "checkout"
     },
@@ -350,13 +350,13 @@
       "preserve": [],
       "fingerprint": {
         "files": 647,
-        "logical_bytes": 8525574,
-        "newest_mtime_ns": 1796521842137889791,
-        "identity": "4092aebfb4c721c2f404d1b7c8ee250804eda4ef80bce33e335176c880242b48"
+        "logical_bytes": 8526149,
+        "newest_mtime_ns": 1796521964103361041,
+        "identity": "9b9a3ba1109236262f2c5fdfed8b792dbe91671a91026b5178b9a380d8142476"
       },
       "git": {
         "repo": "{workspace}/Yuki-Desktop",
-        "head": "c74ed37cff945814d1e4474c207e389c4b29a5c8",
+        "head": "5ea874209a09c609afc286df5b0c5c50cd09a100",
         "integration_refs": [
           "refs/remotes/origin/main"
         ]
