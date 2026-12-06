@@ -3119,6 +3119,10 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     artifact["problems"] = list(dict.fromkeys(artifact["problems"] + problems))
     artifact["status"] = "green" if runs and all(run["status"] == "green" for run in runs) \
         and not artifact["problems"] else "red"
+    if artifact["status"] == "green":  # the judge's reading decides too, so the slot receipt follows it
+        judged = stage_b_problems(artifact, policy)
+        if judged:
+            artifact.update(status="red", problems=artifact["problems"] + judged)
     if interrupted:
         if save:
             save(publish())
@@ -3132,8 +3136,9 @@ def stage_b_problems(artifact, policy):
     package and the hdiutil probe, in order, each unless its refused precheck shows there was no room;
     every observation it records, its prechecks', the probe's and its cleanup's included, is at or under
     H; each run's K16 record holds the four measurements as numbers and validates (budget.validate); a
-    measured package names its .app and size, a probe that ran its staging and its detach; and its
-    cleanup left nothing."""
+    measured package names its .app and size, a probe that ran its staging and its detach, and neither
+    is recorded as run without its round; outputs the last run kept went in a K16 cleanup stage that
+    passed; and its cleanup left nothing."""
     h = policy["hard_limit_bytes"]
     problems = [] if artifact.get("status") == "green" else [f"stage B is {artifact.get('status')}"]
     problems += list(artifact.get("problems") or [])
@@ -3166,6 +3171,10 @@ def stage_b_problems(artifact, policy):
             problems.append("the hdiutil probe records no staging image it measured and detached")
         problems += [f"the hdiutil probe's {key} is over H: {dmg[key]} > {h}"
                      for key in ("pre_stage", "host_peak_bytes") if type(dmg.get(key)) is int and dmg[key] > h]
+        if "package" not in names and packaging.get("status") not in (PENDING, NOT_RUN):
+            problems.append(f"no package round ran, but the --dir package is {packaging.get('status')}")
+        if "dmg" not in names and dmg.get("status") not in (None, PENDING):
+            problems.append(f"no hdiutil round ran, but the hdiutil probe is {dmg.get('status')}")
     for run in runs:
         name, k16 = run.get("run"), run.get("k16")
         if not isinstance(k16, dict):
@@ -3179,6 +3188,10 @@ def stage_b_problems(artifact, policy):
         if run.get("status") != "green" or k16.get("status") != "pass":
             problems.append(f"the {name} run is {run.get('status')}: " + "; ".join(run.get("problems") or []))
     final = (artifact.get("cleanup") or {}).get("k16")
+    kept = (runs[-1].get("cleanup") if runs else None) or {}
+    if isinstance(kept, dict) and ("kept_for_the_next_run" in kept or "kept" in kept) and not isinstance(final, dict):
+        problems.append(f"the {runs[-1].get('run')} run kept its outputs for a round that did not run, and no K16 "
+                        "cleanup stage records their removal")
     if isinstance(final, dict):
         values = [o.get("bytes") for o in final.get("observations") or [] if isinstance(o, dict)]
         if final.get("over_h") or any(type(v) is int and v > h for v in values):
