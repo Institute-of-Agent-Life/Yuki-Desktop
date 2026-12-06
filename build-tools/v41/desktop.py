@@ -2014,7 +2014,8 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
     repo, own = cfg["repos"].get("desktop"), Path(own)
     h, warn = policy["hard_limit_bytes"], policy["warning_bytes"]
     env = {name: str(Path(cfg["env_root"]) / relative) for name, relative in policy["controlled_env"].items()}
-    env.update(routed(Path(env["TMPDIR"]) / "desktop-stage-b-<id>" / "<run>"))
+    run_folder = Path(env["TMPDIR"]) / "desktop-stage-b-<id>" / "<run>"
+    env.update(routed(run_folder), **git_env(run_folder))
     host = unobserved(cfg) if repo is None else None
     planned, rounds, reported, left, mounted = None, [], [], [], []
     if host is None:

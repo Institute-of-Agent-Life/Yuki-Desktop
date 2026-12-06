@@ -1926,7 +1926,7 @@ def b_escape(ctx, base):
                "LOCALAPPDATA": run + r"\home\AppData\Local", "APPDATA": run + r"\home\AppData\Roaming",
                "npm_config_cache": run + r"\npm-cache", "electron_config_cache": run + r"\electron",
                "ELECTRON_BUILDER_CACHE": run + r"\electron-builder", "npm_config_devdir": run + r"\node-gyp",
-               "npm_lifecycle_event": "postinstall"}
+               "npm_lifecycle_event": "postinstall", **desktop.git_env(run)}
         value = {"argv": [r"D:\yuki-v41\windows\runs\t\node_modules\patch-package\index.js"], "env": env,
                  "tmpdir": run + r"\tmp", "homedir": run + r"\home"}
         for key, item in changes.items():
