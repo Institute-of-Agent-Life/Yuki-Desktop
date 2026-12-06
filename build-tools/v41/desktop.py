@@ -2558,6 +2558,17 @@ def _remove_by_path(top, path, blocked):
         budget.inventory_remove(path)  # a link or junction itself, or a file, read-only ones included
 
 
+def holds(run, image, device, mount_point=None):
+    """Whether hdiutil info, read through run(argv), lists the disk image whose backing file is image,
+    resolved, on the whole disk device, and mounted at mount_point when one is given. A disk image detached
+    elsewhere may have left its disk number to another."""
+    info = plistlib.loads(run(["hdiutil", "info", "-plist"]).stdout).get("images", [])
+    entities = [entity for listed in info if os.path.realpath(listed.get("image-path", "")) == image
+                for entity in listed.get("system-entities", [])]
+    return device in {entity.get("dev-entry") for entity in entities} and (
+        mount_point is None or mount_point in {entity.get("mount-point") for entity in entities})
+
+
 def attached_in(mounted, tops, own=(), run=None):
     """{label: why} for each folder of tops, {label: folder}, that backs an attached disk image, read from
     mounted(). An image this run attached and has not detached, an entry of own ({"image": its backing file
@@ -2574,14 +2585,11 @@ def attached_in(mounted, tops, own=(), run=None):
         found = read()
         listed = {os.path.realpath(image) for images in found.values() for image in images}
         ours = [entry for entry in own if not entry.get("detached") and entry["image"] in listed]
+        for entry in ours:
+            if holds(run, entry["image"], entry["device"]):
+                run(["hdiutil", "detach", "-force", entry["device"]])
+                entry["detached"] = "forced"
         if ours:
-            info = plistlib.loads(run(["hdiutil", "info", "-plist"]).stdout).get("images", [])
-            for entry in ours:
-                disks = {e.get("dev-entry") for image in info if os.path.realpath(image.get("image-path", ""))
-                         == entry["image"] for e in image.get("system-entities", [])}
-                if entry["device"] in disks:
-                    run(["hdiutil", "detach", "-force", entry["device"]])
-                    entry["detached"] = "forced"
             found = read()
     except Exception as error:
         why = (f"the mount state could not be read ({type(error).__name__}: {error}): it stays until no image "
@@ -2899,9 +2907,14 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             volume, staged = f"DESK001-{uuid.uuid4().hex[:8]}", {}
 
             def detach(execute, device):
-                """Detach the staging image's whole disk: again after a pause when it is busy, then by force."""
+                """Detach the staging image's whole disk: again after a pause when it is busy, then by force,
+                each time only while hdiutil info still lists the image on that disk. A disk that no longer
+                holds it may be another image's by now, and is never touched."""
                 for argv in (["hdiutil", "detach", device], ["hdiutil", "detach", device],
                              ["hdiutil", "detach", "-force", device]):
+                    if not holds(execute, os.path.realpath(image), device):
+                        raise RuntimeError(f"hdiutil info no longer lists the staging image on {device}: nothing "
+                                           "there is detached")
                     try:
                         execute(argv)
                         return "forced" if "-force" in argv else "detached"
@@ -2930,6 +2943,9 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                         raise RuntimeError(f"the staging image's mount point {shown(staged['mount_point'])} lies in "
                                            f"{shown(inside[0]) if inside else 'a root K16 cannot list'}, which K16 "
                                            "measures: the app was not copied in")
+                    if not holds(execute, os.path.realpath(image), staged["device"], staged["mount_point"]):
+                        raise RuntimeError(f"hdiutil info no longer lists the staging image at "
+                                           f"{shown(staged['mount_point'])}: the app was not copied in")
                     execute(["ditto", str(app), str(Path(staged["mount_point"]) / app.name)])
                     staged["staging_bytes"] = measured(image)["bytes"]
                 finally:
