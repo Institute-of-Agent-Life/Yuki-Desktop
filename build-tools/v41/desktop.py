@@ -1418,8 +1418,10 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, held, env=None, si
     goes to folder (routed()), made once the slot protocol's reclaim, which only the first run of a
     stage may make, is done; prepare(folder) then writes what the steps read there. Every Node child
     loads the probe, and each step's children must keep every place in the env root, the programs its
-    scripts start included. The cleanup reads the children's records and sizes the outputs and caches,
-    removes folder alone, then calls finish(whether every step passed), whose answer is kept. The run is
+    scripts start included. The cleanup reads and judges the children's records, sizes the outputs and
+    caches, removes folder alone, then calls finish(whether the run is still clean: every step passed,
+    every child stayed in the env root and no observation so far was over H), whose answer is kept. The
+    run is
     red when the stage fails or its record does not validate, an observation is over H, a cache site
     outside the roots changed, a child escaped, or a disk image is still mounted or was left in any
     registered root or the checkout."""
@@ -1436,7 +1438,12 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, held, env=None, si
         result["problems"] = ["npm did not run: " + problem for problem in refused]
         return result
     before = {site["name"]: fingerprint(site["path"]) for site in sites}
-    passed, records = [], []
+    passed, records, judged, seen = [], [], [], []
+
+    def observed():
+        value = measure()
+        seen.append(int(value))
+        return value
 
     def work():
         for sub in ("tmp", "home", "children"):
@@ -1464,26 +1471,30 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, held, env=None, si
         passed.append(True)
 
     def cleanup():
+        done = []
         try:
             records.extend(child_records(folder / "children" / str(index)) for index in range(len(result["steps"])))
+            for (label, command, _), entry, (found, unread) in zip(steps, result["steps"], records):
+                expected = expected_children(command, package) if entry.get("exit_code") == 0 else ()
+                entry["children"] = children_summary(found, unread, cwd, platform)
+                judged.extend(f"{label}: {problem}"
+                              for problem in child_problems(found, cfg["env_root"], platform, expected))
+                judged.extend([f"{label}: {unread} child records could not be read"] if unread else [])
+            done.append(True)
             result["sizes"] = sizes(cwd, folder)
             if os.path.lexists(folder):
                 budget.inventory_remove(folder)
         finally:
             if finish:
-                result["finished"] = finish(bool(passed))
-    record = budget.stage(name, work, measure, policy, reclaim=lease.reclaim if lease and reclaim else None,
+                clean = bool(passed and done) and not judged and all(v <= policy["hard_limit_bytes"] for v in seen)
+                result["finished"] = finish(clean)
+    record = budget.stage(name, work, observed, policy, reclaim=lease.reclaim if lease and reclaim else None,
                           lease=lease, cleanup=cleanup)
-    problems = list(record["problems"]) + budget.validate(record, policy)
+    problems = list(record["problems"]) + budget.validate(record, policy) + judged
     if record.get("over_h"):
         problems.append(f"an observation was over H: peak {record.get('peak_observed')} > {policy['hard_limit_bytes']}")
     problems += [f"a cache escaped the controlled roots: {site['name']} at {site['path']} changed during the stage"
                  for site in sites if fingerprint(site["path"]) != before[site["name"]]]
-    for (label, command, _), entry, (found, unread) in zip(steps, result["steps"], records):
-        expected = expected_children(command, package) if entry.get("exit_code") == 0 else ()
-        entry["children"] = children_summary(found, unread, cwd, platform)
-        problems += [f"{label}: {problem}" for problem in child_problems(found, cfg["env_root"], platform, expected)]
-        problems += [f"{label}: {unread} child records could not be read"] if unread else []
     paths, unlisted = k16_paths(cfg)
     left, unreadable = leftover_images(paths + [cwd])
     problems += unlisted + unreadable + [f"a sparseimage was left after the stage: {path}" for path in left]
@@ -1922,7 +1933,8 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     then electron-builder's --dir package of the shell for this Mac's arch, unsigned and unpublished, and
     the DMG of that app when dmg_plan() finds room for it. Each run is one K16 stage (run_once()); the
     first that is red ends the stage. The last run's cleanup removes the outputs (remove_outputs()), so
-    its post_cleanup is the host's level after stage B. attempt: the card's out folder, which stays
+    its post_cleanup is the host's level after stage B; outputs a run kept and was judged red for only
+    after its cleanup go in a K16 cleanup stage of their own. attempt: the card's out folder, which stays
     even when it is the checkout's own out/. The artifact, every host path through a placeholder, is
     green only when every run is, nothing is left in the checkout that it did not list before, and
     package-lock.json did not change. It starts only as gate_b() allows; otherwise nothing runs and no
@@ -2018,9 +2030,18 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                 artifact["packaging"]["dmg"].update(
                     status="run" if made else "red", files=run["sizes"].get("dmg"),
                     hdiutil_peak_above_pre_bytes=peak - pre if isinstance(peak, int) and isinstance(pre, int) else None)
-        if not artifact["cleanup"]:  # a run refused before its stage started never reached its cleanup
-            last()
-            artifact["cleanup"]["in_k16_stage"] = False
+        if not artifact["cleanup"]:
+            # The outputs a run kept for the next one and was judged red only after its cleanup, or that a
+            # run refused before its stage began left, go in a K16 stage of their own: its post_cleanup is
+            # the host's level after stage B.
+            record = budget.stage(f"{cfg['name']}:{card}:cleanup", lambda: None, measure, policy, lease=lease,
+                                  cleanup=last)
+            if artifact["cleanup"]:
+                artifact["cleanup"].update(k16=record, in_k16_stage=isinstance(record.get("post_cleanup"), int)
+                                           and not any(p.startswith("cleanup failed") for p in record["problems"]))
+            else:  # the slot was lost first: what stage B made still goes
+                last()
+                artifact["cleanup"]["in_k16_stage"] = False
     after = checkout_names(cwd, attempt)
     lock_after = sha256(lock_file.read_bytes()) if lock_file.is_file() else None
     problems = [f"{name} was left in the checkout after stage B"
@@ -2042,7 +2063,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                                if after == before else None)
     runs = artifact["runs"]
     start = runs[0]["measurements"]["pre_stage"] if runs else None
-    end = runs[-1]["measurements"]["post_cleanup"] if runs else None
+    end = (artifact["cleanup"].get("k16") or (runs[-1]["k16"] if runs else None) or {}).get("post_cleanup")
     measured_both = isinstance(start, int) and isinstance(end, int)
     artifact["cleanup"]["host"] = {"before_bytes": start, "after_bytes": end,
                                    "delta_bytes": end - start if measured_both else None}

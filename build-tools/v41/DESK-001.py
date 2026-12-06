@@ -2433,7 +2433,8 @@ def artifacts(ctx, out, workspace):
     ctx.equal("stage B left no node_modules, build or package output in the checkout",
               [name for name in desktop.OUTPUTS if os.path.lexists(ROOT / name)], [])
     runs = built.get("runs") or [{}]
-    first, last = (runs[0].get("k16") or {}).get("pre_stage"), (runs[-1].get("k16") or {}).get("post_cleanup")
+    first = (runs[0].get("k16") or {}).get("pre_stage")
+    last = (((built.get("cleanup") or {}).get("host")) or {}).get("after_bytes")
     ctx.check("the host is back at its level before stage B, give or take the slot's own lock files",
               isinstance(first, int) and isinstance(last, int) and last <= first + desktop.HOST_SLACK,
               {"pre_stage": first, "post_cleanup": last})
