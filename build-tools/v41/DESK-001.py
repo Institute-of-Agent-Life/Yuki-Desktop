@@ -23,6 +23,7 @@ import contextlib
 import ctypes
 import getpass
 import hashlib
+import inspect
 import json
 import os
 import plistlib
@@ -3389,6 +3390,18 @@ if spec.get("echo"):  # as a case that prints and writes where it runs, and the 
     print(json.dumps([sys.argv, os.environ.get("YUKI_V4_LEASE")]), file=sys.stderr)
     with open(os.path.join(out, "case-notes.json"), "w", encoding="utf-8") as handle:
         json.dump({"checkout": os.getcwd(), "out": out, "lease": os.environ.get("YUKI_V4_LEASE")}, handle)
+if spec.get("build"):  # a build output kept in out, hjw's checkout out/, a plan whose SHA-256 the case prints,
+    # and a file named by the token
+    import hashlib
+    os.makedirs(os.path.join(out, "renderer"))
+    with open(os.path.join(out, "renderer", "x.js"), "w", encoding="utf-8") as handle:
+        handle.write(os.getcwd() + "/x")
+    plan = json.dumps({"path": os.getcwd() + "/x"}).encode()
+    with open(os.path.join(out, "desktop-cleanup-plan.json"), "wb") as handle:
+        handle.write(plan)
+    print(json.dumps({"plan_sha256": hashlib.sha256(plan).hexdigest()}))
+    with open(os.path.join(out, os.environ["YUKI_V4_LEASE"] + ".txt"), "w", encoding="utf-8") as handle:
+        handle.write("note")
 if spec.get("link"):
     os.symlink(spec["link"], os.path.join(out, "linked.txt"))
 if spec.get("tree"):
@@ -3543,9 +3556,12 @@ def wrapper_lock(ctx, base):
 @k00
 def wrapper_token(ctx, base):
     """On hjw the runner unpacks the snapshot at runs/<token>, the slot's lease token, and the wrapper's
-    {workspace} is then runs: every file the wrapper writes in the attempt, its manifest and the case's
-    stdout and stderr included, and the line it prints name the checkout {checkout} and the token {lease},
-    never the token itself (review r2 B12)."""
+    {workspace} is then runs: every file the wrapper writes itself, its manifest and the case's stdout and
+    stderr, and the line it prints name the checkout {checkout} and the token {lease}, never the token
+    (review r2 B12). A file the case writes, a build output it kept in out included, the wrapper never
+    rewrites: the case masks what it writes as it writes it, so a SHA-256 it printed still matches. A file
+    whose name holds the token fails the run, which names it masked and lists it under no name (review r3
+    B9, B10)."""
     if os.name == "nt":
         return  # a fake Python as a POSIX executable
     token = uuid.uuid4().hex
@@ -3560,19 +3576,67 @@ def wrapper_token(ctx, base):
     record, out = base / "token-python.jsonl", snapshot / "out"
     chosen = fake_python(base / "token-python", "python-chosen")
     ran = wrapper(base, CARD, "--out", out, script=snapshot / "build-tools/check-v41.mjs", cwd=snapshot,
-                  YUKI_V4_PYTHON=chosen, FAKE_PYTHON=json.dumps({"record": str(record), "echo": True}),
+                  YUKI_V4_PYTHON=chosen, FAKE_PYTHON=json.dumps({"record": str(record), "echo": True, "build": True}),
                   YUKI_V4_LEASE=token, YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
-    files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
-    leaked = [name for name in files if token.encode() in (out / name).read_bytes()]
-    command = manifest_of(out).get("command") or []
+    own = ["manifest.json", "stdout.txt", "stderr.txt"]
+    leaked = [name for name in own if not (out / name).exists() or token.encode() in (out / name).read_bytes()]
+    manifest = manifest_of(out)
+    command = manifest.get("command") or []
     echoed = (out / "stdout.txt").read_text(encoding="utf-8") if (out / "stdout.txt").exists() else ""
-    ctx.check("no file of the attempt, nor the wrapper's own line, names the lease token; the manifest names the "
-              "attempt in {checkout} and the case's output the token {lease}",
-              calls(record) and {"manifest.json", "stdout.txt", "stderr.txt", "case-notes.json"} <= set(files)
-              and leaked == []
-              and token not in ran.stdout + ran.stderr and command[-1:] == ["{checkout}/out"] and "{lease}" in echoed,
-              {"files": files, "leaked": leaked, "command": command, "stdout": echoed[:300],
+    ctx.check("no file the wrapper writes, nor its own line, names the lease token; the manifest names the attempt "
+              "in {checkout} and the case's output the token {lease}",
+              calls(record) and leaked == [] and token not in ran.stdout + ran.stderr
+              and command[-1:] == ["{checkout}/out"] and "{lease}" in echoed,
+              {"leaked": leaked, "command": command, "stdout": echoed[:300],
                "printed": (ran.stdout + ran.stderr)[-300:].replace(token, "<token>")})
+    printed = next((json.loads(line)["plan_sha256"] for line in echoed.splitlines() if "plan_sha256" in line), None)
+    plan = out / "desktop-cleanup-plan.json"
+    kept = {"case-notes.json": json.dumps({"checkout": str(snapshot), "out": str(out), "lease": token}),
+            "renderer/x.js": f"{snapshot}/x", "desktop-cleanup-plan.json": json.dumps({"path": f"{snapshot}/x"})}
+    ctx.check("a file the case wrote, a build output in out included, is as the case wrote it, and the SHA-256 of the "
+              "plan the case printed is the plan's and the manifest's (review r3 B9, B10)",
+              all((out / name).exists() and (out / name).read_text(encoding="utf-8") == text for name, text in kept.items())
+              and plan.exists() and printed == sha256(plan.read_bytes())
+              == (manifest.get("artifacts") or {}).get("desktop-cleanup-plan.json"),
+              {"files": {name: (out / name).read_text(encoding="utf-8").replace(token, "<token>")[:120]
+                         for name in kept if (out / name).exists()},
+               "printed": printed, "manifest": (manifest.get("artifacts") or {}).get("desktop-cleanup-plan.json")})
+    names = list(manifest.get("artifacts") or {})
+    ctx.check("a file named by the lease token fails the run, named {lease}, and the manifest lists it under no name "
+              "(review r3 B10)", manifest.get("status") == "failed" and "{lease}.txt" in (manifest.get("failure") or "")
+              and not any(token in name or "{lease}" in name for name in names) and (out / f"{token}.txt").exists(),
+              {"failure": (manifest.get("failure") or "").replace(token, "<token>"),
+               "names": [name.replace(token, "<token>") for name in names]})
+
+
+@k00
+def evidence_masked(ctx, base):
+    """The case writes each artifact and case-result.json with every place check-v41.mjs's portable() names
+    written as it does, the checkout {checkout}, the workspace {workspace}, the home {home} and the lease
+    token {lease}, in each string and key alike, and in the bytes each *_hex field holds, so none decodes
+    back to what its text no longer shows; the SHA-256 it prints is of what it wrote (review r3 B10)."""
+    token = uuid.uuid4().hex
+    writer = globals().get("evidence")
+    path = f"{ROOT}/runs/{token}/x"
+    value = {"path": path, "path_hex": os.fsencode(path).hex(), "members": [token, "b"],
+             "members_hex": [os.fsencode(token).hex(), None], str(Path.home() / "k"): [f"{base}/ws/y"]}
+    with mock.patch.dict(os.environ, {"YUKI_V4_LEASE": token}):
+        written = writer(value, base / "ws") if writer else b""
+    text = written.decode("utf-8", "replace")
+    found = json.loads(text) if written else {}
+    ctx.check("no artifact holds the token, the checkout or the workspace, as text or in a *_hex field, and every "
+              "*_hex field decodes to what its text shows",
+              written and token not in text and token.encode().hex() not in text and str(ROOT) not in text
+              and found.get("path") == "{checkout}/runs/{lease}/x"
+              and bytes.fromhex(found.get("path_hex") or "").decode() == found.get("path")
+              and found.get("members") == ["{lease}", "b"] and found.get("members_hex") == [b"{lease}".hex(), None]
+              and found.get("{home}/k") == ["{workspace}/y"],
+              text.replace(token, "<token>")[:600])
+    source = inspect.getsource(artifacts) + inspect.getsource(main)
+    ctx.check("the case writes every artifact, stage B's saved one and case-result.json through it, and prints the "
+              "plan's SHA-256 from the file it wrote", writer is not None and "desktop.dump(" not in source
+              and source.count("evidence(") >= 3
+              and 'sha256((out / "desktop-cleanup-plan.json").read_bytes())' in source, writer is not None)
 
 
 @k00
