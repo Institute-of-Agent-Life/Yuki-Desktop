@@ -47,7 +47,9 @@ test('resting bubbles are shaped by their radius, and lit glass has its light at
   const lit = page.locator('[data-region="composer"]')
   await expect(lit).toHaveAttribute('data-refracting', 'true')
   const resolution = await lit.evaluate(async (element) => {
-    const id = getComputedStyle(element).backdropFilter.match(/url\("?#(yuki-glass-[^")]+)/)![1]!
+    const id = getComputedStyle(element).backdropFilter.match(
+      /url\("?#(meniscus-glass-[^")]+)/,
+    )![1]!
     const pieces = [...document.getElementById(id)!.querySelectorAll('feImage')].filter((node) =>
       node.getAttribute('result')!.startsWith('bevel-'),
     )
@@ -182,7 +184,7 @@ test('a floating pane lets the backdrop through', async ({ page }) => {
     await expect
       .poll(() =>
         page.locator('[data-region="composer"]').evaluate(async (element) => {
-          const id = getComputedStyle(element).backdropFilter.match(/#(yuki-glass-\d+)/)![1]!
+          const id = getComputedStyle(element).backdropFilter.match(/#(meniscus-glass-\d+)/)![1]!
           const scale = () =>
             document.getElementById(id)!.querySelector('feDisplacementMap')!.getAttribute('scale')
           const first = scale()
@@ -231,7 +233,7 @@ test('dark glass does not darken what lies behind it', async ({ page }) => {
   }
   const composer = page.locator('[data-region="composer"]')
   // Over the page itself, which the Dock's dark tone (20 + 0.67·B) lifts; over a bright backdrop
-  // it darkens it, as the Dock's does (materials/dock.ts).
+  // it darkens it, as the Dock's does (meniscus-glass: dock.ts).
   for (const backdrop of ['plain']) {
     await page.evaluate((backdrop) => {
       document.documentElement.dataset.theme = 'dark'
@@ -289,7 +291,7 @@ for (const scale of [1, 2])
         beside = await light(box.x + box.width * 0.5, box.y - 12)
       evidence.translucentPanel = { inside, beside }
       // 8 (透明磨砂 task book): no darker than the panel it lies on, given the light glass's tone
-      // (materials/dock.ts: 48.4 + 0.695·Y, which takes a bright panel a few levels down).
+      // (meniscus-glass: dock.ts: 48.4 + 0.695·Y, which takes a bright panel a few levels down).
       expect(inside).toBeGreaterThanOrEqual(48.4 + 0.695 * beside - 4)
     })
   })

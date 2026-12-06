@@ -1,4 +1,4 @@
-import { usePress } from '../motion/hooks'
+import { usePress } from 'meniscus-glass/react'
 import { useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Pencil, RefreshCw } from 'lucide-react'

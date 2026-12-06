@@ -30,6 +30,12 @@ npm run check:package
 
 指定架構、產物檢查與正式簽章程序見 [RELEASING.md](../RELEASING.md)。一般打包不公證；正式 macOS／Windows 設定另行要求簽章，缺少憑證時會失敗。
 
+## 液態玻璃
+
+玻璃材質、Dock 色調與邊光、透鏡貼圖、顯示器色彩空間校正、指標光、彈簧、面板長出與收回、氣泡液滴入場，以及開關、分段控制與滑塊，都來自獨立的 [`meniscus-glass`](https://github.com/YuanYeYouTao/meniscus-glass) 套件（AGPL-3.0-only），依賴釘在它的 Git 標籤上。本倉庫只保留應用自己的部分：`src/renderer/materials/glass.ts` 把側欄、工具列、輸入框、送出按鈕等角色對應到套件的透鏡選項；`materials.css` 管自訂背景上的頁面與內容霜面；`backdrop.ts` 管自訂背景圖片，霜面副本由套件的 `frostPicture` 產生。
+
+改玻璃本身要在 `meniscus-glass` 倉庫改並跑它的 E2E，打新標籤後再把這裡的依賴升到該標籤。本機聯調時在套件目錄 `npm pack`，再在這裡 `npm install <tarball 路徑>`；Vite 的 fixture 伺服器只允許讀取 `node_modules`，所以不要用 `npm link`。
+
 ## 後端契約與聯調
 
 目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 14；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。

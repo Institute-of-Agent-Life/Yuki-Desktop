@@ -18,7 +18,7 @@ const gallery = 'http://127.0.0.1:4178/components.html'
 // A pane's filter with its own lens named alike, so panes of one tier can be compared.
 const filter = (pane: Locator) =>
   pane.evaluate((element) =>
-    getComputedStyle(element).backdropFilter.replace(/yuki-glass-\d+/, 'lens'),
+    getComputedStyle(element).backdropFilter.replace(/meniscus-glass-\d+/, 'lens'),
   )
 const frost = (page: Page) =>
   page.evaluate(() => {
@@ -82,7 +82,7 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
     )
     expect([...filters], tier).toHaveLength(1)
     expect([...filters][0], tier).toMatch(/url\("#lens"\)/)
-    expect([...filters][0], tier).toMatch(/url\("#yuki-backdrop-seal"\)$/)
+    expect([...filters][0], tier).toMatch(/url\("#meniscus-seal"\)$/)
   }
   expect(tiers.regular!.composer).not.toBe(tiers.lens!['held switch'])
   expect(tiers.regular!.composer).not.toBe(tiers.sheet!.dialog)
@@ -103,7 +103,8 @@ for (const reduced of [false, true])
       state.bends = []
       const record = () => {
         const dialog = document.querySelector('dialog[open]')
-        const id = dialog && getComputedStyle(dialog).backdropFilter.match(/#(yuki-glass-\d+)/)?.[1]
+        const id =
+          dialog && getComputedStyle(dialog).backdropFilter.match(/#(meniscus-glass-\d+)/)?.[1]
         const warp = id && document.getElementById(id)?.querySelector('feDisplacementMap')
         if (warp) state.bends.push(Number(warp.getAttribute('scale')))
         requestAnimationFrame(record)

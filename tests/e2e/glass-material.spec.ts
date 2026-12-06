@@ -34,7 +34,7 @@ test.afterAll(async () => {
   )
 })
 
-// The macOS Dock's glass (materials/dock.ts): a little blur on a control (a pane carrying text is
+// The macOS Dock's glass (meniscus-glass: dock.ts): a little blur on a control (a pane carrying text is
 // blurred by its size: paneBlur), and no tint of its own.
 const final = {
   light: { blur: '2px', tint: 0, text: 0 },
@@ -375,7 +375,7 @@ for (const compositing of ['gpu', 'software'] as const)
       expect(filter.backdrop).toContain(`blur(${final[theme].blur})`)
       expect(alpha(filter.background)).toBeCloseTo(final[theme].tint, 2)
       // (The window's frost, where it is on, still ends every filter in its seal.)
-      expect(filter.backdrop).toMatch(/url\("?#yuki-glass-\d/)
+      expect(filter.backdrop).toMatch(/url\("?#meniscus-glass-\d/)
       const names = filter.primitives.map((node) => node.name)
       expect(names.includes('feDisplacementMap'), 'it bends').toBe(bends)
       expect(

@@ -1,4 +1,4 @@
-import { Spring, springs } from './spring'
+import { Spring, springs } from 'meniscus-glass'
 
 interface Glide {
   spring: Spring
