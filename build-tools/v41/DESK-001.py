@@ -156,7 +156,7 @@ def releases(*assets, readable=True):
 
 
 def facts(**changes):
-    return {"mounted": [], "probe": fake_probe(), "releases": releases(), "processes": [], **changes}
+    return {"mounted": [], "probe": fake_probe(), "releases": releases(), **changes}
 
 
 def slot_owner(lock):
@@ -189,8 +189,7 @@ def recording(cfg, seen, held=(), mounted=(), assets=None, fails=False):
         if fails:
             raise OSError("the walk could not finish")
         return budget.observe_host(cfg)
-    return {"mounted": lambda: list(mounted), "probe": noted, "processes": lambda: [],
-            "releases": assets or releases()}, observe
+    return {"mounted": lambda: list(mounted), "probe": noted, "releases": assets or releases()}, observe
 
 
 def logged_recovery(lock, n):
@@ -215,16 +214,38 @@ def logged_recovery(lock, n):
     return found or None
 
 
-def slot_problems(receipt, lock, policy, places, token=None, before=-1):
-    """Why the slot a receipt records is not this run's own, [] when it is: the generations since before
-    that desktop:DESK-001 holds, counted by that name (the artifact check as it stands)."""
-    reader = budget.Lease(lock, "reader", policy)
-    after = generation(lock)
-    mine = [n for n in range(before + 1, after + 1) if (reader._generation(n)[1] or {}).get("owner") == desktop.OWNER]
-    slot = receipt["slot"].get("slot")
-    ok = receipt["k16"]["observed"] and (slot == "inherited" and mine == [] or slot == "taken" and len(mine) == 1
-                                         and reader.judge(mine[0])[0] == "ended")
-    return [] if ok else [{"slot": receipt["slot"], "generations": mine}]
+def slot_problems(receipt, lock, policy, places, token=None):
+    """Why the slot a receipt records is not this run's own, [] when it is. A slot this run took is the
+    generation the receipt names: held by this process and released, and the recovery the receipt shows
+    beside the plan's deleted_bytes is the one the slot's log records for that generation. An inherited
+    slot is the live generation of the token this run was given, held by the holder the receipt names.
+    No generation is found by its owner's name."""
+    slot, cleanup = receipt["slot"], receipt.get("cleanup") or {}
+    problems = []
+    if cleanup.get("slot_recovery") != slot.get("recovery"):
+        problems.append("the recovery beside deleted_bytes is not the slot record's")
+    if slot.get("slot") == "taken":
+        n = slot.get("generation")
+        reader = budget.Lease(lock, "reader", policy)
+        holder = (reader._generation(n)[1] or {}) if isinstance(n, int) and Path(lock).is_dir() else {}
+        if [holder.get("pid"), holder.get("start")] != [os.getpid(), budget.process_start(os.getpid())]:
+            problems.append(f"generation {n} is not held by this run")
+        if not (Path(lock) / f"lease.{n}.released").exists():
+            problems.append(f"generation {n} was not released")
+        if desktop.published(logged_recovery(lock, n), places) != slot.get("recovery"):
+            problems.append(f"the slot's log records another recovery for generation {n}")
+    elif slot.get("slot") == "inherited":
+        try:
+            holder = budget.held_by(lock, token, policy)
+        except budget.Busy as error:
+            return problems + [f"the inherited slot is not the token's: {error}"]
+        if [holder.get("generation"), holder.get("owner")] != [slot.get("generation"), slot.get("holder")]:
+            problems.append("the inherited slot is not the live generation of this run's token")
+        if slot.get("recovery") is not None:
+            problems.append("an inherited slot records a recovery of its own")
+    else:
+        problems.append(f"no slot: {slot.get('slot')}")
+    return problems
 
 
 FAKE_NPM = """import json, os, sys, time
@@ -762,7 +783,7 @@ def special_files(ctx, base):
     ctx.equal("a device read as a package gets no digest", ["sha256" in item, "digest_error" in item], [False, True])
     folder, cfg = fake_host(base, "fifo")
     fifo = folder / "desktop/dist/a.zip"
-    fifo.parent.mkdir(parents=True)
+    write(folder / "desktop/dist/latest-mac.yml", b"version: 1.0.0\n")  # git lists no folder holding a FIFO alone
     os.mkfifo(fifo)
     places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
     result = {}
@@ -861,11 +882,10 @@ def queued_runs(ctx, base):
         reads, observe = recording(cfg, [])
         return desktop.stage_a(CARD, cfg, FAST, places, files, lock, ROOT, token=token, reads=reads,
                                observe=observe)["desktop-slot-receipt.json"]
-    before = generation(cfg["lock"])
     first = run()
     run()
     ctx.equal("a run's own released generation passes, whatever run took the slot after it",
-              slot_problems(first, cfg["lock"], FAST, places, before=before), [])
+              slot_problems(first, cfg["lock"], FAST, places), [])
     forged = json.loads(json.dumps(first))
     forged["slot"]["generation"] = (first["slot"].get("generation") or 0) + 5
     ctx.check("a generation this run never held fails", slot_problems(forged, cfg["lock"], FAST, places))
@@ -1508,9 +1528,9 @@ def artifacts(ctx, out, workspace):
     places = desktop.places(workspace)
     pin = json.loads(TOOLS.files[desktop.INTEGRATION])["repositories"]["desktop"]
     repo = cfg["repos"].get("desktop")
-    before = generation(cfg["lock"])
+    token = os.environ.get("YUKI_V4_LEASE")
     gaps = os.environ.get("YUKI_V4_ACCEPTED_GAPS")  # an operator's accepted open-file probe gaps, as clean.py takes
-    record = desktop.stage_a(CARD, cfg, policy, places, TOOLS.files, lock, ROOT, token=os.environ.get("YUKI_V4_LEASE"),
+    record = desktop.stage_a(CARD, cfg, policy, places, TOOLS.files, lock, ROOT, token=token,
                              accepted=json.loads(Path(gaps).read_text(encoding="utf-8")) if gaps else None)
     for name in ARTIFACTS:
         (out / name).write_bytes(desktop.dump(record[name]))
@@ -1526,23 +1546,26 @@ def artifacts(ctx, out, workspace):
     missing = [a["path"] for a in plan["actions"] if "absent" not in a["reasons"]
                and not all(os.path.lexists(path) for path in desktop.targets(a, places))]
     ctx.equal("every planned path still exists after the run, found by its exact bytes", missing, [])
+    ctx.equal("every action the plan would reclaim is one the pinned clean.py accepts",
+              executor_refusals(plan, cfg, places), [])
+    ctx.rejects("the plan is evidence the pinned clean.py refuses to apply", clean.Refused, lambda: clean.native(plan))
     receipt = json.loads(texts["desktop-slot-receipt.json"])
-    after = generation(cfg["lock"])
-    reader = budget.Lease(cfg["lock"], "reader", policy)
-    mine = [n for n in range(before + 1, after + 1) if (reader._generation(n)[1] or {}).get("owner") == desktop.OWNER]
+    ctx.equal("the receipt shows the plan's deleted_bytes beside the slot's own recovery",
+              [(receipt.get("cleanup") or {}).get(key) for key in ("deleted_bytes", "slot_recovery")],
+              [plan["deleted_bytes"], receipt["slot"].get("recovery")])
     if repo:
         baseline = json.loads(texts["desktop-baseline-lock.json"])
         ctx.equal("the Desktop main checkout is clean and at the pinned main",
                   [baseline["alignment"]["action"], baseline["alignment"]["head"]], ["aligned", pin["commit"]])
         ctx.check("the card branch starts from the pinned main", baseline["card_branch"]["base"] == pin["commit"])
-        slot = receipt["slot"].get("slot")
-        ctx.check("this run inventoried and measured inside the host's build slot and released it",
-                  receipt["k16"]["observed"] and (slot == "inherited" and mine == [] or slot == "taken" and len(mine) == 1
-                                                  and reader.judge(mine[0])[0] == "ended"),
-                  {"slot": receipt["slot"], "generations": mine})
+        problems = slot_problems(receipt, cfg["lock"], policy, places, token=token)
+        ctx.check("this run inventoried and measured inside the slot generation it recorded, or the one it "
+                  "inherited, and released what it took", receipt["k16"]["observed"] and not problems,
+                  {"slot": receipt["slot"], "problems": problems})
     else:
         ctx.check("a host without a Desktop checkout is not observed here and takes no slot",
-                  not receipt["k16"]["observed"] and receipt["k16"]["host_total_bytes"] is None and mine == [])
+                  not receipt["k16"]["observed"] and receipt["k16"]["host_total_bytes"] is None
+                  and receipt["slot"].get("slot") == "not taken")
     cold = json.loads(texts["desktop-cold-warm-build.json"])
     ctx.equal("the cold and warm build stays pending for stage B", cold["status"], "pending")
     print(json.dumps({"plan_sha256": sha256((out / "desktop-cleanup-plan.json").read_bytes()),
