@@ -24,6 +24,7 @@ import plistlib
 import posixpath
 import re
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -1482,32 +1483,38 @@ def sizes(cwd, folder):
             if plain_dir(dist) else {}}
 
 
-# Starts a POSIX step of a run that did not take the slot itself, in a session of its own: it runs the
-# step as its child and exits as the step did, and once the card holding the other end of its watch pipe
-# dies it ends its whole group, so no process of the step outlives the card unseen.
-KEEPER = ("import os, signal, sys, threading\n"
-          "watch = int(sys.argv[1])\n"
+# Starts every POSIX step, in a process group of its own: it runs the step as its child, writes the
+# child's exit code to its stdin, a socket whose other end the card holds, and stays. Once that end
+# closes, when the card ends the step or dies at any moment, before or after the child exits, it ends
+# its whole group, itself included, so no process of the step outlives the card.
+KEEPER = ("import os, signal, socket, sys, threading\n"
+          "link = socket.socket(fileno=os.dup(0))\n"
+          "null = os.open(os.devnull, os.O_RDONLY)\n"
+          "os.dup2(null, 0)\n"
+          "os.close(null)\n"
           "child = os.fork()\n"
           "if child == 0:\n"
-          "    os.close(watch)\n"
+          "    link.close()\n"
+          "    for name in ('SIGPIPE', 'SIGXFSZ'):\n"
+          "        signal.signal(getattr(signal, name), signal.SIG_DFL)\n"
           "    try:\n"
-          "        os.execv(sys.argv[2], sys.argv[3:])\n"
+          "        os.execv(sys.argv[1], sys.argv[2:])\n"
           "    except OSError as error:\n"
-          "        os.write(2, f'{sys.argv[2]}: {error}\\n'.encode())\n"
+          "        os.write(2, f'{sys.argv[1]}: {error}\\n'.encode())\n"
           "    os._exit(127)\n"
           "def watching():\n"
-          "    while os.read(watch, 1):\n"
-          "        pass\n"
-          "    os.killpg(0, signal.SIGKILL)\n"
+          "    try:\n"
+          "        while link.recv(1):\n"
+          "            pass\n"
+          "    finally:\n"
+          "        os.killpg(0, signal.SIGKILL)\n"
           "threading.Thread(target=watching, daemon=True).start()\n"
           "code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])\n"
-          "if code < 0:\n"
-          "    try:\n"
-          "        signal.signal(-code, signal.SIG_DFL)\n"
-          "    except (OSError, ValueError):\n"
-          "        pass\n"
-          "    os.kill(os.getpid(), -code)\n"
-          "os._exit(code & 0xff)\n")
+          "try:\n"
+          "    link.sendall(f'{code}\\n'.encode())\n"
+          "except OSError:\n"
+          "    pass\n"
+          "threading.Event().wait()\n")
 
 
 class Running(Exception):
@@ -1536,56 +1543,117 @@ def gone(group, grace=None):
 def run_step(command, *, cwd, env, timeout, lease):
     """subprocess.run for one command of a build run, ended with every process it started when it exits
     or runs over timeout (subprocess.TimeoutExpired), and returning only once none of them runs. On
-    Windows budget.execute() runs it in a job of its own, nested in the slot's job when this process took
-    the slot, and terminates the job. On POSIX it runs in a process group of its own: through the lease's
-    spawn() when this process took the slot, so the slot stays live while any of it runs; otherwise, in a
-    run that joined its driver's slot, through KEEPER, which ends the group if this process dies. The
-    group is signalled while its leader is unreaped, so its number is still the group's; Running is
-    raised when a process of it is still alive GROUP_GRACE seconds later. Nothing starts once the slot is
-    no longer this run's."""
+    Windows it runs in a job of its own (run_in_job()). On POSIX it runs through KEEPER in a process
+    group of its own: through the lease's spawn() when this process took the slot, so the slot stays live
+    while any of it runs; otherwise, in a run that joined its driver's slot, in a session of its own.
+    KEEPER ends the group if this process dies. The group is signalled while its leader, KEEPER, is
+    unreaped, so its number is still the group's; Running is raised when a process of it is still alive
+    GROUP_GRACE seconds later. Nothing starts once the slot is no longer this run's."""
     if not lease.still_held():
         raise RuntimeError(f"the build slot was lost ({lease.lost}): {' '.join(map(str, command[:2]))} never started")
     if os.name == "nt":
-        return budget.execute(command, cwd=cwd, env=env, capture_output=True, timeout=timeout)
-    options = {"cwd": cwd, "env": env, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
-               "stdin": subprocess.DEVNULL}
-    keep = None
-    if isinstance(lease, budget.Lease) and lease.held:
-        process = lease.spawn(command, **options)
-        end = lease.end
-    else:
-        program = budget.executable(command, options)
-        watch, keep = os.pipe()
-        try:
-            process = subprocess.Popen([sys.executable, "-I", "-S", "-c", KEEPER, str(watch), program,
-                                        *map(str, command)], start_new_session=True, pass_fds=(watch,), **options)
-        except BaseException:
-            os.close(keep)
-            raise
-        finally:
-            os.close(watch)
-
-        def end(process):
-            for _ in range(2):  # the second time, anything it started as it died
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(process.pid, signal.SIGKILL)
-                budget.exited(process.pid)
-            process.wait()
-    streams = budget.Streams(process, None)
-    done = False
+        return run_in_job(command, cwd=cwd, env=env, timeout=timeout, lease=lease)
+    mine, theirs = socket.socketpair()
+    options = {"cwd": cwd, "env": env, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "stdin": theirs.fileno()}
     try:
-        done = budget.exited(process.pid, timeout)
+        keeper = [sys.executable, "-I", "-S", "-c", KEEPER, budget.executable(command, options), *map(str, command)]
+        if isinstance(lease, budget.Lease) and lease.held:
+            process = lease.spawn(keeper, **options)
+            end = lease.end
+        else:
+            process = subprocess.Popen(keeper, start_new_session=True, **options)
+
+            def end(process):
+                for _ in range(2):  # the second time, anything it started as it died
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    budget.exited(process.pid)
+                process.wait()
+    except BaseException:
+        mine.close()
+        raise
+    finally:
+        theirs.close()
+    streams = budget.Streams(process, None)
+    code = None
+    try:
+        code = exit_code(mine, timeout)
     finally:  # on an exit, a timeout and an interrupt alike
         end(process)
-        if keep is not None:
-            os.close(keep)
+        mine.close()
         output, errors = streams.collect()
     if not gone(process.pid):
         raise Running(f"{' '.join(map(str, command[:2]))}: a process of its group {process.pid} still runs "
                       f"{GROUP_GRACE} s after it was ended")
+    if code is None:
+        raise subprocess.TimeoutExpired(command, timeout, output, errors)
+    return subprocess.CompletedProcess(command, process.returncode if code == "gone" else code, output, errors)
+
+
+def exit_code(link, timeout):
+    """The exit code KEEPER writes on link once the step's child exits, within timeout seconds; None when
+    it is not written in time, "gone" when KEEPER ended without writing it."""
+    deadline, data = time.monotonic() + timeout, b""
+    while not data.endswith(b"\n"):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
+        link.settimeout(left)
+        try:
+            chunk = link.recv(64)
+        except TimeoutError:
+            return None
+        if not chunk:
+            return "gone"
+        data += chunk
+    return int(data)
+
+
+def run_in_job(command, *, cwd, env, timeout, lease):
+    """Windows: one command of a build run in a job of its own, nested in the slot's job when this process
+    took the slot. The job is terminated when the command exits, runs over timeout or is interrupted, and
+    then waited on until no process of it is active, not only its leader: one still cancelling its I/O
+    may outlive the leader. Running is raised when one is still active GROUP_GRACE seconds later."""
+    kernel = budget._win()[2]
+    options = {"cwd": cwd, "env": env, "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+               "stdin": subprocess.DEVNULL}
+    outer = lease.job() if isinstance(lease, budget.Lease) and lease.held else None
+    process, job = budget.start_in_job(budget.on_path(command, env), options, outer)
+    streams = budget.Streams(process, None)
+    done = empty = False
+    try:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(timeout)
+            done = True
+    finally:  # on an exit, a timeout and an interrupt alike
+        try:
+            kernel.TerminateJobObject(job, 1)
+            empty = job_empty(job)
+        finally:
+            process.wait()
+            kernel.CloseHandle(job)
+            output, errors = streams.collect()
+    if not empty:
+        raise Running(f"{' '.join(map(str, command[:2]))}: a process of its job still runs {GROUP_GRACE} s after "
+                      "the job was terminated")
     if not done:
         raise subprocess.TimeoutExpired(command, timeout, output, errors)
     return subprocess.CompletedProcess(command, process.returncode, output, errors)
+
+
+def job_empty(job):
+    """Wait up to GROUP_GRACE seconds for Windows job `job` to have no active process. A job that cannot
+    be queried is not known to be empty."""
+    ctypes, kernel = budget._win()[0], budget._win()[2]
+    info = ctypes.create_string_buffer(48)  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+    deadline = time.monotonic() + GROUP_GRACE
+    while kernel.QueryInformationJobObject(job, 1, info, 48, None):
+        if int.from_bytes(info.raw[40:44], "little") == 0:  # ActiveProcesses
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.1)
+    return False
 
 
 def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=(), measure, mounted,
