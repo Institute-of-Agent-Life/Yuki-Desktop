@@ -36,3 +36,7 @@ coverage/
 /INTEGRATION.md
 /NOTICE.md
 /LOCAL-README.md
+
+# Python bytecode embeds absolute host paths, and this repository is public.
+__pycache__/
+*.pyc
