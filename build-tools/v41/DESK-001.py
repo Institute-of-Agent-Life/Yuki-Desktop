@@ -2923,6 +2923,97 @@ def b_git(ctx, base):
               artifact.get("status") == "red" and "GIT_TRACE2_EVENT" in b_problems(artifact), b_problems(artifact))
 
 
+@k00
+def b_ssh_quoting(ctx, base):
+    """The ssh git runs takes every option from the run's own ssh configuration, which names the run's
+    known_hosts as OpenSSH reads an argument, and GIT_SSH_COMMAND is ssh -F with that file, its path quoted
+    once for the shell git runs it through. Proved offline with a real sh and ssh -G, as git starts it, on
+    run folders whose paths hold a space and a single quote; the judge takes the same on Windows paths
+    (review r3 B6)."""
+    sh, ssh = shutil.which("sh"), shutil.which("ssh")
+    for name in ("Desk Build", "O'Brien"):
+        run = base / name / "run"
+        env = desktop.git_env(run)
+        if os.name == "nt" or not (sh and ssh):  # the shell git runs it through is Git's own there
+            continue
+        desktop.make_home(run)
+        command = env["GIT_SSH_COMMAND"]
+        done = subprocess.run([sh, "-c", command + ' "$@"', command, "-G", "github.com"], env={**os.environ, **env},
+                              capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        settings = dict(line.split(" ", 1) for line in done.stdout.decode("utf-8", "replace").splitlines() if " " in line)
+        ctx.check(f"ssh, started through sh as git starts it in a run folder below {name!r}, keeps host keys only in "
+                  "the run's known_hosts, accepts a new one there alone and shares no connection",
+                  done.returncode == 0 and settings.get("userknownhostsfile") == (run / "home/.ssh/known_hosts").as_posix()
+                  and settings.get("stricthostkeychecking") == "accept-new" and settings.get("controlpath") is None
+                  and settings.get("controlmaster") in ("false", "no") and settings.get("updatehostkeys") in ("false", "no"),
+                  {"exit": done.returncode, "settings": {k: settings.get(k) for k in (
+                      "userknownhostsfile", "stricthostkeychecking", "controlpath", "controlmaster", "updatehostkeys")},
+                   "stderr": done.stderr.decode("utf-8", "replace")[-300:]})
+    ctx.equal("the judge takes stage B's own git environment in a Windows run folder whose path holds a space or a "
+              "single quote", {root: desktop.git_problems(desktop.git_env(root), root, "windows")
+                               for root in ("D:/Desk Build/run", "D:/O'Brien/run")},
+              {"D:/Desk Build/run": [], "D:/O'Brien/run": []})
+
+
+# What npm 10's @npmcli/config makes of an environment, as the npm on PATH loads it: NODE_OPTIONS as npm hands
+# it to every lifecycle script, once its config has set the environment (lib/set-envs.js). argv: the npm
+# package's folder and the folder npm runs in; the environment comes on stdin.
+NPM_CONFIG = """const { join } = require('node:path')
+const [npm, cwd] = process.argv.slice(1)
+const Config = require(join(npm, 'node_modules/@npmcli/config'))
+const { definitions, flatten, shorthands } = require(join(npm, 'node_modules/@npmcli/config/lib/definitions'))
+let input = ''
+process.stdin.on('data', (data) => (input += data)).on('end', async () => {
+  const env = JSON.parse(input)
+  const config = new Config({ npmPath: npm, definitions, flatten, shorthands, env, cwd,
+                              argv: [process.execPath, join(npm, 'bin/npm-cli.js'), 'ci'] })
+  await config.load()
+  console.log(JSON.stringify({ NODE_OPTIONS: env.NODE_OPTIONS ?? null }))
+})
+"""
+
+
+def npm_root():
+    """The folder of the npm package the npm on PATH runs, None when it cannot be found."""
+    found = shutil.which("npm")
+    real = Path(os.path.realpath(found)) if found else None
+    if real and real.name == "npm-cli.js":
+        return real.parents[1]
+    node = Path(os.path.realpath(os.environ.get("YUKI_V4_NODE") or shutil.which("node") or "node"))
+    for candidate in ([real.parent / "node_modules/npm"] if real else []) + [node.parent / "node_modules/npm",
+                                                                              node.parents[1] / "lib/node_modules/npm"]:
+        if (candidate / "package.json").is_file():
+            return candidate
+    return None
+
+
+@k00
+def b_npm_env(ctx, base):
+    """npm hands a lifecycle script NODE_OPTIONS from its own node-options when that is set, as an inherited
+    npm_config_node_options or a project's .npmrc sets it: once the probe is in place stage B sets both to it,
+    so the NODE_OPTIONS npm's own config module gives the scripts of stage B's npm ci, read without running
+    npm install, still loads the probe (review r3 B7). No build child gets the lease token the runner hands
+    this card (review r3 S2)."""
+    host = BHost(base, "b-npm-env")
+    with mock.patch.dict(os.environ, {"npm_config_node_options": "--no-warnings", "YUKI_V4_LEASE": "f" * 32}):
+        host.run(flow="linux")
+    envs = [c["env"] for c in calls(host.record)]
+    project = base / "npmrc-project"
+    write(project / "package.json", b"{}\n")
+    write(project / ".npmrc", b"node-options=--no-deprecation\n")
+    npm, node = npm_root(), os.environ.get("YUKI_V4_NODE") or shutil.which("node")
+    done = subprocess.run([node, "-e", NPM_CONFIG, str(npm), str(project)], input=json.dumps(envs[0] if envs else {}),
+                          capture_output=True, text=True, timeout=120) if npm and node else None
+    final = json.loads(done.stdout).get("NODE_OPTIONS") if done and done.returncode == 0 else None
+    ctx.check("the NODE_OPTIONS npm's config gives the scripts of stage B's npm ci loads the probe, an inherited "
+              "npm_config_node_options and a project's .npmrc notwithstanding",
+              bool(final) and "--require" in final and "child-probe.cjs" in final,
+              {"npm": str(npm), "final": final, "stderr": done.stderr[-500:] if done else None,
+               "given": {k: v for k, v in (envs[0] if envs else {}).items() if "node_options" in k.lower()}})
+    ctx.check("no npm child gets the lease token", envs and not any("YUKI_V4_LEASE" in env for env in envs),
+              sorted({k for env in envs for k in env if k.upper().startswith("YUKI_")}))
+
+
 # A git dependency as Desktop's package-lock.json locks meniscus-glass since #103: pacote prepares its source,
 # running its prepare script, npm run build, whose build runs tsc.
 GLASS = {"name": "glass", "version": "0.1.1", "scripts": {"prepare": "npm run build", "build": "tsc -p ."}}
