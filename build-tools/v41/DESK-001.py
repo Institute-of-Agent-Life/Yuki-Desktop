@@ -1800,11 +1800,13 @@ def b_escape(ctx, base):
 
 @k00
 def b_over_h(ctx, base):
-    """An observation over H turns the run and stage B red; nothing after it runs, and its cleanup still
-    removes what the stage made."""
+    """An observation over H, from a build that makes more than desktop_build's allowance (here none), so
+    that the precheck finds room, turns the run and stage B red; nothing after it runs, and its cleanup
+    still removes what the stage made."""
     host = BHost(base, "b-over")
     pre = budget.observe_host(host.cfg)
-    policy = dict(FAST, hard_limit_bytes=pre + 1, warning_bytes=pre + 1)
+    categories = dict(FAST["categories"], desktop_build=dict(FAST["categories"]["desktop_build"], soft_guidance_bytes=0))
+    policy = dict(FAST, hard_limit_bytes=pre + 1, warning_bytes=pre + 1, categories=categories)
     artifact, ran = host.run(policy=policy, platform="linux")
     cold = (artifact.get("runs") or [{}])[0]
     ctx.check("an observation over H turns stage B red",

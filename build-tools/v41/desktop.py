@@ -1931,11 +1931,16 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
     """Stage B in this host's build slot, joined through token or taken once for every run: a cold run,
     npm ci then npm run build, and a warm run, npm run build on what the cold run left, in cwd; on macOS
     then electron-builder's --dir package of the shell for this Mac's arch, unsigned and unpublished, and
-    the DMG of that app when dmg_plan() finds room for it. Each run is one K16 stage (run_once()); the
-    first that is red ends the stage. The last run's cleanup removes the outputs (remove_outputs()), so
-    its post_cleanup is the host's level after stage B; outputs a run kept and was judged red for only
-    after its cleanup go in a K16 cleanup stage of their own. attempt: the card's out folder, which stays
-    even when it is the checkout's own out/. The artifact, every host path through a placeholder, is
+    the DMG of that app when dmg_plan() finds room for it. Before the cold run K16's precheck
+    (budget.precheck) asks whether the host has room under H for desktop_build's allowance in the policy,
+    the size a Desktop build may make: a K16 stage reclaims only above the warning line, and H less W is
+    smaller than a cold build. Without room stage B does not start, unless the host is above the warning
+    line and this process holds the slot: then the cold run's K16 stage reclaims, and the cold run asks
+    again before npm runs; a precheck that cannot measure the host turns stage B red. Each run is one K16
+    stage (run_once()); the first that is red ends the stage. The last run's cleanup removes the outputs
+    (remove_outputs()), so its post_cleanup is the host's level after stage B; outputs a run kept and was
+    judged red for only after its cleanup go in a K16 cleanup stage of their own. attempt: the card's out
+    folder, which stays even when it is the checkout's own out/. The artifact, every host path through a placeholder, is
     green only when every run is, nothing is left in the checkout that it did not list before, and
     package-lock.json did not change. It starts only as gate_b() allows; otherwise nothing runs and no
     slot is taken."""
@@ -1953,7 +1958,7 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
         "status": PENDING, "problems": [], "gate": gate_b(receipt, cfg, cwd),
         "checkout": {"path": str(cwd), "package_lock_sha256": lock_before}, "cold_means": COLD,
         "timeouts_seconds": {**timeouts, "build slot wait": policy["lease"].get("wait_seconds", 3600)},
-        "slot": None, "runs": [],
+        "slot": None, "precheck": [], "runs": [],
         "packaging": {"status": NOT_RUN, "why": "electron-builder's DMG and hdiutil are macOS-only: this host runs "
                                                 "the cold and warm build alone"} if platform != "macos" else
                      {"status": PENDING, "why": "the cold and warm build did not both pass"},
@@ -1975,6 +1980,39 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             return published(artifact, places)
         base = Path(budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"])["TMPDIR"]) \
             / f"desktop-stage-b-{uuid.uuid4().hex[:12]}"
+        allowance = int(policy["categories"]["desktop_build"]["soft_guidance_bytes"])
+
+        def precheck():
+            """K16's precheck of desktop_build's allowance, its record kept: whether the host has room."""
+            try:
+                record = budget.precheck(cfg, allowance, policy, measure=measure)
+            except budget.Refused as refused:
+                record = refused.record
+            artifact["precheck"].append(record)
+            return record["status"] == "pass"
+
+        def recheck(folder):
+            if not precheck():
+                raise RuntimeError("the K16 precheck refused the cold run after the reclaim: "
+                                   + "; ".join(artifact["precheck"][-1]["problems"]))
+        cold_prepare = None
+        if not precheck():
+            checked = artifact["precheck"][-1]
+            level = checked.get("pre_stage")
+            if not isinstance(level, int):  # K16 fails a missing measurement
+                artifact["status"] = "red"
+                artifact["problems"] = [f"the K16 precheck failed: {problem}" for problem in checked["problems"]]
+            elif lease is None or level <= warn:
+                why = ("this process joined the slot, and only its holder reclaims" if lease is None else
+                       "below the warning line no K16 stage reclaims")
+                artifact["gate"]["blockers"].append(
+                    f"the K16 precheck refused stage B ({'; '.join(checked['problems'])}); {why}. "
+                    "The inactive regenerable targets must be reclaimed first (K16), then stage B run again")
+            else:
+                cold_prepare = recheck  # the cold run's K16 stage reclaims first, then asks again before npm
+            if cold_prepare is None:
+                artifact["packaging"] = {"status": NOT_RUN, "why": "stage B did not start"}
+                return published(artifact, places)
 
         def last():
             removed, left = remove_outputs(cwd, attempt, made)
@@ -2001,7 +2039,8 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
             (folder / "shell-builder.mjs").write_text(shell_config(cwd), encoding="utf-8")
         builder = ["npm", "exec", "--no", "--", "electron-builder"]
         mac = platform == "macos"
-        green = one("cold", [("npm ci", ["npm", "ci"]), ("npm run build", ["npm", "run", "build"])], lambda ok: ok) \
+        green = one("cold", [("npm ci", ["npm", "ci"]), ("npm run build", ["npm", "run", "build"])], lambda ok: ok,
+                    prepare=cold_prepare) \
             and one("warm", [("npm run build", ["npm", "run", "build"])], lambda ok: ok and mac)
         if green and mac:
             decision = {}
@@ -2083,12 +2122,14 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
 
 
 def stage_b_problems(artifact, policy):
-    """Why a stage-B artifact is no evidence of a green stage B, [] when it is: it ran green, with the cold
-    and warm run and, on macOS, the --dir package, in order; each run's K16 record holds the four
-    measurements as numbers and validates (budget.validate) with no observation over H; and its cleanup
-    left nothing."""
+    """Why a stage-B artifact is no evidence of a green stage B, [] when it is: it ran green after a
+    passing K16 precheck, with the cold and warm run and, on macOS, the --dir package, in order; each
+    run's K16 record holds the four measurements as numbers and validates (budget.validate) with no
+    observation over H; and its cleanup left nothing."""
     problems = [] if artifact.get("status") == "green" else [f"stage B is {artifact.get('status')}"]
     problems += list(artifact.get("problems") or [])
+    if not any(isinstance(c, dict) and c.get("status") == "pass" for c in artifact.get("precheck") or []):
+        problems.append("stage B ran without a passing K16 precheck of desktop_build's allowance")
     runs = artifact.get("runs") or []
     wanted = ["cold", "warm"] + (["package"] if artifact.get("platform") == "macos" else [])
     names = [run.get("run") for run in runs]
@@ -2120,6 +2161,8 @@ def receipt_with_b(receipt, built):
                                                                            for p in run.get("problems", [])])
     receipt["cold_warm_build"] = {
         "status": built.get("status"), "file": "desktop-cold-warm-build.json", "slot": built.get("slot"),
+        "precheck": [{key: c.get(key) for key in ("status", "pre_stage", "planned_bytes", "problems")}
+                     for c in built.get("precheck") or []],
         "runs": [{"run": run.get("run"), "status": run.get("status"), "seconds": run.get("seconds"),
                   **(run.get("measurements") or {})} for run in built.get("runs", [])],
         "packaging": (built.get("packaging") or {}).get("status"),
