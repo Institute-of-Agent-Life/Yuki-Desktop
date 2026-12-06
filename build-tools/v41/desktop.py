@@ -1474,13 +1474,13 @@ def script_programs(script):
     return list(dict.fromkeys(found))
 
 
-def expected_children(command, package, cwd=None):
+def expected_children(command, package, dependencies=()):
     """(script, program) of every child npm must start for command, by package's scripts: npm ci runs the
     root package's install scripts, npm run X runs preX, X and postX. Each program the script starts runs
     as a Node child with npm_lifecycle_event set to that script. npm exec ... -- X runs X itself, as
-    npm 10's libnpmexec does, with npm_lifecycle_event npx. npm ci in cwd also prepares each git
-    dependency (git_dependencies()): (script, program, its package name) of its prepare script and of
-    each npm run that script makes."""
+    npm 10's libnpmexec does, with npm_lifecycle_event npx. npm ci also prepares each git dependency in
+    dependencies, as git_dependencies() recorded them once it passed: (script, program, its package) of
+    each child its prepare must start."""
     scripts = package.get("scripts") if isinstance(package.get("scripts"), dict) else {}
     args = list(command[1:])
     if args[:1] == ["exec"] and "--" in args[:-1]:
@@ -1492,35 +1492,65 @@ def expected_children(command, package, cwd=None):
     else:
         events = []
     found = [(event, name) for event in events for name in script_programs(scripts[event])]
-    if args[:1] == ["ci"] and cwd is not None:
-        for dependency in git_dependencies(cwd):
-            theirs = dependency["scripts"]
-            if "prepare" not in theirs:
-                continue
-            runs = ["prepare"] + [event for target in re.findall(r"\bnpm run ([\w:.-]+)", theirs["prepare"])
-                                  for event in ("pre" + target, target, "post" + target) if event in theirs]
-            found += [(event, name, dependency["name"]) for event in runs for name in script_programs(theirs[event])]
+    if args[:1] == ["ci"]:
+        found += [(event, name, dependency["package"]) for dependency in dependencies
+                  for event, name in dependency.get("expects") or []]
     return found
 
 
-def git_dependencies(cwd):
-    """Each git dependency package-lock.json in cwd locks, which pacote fetches and prepares from its
-    source: its path under node_modules, its resolved spec, and the name and scripts of the package.json
-    npm installed there."""
+def git_dependencies(cwd, logs=None):
+    """(each git dependency package-lock.json in cwd locks, which pacote fetches and prepares from its
+    source; why one cannot be told): its package, its path under node_modules, its resolved spec, the
+    prepare script of the package.json npm installed there, [script, program] of each child that script
+    and each npm run it makes must start, and how npm fetched it by its debug logs in logs (fetched()).
+    Read once npm ci has passed, so that no later step changes it. A lock or an installed package.json
+    that cannot be read, or is not there, is a problem."""
     lock = Path(cwd) / "package-lock.json"
+    if form(lock) == "absent":
+        return [], []
     try:
         packages = json.loads(lock.read_text(encoding="utf-8")).get("packages") or {}
-    except (OSError, ValueError, AttributeError):
-        return []
-    found = []
+    except (OSError, ValueError, AttributeError) as error:
+        return [], [f"package-lock.json could not be read for its git dependencies: {error}"]
+    found, problems = [], []
     for path, entry in packages.items():
         resolved = str((entry or {}).get("resolved") or "") if isinstance(entry, dict) else ""
         if path.startswith("node_modules/") and resolved.startswith(("git+", "git:", "github:")):
-            installed, _ = package_json(Path(cwd) / path)
+            installed, unread = package_json(Path(cwd) / path)
+            if form(Path(cwd) / path / "package.json") == "absent":
+                unread = [f"the git dependency {path} has no package.json where npm ci installed it: what its "
+                          "prepare starts is unknown"]
+            problems += unread
             scripts = installed.get("scripts") if isinstance(installed.get("scripts"), dict) else {}
-            found.append({"path": path, "resolved": resolved, "scripts": scripts,
-                          "name": installed.get("name") or path.rsplit("node_modules/", 1)[-1]})
-    return found
+            prepare = scripts.get("prepare")
+            runs = ["prepare"] + [event for target in re.findall(r"\bnpm run ([\w:.-]+)", prepare)
+                                  for event in ("pre" + target, target, "post" + target) if event in scripts] \
+                if prepare else []
+            found.append({"package": installed.get("name") or path.rsplit("node_modules/", 1)[-1], "path": path,
+                          "resolved": resolved, "prepare": prepare,
+                          "expects": [[event, name] for event in runs for name in script_programs(scripts[event])],
+                          "fetched": fetched(resolved, logs)})
+    return found, problems
+
+
+def fetched(resolved, logs):
+    """How npm fetched the git dependency resolved, by the requests npm-registry-fetch logged ("http fetch
+    GET <status> <url>", "http cache <url>") in npm's debug logs in logs: pacote 19 first fetches a GitHub
+    repository's codeload tarball, and clones it with git, over https and then ssh, once that fails with
+    an HTTP status (lib/git.js). "tarball" when the tarball came, "git" when it failed so, "unknown" when
+    no request for it is logged; with the requests."""
+    hosted = re.search(r"(?:github\.com[:/]|^github:)([^/#]+)/([^/#]+?)(?:\.git)?(?:#|$)", resolved)
+    requests = []
+    if hosted and logs is not None and plain_dir(logs):
+        url = re.escape(f"https://codeload.github.com/{hosted[1]}/{hosted[2]}/") + r"\S*"
+        for path in sorted(Path(logs).glob("*.log")):
+            with contextlib.suppress(OSError):
+                text = path.read_text(encoding="utf-8", errors="replace")
+                requests += re.findall(r"\bhttp (?:fetch )?((?:[A-Z]+ \d{3}|cache) " + url + ")", text)
+    codes = [int(found[1]) for found in (re.match(r"[A-Z]+ (\d{3})", request) for request in requests) if found]
+    method = "tarball" if any(code < 400 for code in codes) or any(r.startswith("cache ") for r in requests) \
+        else "git" if codes else "unknown"
+    return {"method": method, "requests": requests}
 
 
 def child_problems(records, env_root, platform, expected=()):
@@ -1559,17 +1589,18 @@ def child_records(folder):
 
 
 def children_summary(records, unread, cwd, platform):
-    """What a step's Node children ran, how many processes each, and every place they keep caches and
-    temporaries."""
+    """What a step's Node children ran, by script and package, how many processes each, and every place
+    they keep caches and temporaries."""
     programs, places = {}, {}
     for record in records:
-        key = (program(record, cwd), lookup(record.get("env") or {}, "npm_lifecycle_event"))
+        env = record.get("env") or {}
+        key = (program(record, cwd), lookup(env, "npm_lifecycle_event"), lookup(env, "npm_package_name"))
         programs[key] = programs.get(key, 0) + 1
         for place, path in child_places(record, platform).items():
             places.setdefault(place, set()).add(None if path is None else str(path))
     return {"recorded": len(records), "unreadable": unread,
-            "programs": [{"program": name, "event": event, "processes": count}
-                         for (name, event), count in sorted(programs.items(), key=str)],
+            "programs": [{"program": name, "event": event, "package": package, "processes": count}
+                         for (name, event, package), count in sorted(programs.items(), key=str)],
             "places": {place: sorted(paths, key=str) for place, paths in sorted(places.items())}}
 
 
@@ -1854,7 +1885,7 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
             save(result)
         return result
     before = {site["name"]: fingerprint(site["path"]) for site in sites}
-    passed, records, judged, seen = [], [], [], []
+    passed, records, judged, seen, spans = [], [], [], [], []
 
     def observed():
         value = measure()
@@ -1909,6 +1940,9 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
                          output_tail=(error.done.stdout + error.done.stderr).decode("utf-8", "replace")[-2000:])
             raise RuntimeError(f"{label}: {error}") from None
         entry.update(seconds=round(time.monotonic() - started, 3), exit_code=code)
+        if not code and not callable(command) and list(command[1:2]) == ["ci"]:
+            entry["git_dependencies"], unread = git_dependencies(cwd, folder / "npm-logs")
+            judged.extend(f"{label}: {problem}" for problem in unread)
         if code:
             raise RuntimeError(f"{label} exited {code}: " + entry["output_tail"][-400:])
 
@@ -1927,7 +1961,12 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
             prepare(folder)
         for index, (label, command, timeout) in enumerate(steps):
             child[CHILD_RECORDS] = str(folder / "children" / str(index))
-            call(label, command, timeout)
+            span = {"start": time.perf_counter()}
+            try:
+                call(label, command, timeout)
+            finally:  # the step's own peak is read from the observations this overlaps
+                span["end"] = time.perf_counter()
+                spans.append((result["steps"][-1], span))
         passed.append(True)
 
     def cleanup():
@@ -1936,12 +1975,9 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
             if node:
                 records.extend(child_records(folder / "children" / str(index)) for index in range(len(result["steps"])))
                 for (label, command, _), entry, (found, unread) in zip(steps, result["steps"], records):
-                    expected = expected_children(command, package, cwd) if entry.get("exit_code") == 0 else ()
+                    expected = expected_children(command, package, entry.get("git_dependencies") or ()) \
+                        if entry.get("exit_code") == 0 else ()
                     entry["children"] = children_summary(found, unread, cwd, here)
-                    if not callable(command) and list(command[1:2]) == ["ci"]:
-                        entry["git_dependencies"] = [
-                            {"package": d["name"], "path": d["path"], "resolved": d["resolved"],
-                             "prepare": d["scripts"].get("prepare")} for d in git_dependencies(cwd)]
                     judged.extend(f"{label}: {problem}"
                                   for problem in child_problems(found, cfg["env_root"], here, expected))
                     judged.extend([f"{label}: {unread} child records could not be read"] if unread else [])
@@ -1968,6 +2004,9 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
         if result["record"] is None:
             raise
         interrupted, record = error, result["record"]
+    for entry, span in spans:  # each step's own peak, npm ci's apart from the run's
+        during = [o["bytes"] for o in record.get("observations") or [] if budget.overlapping([o], span)]
+        entry["peak_observed"] = max(during) if during else None
     problems = list(record["problems"]) + budget.validate(record, policy) + judged
     if record.get("over_h"):
         problems.append(f"an observation was over H: peak {record.get('peak_observed')} > {policy['hard_limit_bytes']}")
