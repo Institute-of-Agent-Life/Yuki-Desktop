@@ -1,4 +1,5 @@
 {
+  "evidence_only": true,
   "format": 2,
   "dry_run": true,
   "deleted_bytes": 0,
@@ -15,13 +16,13 @@
   "allocated_measured": true,
   "totals": {
     "reclaimable": 0,
-    "keep": 4023275520,
+    "keep": 4033220608,
     "needs_review": 24465887232,
     "by_kind": {
-      "git-metadata": 660340736,
+      "git-metadata": 670171136,
       "source": 85852160,
       "unknown": 44957696,
-      "worktree": 9916416,
+      "worktree": 10031104,
       "evidence": 1298137088,
       "desktop-image": 24214241280,
       "desktop-package": 2092302336,
@@ -29,9 +30,9 @@
       "cache": 83218432
     },
     "units": 48,
-    "all": 28489162752
+    "all": 28499107840
   },
-  "projected_after_bytes": 28489162752,
+  "projected_after_bytes": 28499107840,
   "blockers": [
     {
       "path": "{workspace}/.yuki-v41/archive/9c6c1258d47b4f87/Yuki-Desktop/dist/application-menu-candidates-cd0efd7-hfs.sparseimage",
@@ -50,8 +51,8 @@
       },
       "scope": "archive",
       "named_by": [
-        "{workspace}/Yuki-Desktop/docs/實作進度.md",
-        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-應用程式選單11候選/source-cd0efd7/yuki-m7-application-menu-verified.local.json"
+        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-應用程式選單11候選/source-cd0efd7/yuki-m7-application-menu-verified.local.json",
+        "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
     },
     {
@@ -71,9 +72,9 @@
       },
       "scope": "archive",
       "named_by": [
-        "{workspace}/Yuki-Desktop/docs/實作進度.md",
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-最新11候選/source-1a588a8/candidate-1a588a8-source.local.json",
-        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-最新11候選/source-1a588a8/yuki-m7-settings-hfs-create.log"
+        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-最新11候選/source-1a588a8/yuki-m7-settings-hfs-create.log",
+        "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
     },
     {
@@ -141,7 +142,7 @@
       "bytes": 3629056,
       "reasons": [
         "escaped-cache",
-        "open_probe_incomplete"
+        "unrecognized_files"
       ],
       "preserve": [],
       "fingerprint": {
@@ -151,7 +152,15 @@
         "identity": "eda3f095d5634ae582127dfc3273d4b2735b2572fd537db74b43942446c488fc"
       },
       "scope": "outside",
-      "site": "electron-gyp"
+      "site": "electron-gyp",
+      "unrecognized_files": 250,
+      "unrecognized_sample": [
+        "aix.h",
+        "aix.h",
+        "allocation.h",
+        "allocation.h",
+        "api-constants.h"
+      ]
     },
     {
       "path": "{home}/.npm",
@@ -177,14 +186,14 @@
       "path": "{workspace}/Yuki-Desktop/.git",
       "kind": "git-metadata",
       "action": "keep",
-      "bytes": 660340736,
+      "bytes": 670171136,
       "reasons": [],
       "preserve": [],
       "fingerprint": {
-        "files": 4806,
-        "logical_bytes": 50186787,
-        "newest_mtime_ns": 1796517070950000000,
-        "identity": "cf13fc0a5178231911692e54fd6b045e8f18fc60ba334468437999f4b231b27b"
+        "files": 4881,
+        "logical_bytes": 50532140,
+        "newest_mtime_ns": 1796521849150000000,
+        "identity": "ccecfba8d9fabc310b3d72f31a27ee10bfde81ba1a4151aee8ea7a88bc222ec7"
       },
       "scope": "checkout"
     },
@@ -333,21 +342,21 @@
       "path": "{home}/.yuki-v41/worktrees/desk-001",
       "kind": "worktree",
       "action": "keep",
-      "bytes": 9916416,
+      "bytes": 10031104,
       "reasons": [
         "card-worktree",
         "unmerged"
       ],
       "preserve": [],
       "fingerprint": {
-        "files": 645,
-        "logical_bytes": 8416100,
-        "newest_mtime_ns": 1796517043394377041,
-        "identity": "2bb284efc66b96f43fc0d93d75baff6b9b28ced6f9bc571504e8ee4e5c9c305a"
+        "files": 647,
+        "logical_bytes": 8525574,
+        "newest_mtime_ns": 1796521842137889791,
+        "identity": "4092aebfb4c721c2f404d1b7c8ee250804eda4ef80bce33e335176c880242b48"
       },
       "git": {
         "repo": "{workspace}/Yuki-Desktop",
-        "head": "14113fadb7b415e432aa3154e8fdebc80d9087de",
+        "head": "c74ed37cff945814d1e4474c207e389c4b29a5c8",
         "integration_refs": [
           "refs/remotes/origin/main"
         ]
@@ -676,8 +685,8 @@
       },
       "scope": "archive",
       "named_by": [
-        "{workspace}/Yuki-Desktop/docs/實作進度.md",
-        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-應用程式選單11候選/source-cd0efd7/yuki-m7-application-menu-verified.local.json"
+        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-應用程式選單11候選/source-cd0efd7/yuki-m7-application-menu-verified.local.json",
+        "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
     },
     {
@@ -718,7 +727,6 @@
       },
       "scope": "archive",
       "sha256": "fd97f1f4afbcd6435d621186d5c05d4cbaf024d4775a2119d6210e29e5364f7e",
-      "source": "9cb1089863900ded3fe984593b458fa82b000c34",
       "named_by": [
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/Windows-原生視窗按鈕/after-run2-passed/transfer.local.json",
         "{workspace}/Yuki-Desktop/docs/實作進度.md"
@@ -741,7 +749,6 @@
       },
       "scope": "archive",
       "sha256": "9b9b2364efb6ef501b84da78d93e34d80651c5170e136b344d7874a4d348fcd9",
-      "source": "648d725113ebe5133bc7673cea39223d89459612",
       "named_by": [
         "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
@@ -763,7 +770,6 @@
       },
       "scope": "archive",
       "sha256": "389c80672d0a79bf3aca2accf7f5c9fb6e44b758143a83e0122990165641956f",
-      "source": "9cb1089863900ded3fe984593b458fa82b000c34",
       "named_by": [
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/原生側邊欄材質/native-packages-preserved.local.json"
       ]
@@ -785,7 +791,6 @@
       },
       "scope": "archive",
       "sha256": "eca62747e525d9afdf442a2517edd9eb9e19534aaa22951b0d7f3a7d5fdbcc01",
-      "source": "9259f233ed32b4232d3dacd79aed4d756686d949",
       "named_by": [
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/F1-捲動工具列/native-packages-preserved.local.json",
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/原生側邊欄材質/native-packages-preserved.local.json"
@@ -829,7 +834,6 @@
       },
       "scope": "archive",
       "sha256": "92b11ee8df4eb3a38abb7cc60ab3f33c87790cd79669b99dcd1074f74f5da1e8",
-      "source": "7f1844428e46775551b38e734218970e556fb571",
       "named_by": [
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/F1-捲動工具列/native-packages-preserved.local.json"
       ]
@@ -851,7 +855,6 @@
       },
       "scope": "archive",
       "sha256": "7a9698c7077a9ec88ece801d835a75ced75ac9300d4856c7b05d56b18129b9f3",
-      "source": "9259f233ed32b4232d3dacd79aed4d756686d949",
       "named_by": [
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/原生側邊欄材質/Win-passed/transfer.local.json",
         "{workspace}/Yuki-Desktop/docs/實作進度.md"
@@ -875,8 +878,8 @@
       "scope": "archive",
       "sha256": "1caf1cb98f67f46716199906c4f0d261bd614e352793e91b37d9c454375b5ed5",
       "named_by": [
-        "{workspace}/Yuki-Desktop/docs/實作進度.md",
-        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/原生側邊欄材質/untinted-win-transfer.local.json"
+        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/原生側邊欄材質/untinted-win-transfer.local.json",
+        "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
     },
     {
@@ -896,12 +899,11 @@
       },
       "scope": "archive",
       "sha256": "151e08c79710642e30894a2e7e12972d4a6c9c26b5aac17c9393aac2e61e6c5a",
-      "source": "7f1844428e46775551b38e734218970e556fb571",
       "named_by": [
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/F1-捲動工具列/Win-run2-passed/transfer.local.json",
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/F1-捲動工具列/native-packages-preserved.local.json",
-        "{workspace}/Yuki-Desktop/docs/實作進度.md",
-        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/F1-捲動工具列/pending-win-transfer.local.json"
+        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/F1-捲動工具列/pending-win-transfer.local.json",
+        "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
     },
     {
@@ -921,7 +923,6 @@
       },
       "scope": "archive",
       "sha256": "e8be29afdd43354d8d2bef2880aecae0f402bde7c2ee8d0c2771b7adffe15aaa",
-      "source": "005bf6f27ee3f49b32f3585c3e432c6a4663e50b",
       "named_by": [
         "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
@@ -943,9 +944,9 @@
       },
       "scope": "archive",
       "named_by": [
-        "{workspace}/Yuki-Desktop/docs/實作進度.md",
         "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-最新11候選/source-1a588a8/candidate-1a588a8-source.local.json",
-        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-最新11候選/source-1a588a8/yuki-m7-settings-hfs-create.log"
+        "{workspace}/.yuki-v41/archive/2ee5673074c0b43a/Yuki-Desktop/docs/驗證證據/2026-10-21/M7-最新11候選/source-1a588a8/yuki-m7-settings-hfs-create.log",
+        "{workspace}/Yuki-Desktop/docs/實作進度.md"
       ]
     },
     {
@@ -1069,7 +1070,7 @@
       "bytes": 3629056,
       "reasons": [
         "escaped-cache",
-        "open_probe_incomplete"
+        "unrecognized_files"
       ],
       "preserve": [],
       "fingerprint": {
@@ -1079,7 +1080,15 @@
         "identity": "eda3f095d5634ae582127dfc3273d4b2735b2572fd537db74b43942446c488fc"
       },
       "scope": "outside",
-      "site": "electron-gyp"
+      "site": "electron-gyp",
+      "unrecognized_files": 250,
+      "unrecognized_sample": [
+        "aix.h",
+        "aix.h",
+        "allocation.h",
+        "allocation.h",
+        "api-constants.h"
+      ]
     },
     {
       "path": "{home}/.npm",
@@ -1100,10 +1109,13 @@
       "site": "npm"
     }
   ],
-  "evidence_only": true,
   "card": "DESK-001",
+  "receipts": {
+    "read": 3386,
+    "unread": []
+  },
   "binding": {
-    "roots_sha256": "f4c6e583936376c9254e6f0179d4c2c0422cea9e282d27d6750366794e03c225",
+    "roots_sha256": "988a01177c63dda66bee806c2cb75952d6c210b45b6cc007c6de5d519e0f5f84",
     "processes": []
   }
 }
