@@ -391,13 +391,13 @@ def plan_fixture(base):
     repo, home, tmp = folder / "desktop", folder / "home", folder / "tmp"
     dist, gone = repo / "dist", folder / "archive/0123456789abcdef/Yuki-Desktop"
     commit(repo, "docs/report.md", "打包結果見dist/tracked-named.zip，已上傳。\n")
-    # A tracked receipt deleted from the working tree is still read, as HEAD holds it.
-    commit(repo, "docs/gone.md", "映像在dist/git-named.sparseimage\n")
-    (repo / "docs/gone.md").unlink()
     # This card's own plan names every candidate; it is no receipt in any checkout that holds it.
     commit(repo, "build-tools/v41-cleanup-plan.json", '{"actions": [{"path": "{workspace}/desktop/dist/loose.sparseimage"}]}\n')
     git(repo, "worktree", "add", "-q", "-b", "card", str(folder / "card"))
     git(repo, "worktree", "add", "-q", "-b", "other", str(folder / "other"))
+    # A tracked receipt deleted from the working tree is still read, as HEAD holds it; no worktree has it.
+    commit(repo, "docs/gone.md", "映像在dist/git-named.sparseimage\n")
+    (repo / "docs/gone.md").unlink()
     # An ordinary receipt in the card's worktree counts like any other.
     write(folder / "card/notes.md", "dist/card-named.sparseimage 由本卡worktree裡的筆記點名\n".encode())
     source = git(repo, "rev-parse", "--short=7", "HEAD")
@@ -1197,42 +1197,47 @@ def fake_python(folder, name):
     return path
 
 
+TOOL_VARS = ("YUKI_CORE_TOOLS_DIR", "YUKI_CORE_ROOT", "YUKI_V4_CORE_TOOLS", "YUKI_V4_LEASE", "PYTHONPATH",
+             "PYTHONHOME", "YUKI_SOURCE_SNAPSHOT_SHA256", *GIT_LOCATORS)
+
+
+def wrapper(base, *args, script=ROOT / "build-tools/check-v41.mjs", cwd=ROOT, wait=True, **env):
+    """The wrapper run with env changed, a value None taking that variable away, where no yuki-core
+    checkout is unless env names one, as on a host with only the carried copy."""
+    clean = {k: v for k, v in os.environ.items() if k.upper() not in TOOL_VARS}
+    clean.update({PROBE: "1", "YUKI_CORE_ROOT": str(base / "no-yuki-core")})
+    for name, value in env.items():
+        if value is None:
+            clean.pop(name, None)
+        else:
+            clean[name] = str(value)
+    command = [os.environ.get("YUKI_V4_NODE") or shutil.which("node"), str(script), *map(str, args)]
+    if not wait:
+        return subprocess.Popen(command, cwd=cwd, env=clean, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return subprocess.run(command, cwd=cwd, env=clean, capture_output=True, text=True, timeout=300)
+
+
+def manifest_of(out):
+    try:
+        return json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 @k00
 def wrapper_lock(ctx, base):
     """The wrapper reaches yuki-core's tools only through the lock: a carried copy in YUKI_CORE_TOOLS_DIR is
     verified again, a changed byte is refused before any check runs, and no other variable names a tool
     source. The git source reads the pinned commit's objects, and a lock whose commit is a tree id is
     refused before any blob is read. Every wrapper here runs where no yuki-core checkout is, as on a
-    host with only the carried copy; the git source has its own fixture. The wrapper runs the case on
-    Python 3.12 or later, isolated, records where its source came from (a source record before .git, a
-    snapshot only with its ZIP's digest), lists no link as an artifact and claims a new attempt directory
-    exactly once (review r1 B11, B12, B14, S1, S2; r2 B12, B13; yuki-core's review B12; coordinator's hjw
-    directive)."""
-    node = os.environ.get("YUKI_V4_NODE") or shutil.which("node")
+    host with only the carried copy; the git source has its own fixture. A new attempt directory is
+    claimed once, and only a card the wrapper defines runs (review r1 B11, B12, B14, S1; r2 B12;
+    yuki-core's review B12; coordinator's hjw directive)."""
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    tool_vars = ("YUKI_CORE_TOOLS_DIR", "YUKI_CORE_ROOT", "YUKI_V4_CORE_TOOLS", "YUKI_V4_LEASE", "PYTHONPATH",
-                 "PYTHONHOME", "YUKI_SOURCE_SNAPSHOT_SHA256", *GIT_LOCATORS)
 
-    def wrapper(*args, script=ROOT / "build-tools/check-v41.mjs", cwd=ROOT, wait=True, **env):
-        """The wrapper run with env changed, a value None taking that variable away, where no yuki-core
-        checkout is unless env names one."""
-        clean = {k: v for k, v in os.environ.items() if k.upper() not in tool_vars}
-        clean.update({PROBE: "1", "YUKI_CORE_ROOT": str(base / "no-yuki-core")})
-        for name, value in env.items():
-            if value is None:
-                clean.pop(name, None)
-            else:
-                clean[name] = str(value)
-        command = [node, str(script), *map(str, args)]
-        if not wait:
-            return subprocess.Popen(command, cwd=cwd, env=clean, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        return subprocess.run(command, cwd=cwd, env=clean, capture_output=True, text=True, timeout=300)
-
-    def manifest(out):
-        try:
-            return json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+    def run(*args, **env):
+        return wrapper(base, *args, **env)
+    manifest = manifest_of
 
     def materialized(folder):
         return all((folder / p).is_file() and sha256((folder / p).read_bytes()) == d for p, d in lock["files"].items())
@@ -1253,44 +1258,62 @@ def wrapper_lock(ctx, base):
         write(folder / "ci/v4/core-tools.lock.json", json.dumps(dict(lock, commit=commit)).encode())
         return {"script": folder / "build-tools/check-v41.mjs", "cwd": folder, "YUKI_CORE_ROOT": core}
     from_git = pinning(base / "git-source", git(core, "rev-parse", "HEAD"))
-    made = wrapper("--materialize", base / "from-git", **from_git)
+    made = run("--materialize", base / "from-git", **from_git)
     ctx.equal("--materialize writes the locked files from the pinned commit's git objects", made.returncode, 0)
     ctx.check("each materialized file has its locked digest", materialized(base / "from-git"))
-    legacy = wrapper("--materialize", base / "legacy", YUKI_V4_CORE_TOOLS=base / "anything", **from_git)
+    legacy = run("--materialize", base / "legacy", YUKI_V4_CORE_TOOLS=base / "anything", **from_git)
     ctx.check("YUKI_V4_CORE_TOOLS names no tool source: the lock's commit in yuki-core does",
               legacy.returncode == 0 and materialized(base / "legacy"))
     tree_lock = pinning(base / "tree-source", git(core, "rev-parse", "HEAD^{tree}"))
-    refused = wrapper("--materialize", base / "from-tree", **tree_lock)
+    refused = run("--materialize", base / "from-tree", **tree_lock)
     ctx.check("a lock whose commit is a tree id is refused before any blob is read",
               refused.returncode == 1 and "commit" in refused.stderr and not (base / "from-tree").exists())
 
-    # The carried copy, made from this run's own verified tools: no yuki-core checkout is needed.
+    # The carried copy, made from this run's own verified tools, the carried copy itself when this run
+    # has one: no yuki-core checkout is needed.
+    outer = os.environ.get("YUKI_CORE_TOOLS_DIR")
+    if not outer:
+        outer = base / "outer-tools"
+        for path, data in TOOLS.files.items():
+            write(outer / path, data)
     copy = base / "tools"
-    made = wrapper("--materialize", copy)
+    made = run("--materialize", copy, YUKI_CORE_TOOLS_DIR=outer)
     ctx.equal("--materialize writes the locked files", made.returncode, 0)
     ctx.check("each materialized file has its locked digest", materialized(copy))
     ctx.equal("a carried copy in YUKI_CORE_TOOLS_DIR is verified again against the lock",
-              wrapper("--materialize", base / "again", YUKI_CORE_TOOLS_DIR=copy).returncode, 0)
+              run("--materialize", base / "again", YUKI_CORE_TOOLS_DIR=copy).returncode, 0)
     tampered = base / "tampered"
     shutil.copytree(copy, tampered)
     with open(tampered / "ci/v4/budget.py", "ab") as handle:
         handle.write(b"\n# changed\n")
-    refused = wrapper("--materialize", base / "refused", YUKI_CORE_TOOLS_DIR=tampered)
+    refused = run("--materialize", base / "refused", YUKI_CORE_TOOLS_DIR=tampered)
     ctx.check("a changed byte is refused by name",
               refused.returncode == 1 and "ci/v4/budget.py" in refused.stderr and "SHA-256" in refused.stderr)
     ctx.check("a refused copy is never written", not (base / "refused").exists())
     attempt = base / "attempt"
-    wrapper(CARD, "--out", attempt, YUKI_CORE_TOOLS_DIR=tampered)
+    run(CARD, "--out", attempt, YUKI_CORE_TOOLS_DIR=tampered)
     ran = manifest(attempt)
     ctx.check("a card run on changed tools fails before any check runs",
               "ci/v4/budget.py" in (ran.get("failure") or "") and ran.get("assertions", {}).get("total") == 0)
-    again = wrapper(CARD, "--out", attempt, YUKI_CORE_TOOLS_DIR=copy)
+    again = run(CARD, "--out", attempt, YUKI_CORE_TOOLS_DIR=copy)
     ctx.check("an existing attempt directory is never reused", again.returncode == 2 and manifest(attempt) == ran)
-    inherited = wrapper("toString", "--out", base / "inherited")
+    inherited = run("toString", "--out", base / "inherited")
     ctx.check("only a card the wrapper defines runs, never an inherited property",
               inherited.returncode == 2 and not (base / "inherited").exists())
+
+
+@k00
+def wrapper_runs(ctx, base):
+    """The wrapper runs the case on Python 3.12 or later, isolated, and records where its source came
+    from: a source record wins over .git and has its files checked, and a snapshot counts only with the
+    SHA-256 of the ZIP it came from. It lists no link as an artifact, and of runs racing for one attempt
+    directory one claims it (review r1 B12, B14, S2; r2 B13; coordinator's hjw directive)."""
     if os.name == "nt":
-        return  # the checks below start fake Pythons and copies of the wrapper as POSIX executables
+        return  # these start fake Pythons and copies of the wrapper as POSIX executables
+
+    def run(*args, **env):
+        return wrapper(base, *args, **env)
+    manifest = manifest_of
 
     # A fake Python records how the wrapper starts the case, so nothing below runs the real case.
     record = base / "python-record.jsonl"
@@ -1299,21 +1322,21 @@ def wrapper_lock(ctx, base):
     path_python = fake_python(fakes / "on-path", "python3.12")
     old = fake_python(fakes, "python-old")
     spec = json.dumps({"record": str(record)})
-    wrapper(CARD, "--out", base / "isolated", YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec,
-            PYTHONPATH=base / "pythonpath", PYTHONHOME=base / "nowhere", GIT_DIR=base / "nowhere.git")
+    run(CARD, "--out", base / "isolated", YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec,
+        PYTHONPATH=base / "pythonpath", PYTHONHOME=base / "nowhere", GIT_DIR=base / "nowhere.git")
     runs = calls(record)
     first = runs[0] if runs else {"argv": [], "env": {}}
     ctx.check("YUKI_V4_PYTHON is the case's Python when set", runs and Path(first["python"]) == chosen)
     ctx.check("the case runs isolated, without PYTHONPATH, PYTHONHOME or a caller's GIT_DIR",
               "-I" in first["argv"] and not {"PYTHONPATH", "PYTHONHOME", "GIT_DIR"} & set(first["env"]))
     record.unlink(missing_ok=True)
-    wrapper(CARD, "--out", base / "on-path", FAKE_PYTHON=spec, YUKI_V4_PYTHON=None,
-            PATH=str(fakes / "on-path") + os.pathsep + os.environ.get("PATH", ""))
+    run(CARD, "--out", base / "on-path", FAKE_PYTHON=spec, YUKI_V4_PYTHON=None,
+        PATH=str(fakes / "on-path") + os.pathsep + os.environ.get("PATH", ""))
     runs = calls(record)
     ctx.check("without YUKI_V4_PYTHON the wrapper runs python3.12", runs and Path(runs[0]["python"]) == path_python)
     record.unlink(missing_ok=True)
-    too_old = wrapper(CARD, "--out", base / "old", YUKI_V4_PYTHON=old, FAKE_PYTHON=json.dumps({"record": str(record),
-                                                                                              "version": "3.9"}))
+    too_old = run(CARD, "--out", base / "old", YUKI_V4_PYTHON=old,
+                  FAKE_PYTHON=json.dumps({"record": str(record), "version": "3.9"}))
     ctx.check("a Python below 3.12 is refused by name before the case runs",
               too_old.returncode != 0 and calls(record) == [] and "3.12" in (manifest(base / "old").get("failure") or too_old.stderr))
 
@@ -1334,15 +1357,15 @@ def wrapper_lock(ctx, base):
     git(other, "init", "-q")
     commit(other, "x.txt", "other\n")
     record.unlink(missing_ok=True)
-    wrapper(CARD, "--out", base / "untracked", script=script, cwd=repo, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec,
-            GIT_DIR=other / ".git")
+    run(CARD, "--out", base / "untracked", script=script, cwd=repo, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec,
+        GIT_DIR=other / ".git")
     source = manifest(base / "untracked").get("source") or {}
     ctx.equal("an untracked file makes the source dirty even where git hides untracked files, and a caller's "
               "GIT_DIR never names the source", [source.get("dirty"), source.get("commit")],
               [True, git(repo, "rev-parse", "HEAD")])
     bare = base / "bare-copy"
     script = checkout(bare)
-    ran = wrapper(CARD, "--out", base / "bare-out", script=script, cwd=bare, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec)
+    ran = run(CARD, "--out", base / "bare-out", script=script, cwd=bare, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec)
     found = manifest(base / "bare-out")
     ctx.check("without git and without a source record the source is unverified and the run fails",
               ran.returncode != 0 and (found.get("source") or {}).get("kind") == "unverified"
@@ -1355,8 +1378,8 @@ def wrapper_lock(ctx, base):
     write(snapshot / ".yuki-source.json", json.dumps({"commit": "c" * 40, "branch": "main", "dirty": False,
                                                       "tree_sha256": tree_digest, "files": listed}).encode())
     record.unlink(missing_ok=True)
-    wrapper(CARD, "--out", base / "snap-out", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec,
-            YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
+    run(CARD, "--out", base / "snap-out", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec,
+        YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
     ctx.equal("a snapshot's source record is verified and recorded",
               {k: (manifest(base / "snap-out").get("source") or {}).get(k)
                for k in ("kind", "commit", "dirty", "tree_sha256", "snapshot_sha256")},
@@ -1365,8 +1388,8 @@ def wrapper_lock(ctx, base):
     ctx.check("a verified snapshot runs the case", len(calls(record)) == 1)
     record.unlink(missing_ok=True)
     for why, value in (("missing", None), ("malformed", "ab" * 31 + "zz")):
-        ran = wrapper(CARD, "--out", base / f"snap-{why}", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen,
-                      FAKE_PYTHON=spec, YUKI_SOURCE_SNAPSHOT_SHA256=value)
+        ran = run(CARD, "--out", base / f"snap-{why}", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen,
+                  FAKE_PYTHON=spec, YUKI_SOURCE_SNAPSHOT_SHA256=value)
         ctx.check(f"a snapshot whose ZIP digest is {why} is unverified and the run fails before the case",
                   ran.returncode != 0 and calls(record) == []
                   and (manifest(base / f"snap-{why}").get("source") or {}).get("kind") == "unverified")
@@ -1381,20 +1404,20 @@ def wrapper_lock(ctx, base):
     stated["README.md"] = sha256(b"what the snapshot held\n")
     write(marked / ".yuki-source.json", json.dumps({"commit": "d" * 40, "branch": "main", "dirty": False, "files": stated,
                                                     "tree_sha256": sha256(json.dumps(stated, sort_keys=True).encode())}).encode())
-    ran = wrapper(CARD, "--out", base / "marked-out", script=marked_script, cwd=marked, YUKI_V4_PYTHON=chosen,
-                  FAKE_PYTHON=spec, YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
+    ran = run(CARD, "--out", base / "marked-out", script=marked_script, cwd=marked, YUKI_V4_PYTHON=chosen,
+              FAKE_PYTHON=spec, YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
     ctx.check("a source record wins over .git and its files are checked: one that differs refuses the run",
               ran.returncode != 0 and calls(record) == []
               and "README.md" in (manifest(base / "marked-out").get("failure") or ""))
     write(snapshot / "README.md", b"changed\n")
     record.unlink(missing_ok=True)
-    changed = wrapper(CARD, "--out", base / "snap-changed", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen,
-                      FAKE_PYTHON=spec, YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
+    changed = run(CARD, "--out", base / "snap-changed", script=script, cwd=snapshot, YUKI_V4_PYTHON=chosen,
+                  FAKE_PYTHON=spec, YUKI_SOURCE_SNAPSHOT_SHA256="ab" * 32)
     ctx.check("a snapshot file that does not match its record refuses the run before the case",
               changed.returncode != 0 and calls(record) == []
               and "README.md" in (manifest(base / "snap-changed").get("failure") or ""))
     record.unlink(missing_ok=True)
-    racers = [wrapper(CARD, "--out", base / "raced", wait=False, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec)
+    racers = [run(CARD, "--out", base / "raced", wait=False, YUKI_V4_PYTHON=chosen, FAKE_PYTHON=spec)
               for _ in range(6)]
     codes = sorted(p.wait(timeout=300) for p in racers)
     for process in racers:
@@ -1404,8 +1427,8 @@ def wrapper_lock(ctx, base):
               len(calls(record)) == 1 and codes.count(2) == 5)
     record.unlink(missing_ok=True)
     write(base / "link-target.txt", b"a file elsewhere\n")
-    wrapper(CARD, "--out", base / "linked-out", YUKI_V4_PYTHON=chosen,
-            FAKE_PYTHON=json.dumps({"record": str(record), "link": str(base / "link-target.txt")}))
+    run(CARD, "--out", base / "linked-out", YUKI_V4_PYTHON=chosen,
+        FAKE_PYTHON=json.dumps({"record": str(record), "link": str(base / "link-target.txt")}))
     ctx.check("a link in the attempt directory is never listed as an artifact",
               (base / "linked-out/linked.txt").is_symlink()
               and "linked.txt" not in (manifest(base / "linked-out").get("artifacts") or {}))
