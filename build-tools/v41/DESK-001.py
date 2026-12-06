@@ -328,6 +328,10 @@ def plan_fixture(base):
     repo, home, tmp = folder / "desktop", folder / "home", folder / "tmp"
     dist, gone = repo / "dist", folder / "archive/0123456789abcdef/Yuki-Desktop"
     commit(repo, "docs/report.md", "打包結果見dist/tracked-named.zip，已上傳。\n")
+    # This card's own plan names every candidate; it is no receipt, committed or in the card's worktree.
+    commit(repo, "build-tools/v41-cleanup-plan.json", '{"actions": [{"path": "{workspace}/desktop/dist/loose.sparseimage"}]}\n')
+    git(repo, "worktree", "add", "-q", "-b", "card", str(folder / "card"))
+    write(folder / "card/notes.md", "dist/loose.sparseimage 是本卡計畫裡的一項\n".encode())
     source = git(repo, "rev-parse", "--short=7", "HEAD")
     files = {
         dist / "mounted.sparseimage": b"m" * 64,
@@ -383,7 +387,8 @@ def dry_run_plan(ctx, base):
     dist = folder / "desktop/dist"
     before = tree(folder)
     plan = desktop.plan(cfg, "macos", places, facts(mounted=[dist / "mounted.sparseimage"],
-                                                   probe=fake_probe([dist / "held.sparseimage"]), releases=assets))
+                                                   probe=fake_probe([dist / "held.sparseimage"]), releases=assets),
+                        own=folder / "card")
     actions = {a["path"]: a for a in plan["actions"]}
     d = "{workspace}/desktop/dist/"
     expected = {
@@ -394,6 +399,7 @@ def dry_run_plan(ctx, base):
         d + "comma.sparseimage": ("review", "named-by-receipt"),
         d + "extended.sparseimage": ("delete", "scratch-image"),
         d + "loose.sparseimage": ("delete", "scratch-image"),
+        "{workspace}/card": ("keep", "card-worktree"),
         d + "named-def5678.zip": ("keep", "named-by-receipt"),
         d + f"loose-{source}.zip": ("review", "source-unknown"),
         d + "live.zip": ("delete", "release-asset"),
