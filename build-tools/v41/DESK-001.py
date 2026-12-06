@@ -1848,6 +1848,10 @@ def b_precheck(ctx, base):
     ctx.equal("the refused precheck names the allowance and the level it measured, and nothing is made",
               [checked[0].get("status"), checked[0].get("planned_bytes"), checked[0].get("pre_stage"), host.outputs()],
               ["fail", allowance, pre, []])
+    slot = artifact.get("slot") or {}
+    ctx.check("a stage B the precheck refused released the slot it took before writing its artifact",
+              isinstance(slot.get("generation"), int) and (slot.get("released") or {}).get("generation")
+              == slot.get("generation") and bool((slot.get("released") or {}).get("at")), slot)
     big = Path(host.cfg["env_root"]) / "cargo-target/ci/big.bin"
 
     def target():
