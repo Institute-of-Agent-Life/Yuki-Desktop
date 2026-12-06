@@ -8,10 +8,18 @@
 // the existing npm scripts inside the case's K16 stage; a governance case builds nothing.
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -69,11 +77,18 @@ function materialize(tools, directory) {
   }
 }
 
-function source() {
+// The checkout's commit and whether it differs from it, the attempt directory left out when the card
+// writes it inside the checkout, as the taskbook's artifacts/<card>/<attempt> does.
+function source(out) {
+  const inside = relative(ROOT, out)
+  const own =
+    inside && !inside.startsWith('..') && !isAbsolute(inside)
+      ? [`:(exclude)${inside.split('\\').join('/')}`]
+      : []
   try {
     return {
       commit: git(ROOT, 'rev-parse', 'HEAD').toString().trim(),
-      dirty: git(ROOT, 'status', '--porcelain=v1').toString() !== '',
+      dirty: git(ROOT, 'status', '--porcelain=v1', '--', '.', ...own).toString() !== '',
     }
   } catch {
     return null
@@ -97,7 +112,7 @@ function runCard(card, out) {
     exit_code: 1,
     command: ['node', 'build-tools/check-v41.mjs', card, '--out', portable(out)],
     case: spec.case,
-    source: source(),
+    source: source(out),
     tools: { node: process.version, platform: `${process.platform}-${process.arch}` },
     core_tools: null,
     failure: null,
@@ -150,7 +165,7 @@ function runCard(card, out) {
     manifest.assertions = { total: assertions.length, passed: assertions.length - failed, failed }
     if (result.failure || run.status) throw Error(result.failure || `case exited ${run.status}`)
     if (!assertions.length) throw Error('empty case')
-    if (JSON.stringify(source()) !== JSON.stringify(manifest.source))
+    if (JSON.stringify(source(out)) !== JSON.stringify(manifest.source))
       throw Error('source changed during the run')
     manifest.status = 'verified'
     manifest.exit_code = 0

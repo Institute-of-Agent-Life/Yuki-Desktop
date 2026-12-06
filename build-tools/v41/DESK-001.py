@@ -221,7 +221,7 @@ def dry_run_plan(ctx, base):
     source = git(repo, "rev-parse", "--short=7", "HEAD")
     for path, data in {
         dist / "mounted.sparseimage": b"m" * 64,
-        dist / "held-abc1234.zip": b"h" * 64,
+        dist / f"held-{source}.zip": b"h" * 64,
         dist / "named.sparseimage": b"n" * 64,
         dist / "loose.sparseimage": b"l" * 64,
         dist / "named-def5678.zip": b"z" * 64,
@@ -241,13 +241,13 @@ def dry_run_plan(ctx, base):
         write(path, data)
     before = tree(folder)
     places = desktop.places(folder, home=home, tmp=tmp)
-    facts = {"mounted": [dist / "mounted.sparseimage"], "probe": fake_probe([dist / "held-abc1234.zip"]),
+    facts = {"mounted": [dist / "mounted.sparseimage"], "probe": fake_probe([dist / f"held-{source}.zip"]),
              "releases": lambda: {sha256(b"live"): "Yuki-live.zip"}, "processes": []}
     plan = desktop.plan(cfg, "macos", places, facts)
     actions = {a["path"]: a for a in plan["actions"]}
     expected = {
         "{workspace}/desktop/dist/mounted.sparseimage": ("keep", "mounted"),
-        "{workspace}/desktop/dist/held-abc1234.zip": ("keep", "in_use"),
+        f"{{workspace}}/desktop/dist/held-{source}.zip": ("keep", "in_use"),
         "{workspace}/desktop/dist/named.sparseimage": ("review", "named-by-receipt"),
         "{workspace}/desktop/dist/loose.sparseimage": ("delete", "unmounted-image"),
         "{workspace}/desktop/dist/named-def5678.zip": ("keep", "named-by-receipt"),
