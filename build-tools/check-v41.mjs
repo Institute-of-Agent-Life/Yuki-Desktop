@@ -1,40 +1,51 @@
 // node build-tools/check-v41.mjs DESK-NNN --out a/new/attempt-directory
 // node build-tools/check-v41.mjs --materialize a/new/directory
 //
-// Runs a v4.1 card's case against yuki-core's K16 tools, pinned in ci/v4/core-tools.lock.json. Each
-// locked file is read from yuki-core's git objects at the locked commit, never its working tree, or
-// from YUKI_V4_CORE_TOOLS, a directory --materialize wrote for a snapshot without a yuki-core
-// checkout. Every file is checked against its locked SHA-256 before anything runs. Builds go through
-// the existing npm scripts inside the case's K16 stage; a governance case builds nothing.
+// Runs a v4.1 card's case on Python 3.12 or later: YUKI_V4_PYTHON when set, else python3.12 (python on
+// Windows). The case loads yuki-core's K16 tools through build-tools/v41/core_tools.py, which checks
+// every file ci/v4/core-tools.lock.json pins before any of it runs. --materialize writes those checked
+// files for a snapshot without a yuki-core checkout, whose run names them in YUKI_CORE_TOOLS_DIR.
+// Python runs isolated (-I), without PYTHONPATH, PYTHONHOME or git's repository variables.
+//
+// The source is this git checkout, or a snapshot whose .yuki-source.json states every file's SHA-256
+// as yuki-core's ci/source.py writes it. A snapshot file that differs refuses the run; with neither,
+// the source is unverified and the run fails. Builds go through the existing npm scripts inside the
+// case's K16 stage; a governance case builds nothing.
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const LOCK = 'ci/v4/core-tools.lock.json'
+const LOADER = 'build-tools/v41/core_tools.py'
+const MARKER = '.yuki-source.json'
 const CARDS = { 'DESK-001': { case: 'build-tools/v41/DESK-001.py' } }
+// Variables that would point git or Python at something other than what this run names.
+const DROPPED = new Set([
+  'PYTHONPATH',
+  'PYTHONHOME',
+  'GIT_DIR',
+  'GIT_INDEX_FILE',
+  'GIT_WORK_TREE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+])
+const ENV = Object.fromEntries(Object.entries(process.env).filter(([name]) => !DROPPED.has(name.toUpperCase())))
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex')
-const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { maxBuffer: 1 << 28 })
+const git = (cwd, ...args) =>
+  execFileSync('git', ['--no-optional-locks', '-C', cwd, ...args], { env: ENV, maxBuffer: 1 << 28 })
+    .toString()
+    .trim()
 
 // The folder holding the three repositories: the parent of this repository's main checkout, also
 // from a linked worktree. A snapshot without git falls back to the folder holding this one.
 function workspace() {
   try {
-    const common = git(ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir')
-    return dirname(dirname(common.toString().trim()))
+    return dirname(dirname(git(ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir')))
   } catch {
     return dirname(ROOT)
   }
@@ -50,49 +61,81 @@ function portable(text) {
   return text
 }
 
-// The locked files, each read from its source and checked against its locked digest.
-function coreTools() {
-  const lock = JSON.parse(readFileSync(join(ROOT, LOCK), 'utf8'))
-  const snapshot = process.env.YUKI_V4_CORE_TOOLS
-  const core = process.env.YUKI_CORE_ROOT || join(workspace(), 'yuki-core')
-  const files = {}
-  for (const [path, digest] of Object.entries(lock.files)) {
-    let data
-    try {
-      data = snapshot ? readFileSync(join(snapshot, path)) : git(core, 'show', `${lock.commit}:${path}`)
-    } catch (error) {
-      throw Error(`cannot read ${path} at ${lock.commit}: ${error.message.split('\n')[0]}`)
-    }
-    if (sha256(data) !== digest)
-      throw Error(`${path} has SHA-256 ${sha256(data)}; ${LOCK} pins ${digest}`)
-    files[path] = data
+// Python's json.dumps(value, sort_keys=True) of a {name: digest} map, byte for byte: ci/source.py
+// hashes that text for tree_sha256.
+function pythonJson(files) {
+  const short = { '"': '\\"', '\\': '\\\\', '\b': '\\b', '\f': '\\f', '\n': '\\n', '\r': '\\r', '\t': '\\t' }
+  const quote = (text) =>
+    '"' +
+    text.replace(
+      /[^ -~]|["\\]/gu,
+      (char) =>
+        short[char] ??
+        [...Array(char.length).keys()].map((i) => '\\u' + char.charCodeAt(i).toString(16).padStart(4, '0')).join(''),
+    ) +
+    '"'
+  const byCodePoint = (a, b) => {
+    const [x, y] = [[...a], [...b]]
+    for (let i = 0; i < Math.min(x.length, y.length); i++)
+      if (x[i] !== y[i]) return x[i].codePointAt(0) - y[i].codePointAt(0)
+    return x.length - y.length
   }
-  return { lock, files, source: snapshot ? 'snapshot' : 'git' }
+  const keys = Object.keys(files).sort(byCodePoint)
+  return '{' + keys.map((key) => `${quote(key)}: ${quote(files[key])}`).join(', ') + '}'
 }
 
-function materialize(tools, directory) {
-  for (const [path, data] of Object.entries(tools.files)) {
-    mkdirSync(dirname(join(directory, path)), { recursive: true })
-    writeFileSync(join(directory, path), data)
+// A snapshot's source record, each listed file and the tree digest checked as ci/source.py checks them.
+function snapshot() {
+  const record = JSON.parse(readFileSync(join(ROOT, MARKER), 'utf8'))
+  const top = realpathSync(ROOT)
+  for (const [name, digest] of Object.entries(record.files)) {
+    const path = join(ROOT, name)
+    const real = realpathSync(path)
+    if (real !== top && !real.startsWith(top + sep)) throw Error(`snapshot file ${name} lies outside the snapshot`)
+    if (sha256(readFileSync(path)) !== digest) throw Error(`snapshot file ${name} does not match ${MARKER}`)
+  }
+  if (sha256(pythonJson(record.files)) !== record.tree_sha256)
+    throw Error(`the file list in ${MARKER} does not match its tree_sha256`)
+  return {
+    kind: 'snapshot',
+    commit: record.commit,
+    branch: record.branch,
+    dirty: record.dirty,
+    tree_sha256: record.tree_sha256,
+    files: Object.keys(record.files).length,
+    snapshot_sha256: process.env.YUKI_SOURCE_SNAPSHOT_SHA256 || null,
   }
 }
 
-// The checkout's commit and whether it differs from it, the attempt directory left out when the card
-// writes it inside the checkout, as the taskbook's artifacts/<card>/<attempt> does.
+// Where this run's source came from: the checkout's commit and whether it differs from it, the
+// attempt directory left out when the card writes it inside the checkout; else a verified snapshot.
+// Throws when a snapshot does not match its record.
 function source(out) {
-  const inside = relative(ROOT, out)
-  const own =
-    inside && !inside.startsWith('..') && !isAbsolute(inside)
-      ? [`:(exclude)${inside.split('\\').join('/')}`]
-      : []
-  try {
-    return {
-      commit: git(ROOT, 'rev-parse', 'HEAD').toString().trim(),
-      dirty: git(ROOT, 'status', '--porcelain=v1', '--', '.', ...own).toString() !== '',
+  if (existsSync(join(ROOT, '.git'))) {
+    const inside = relative(ROOT, out)
+    const own =
+      inside && !inside.startsWith('..') && !isAbsolute(inside) ? [`:(exclude)${inside.split('\\').join('/')}`] : []
+    try {
+      const commit = git(ROOT, 'rev-parse', '--verify', 'HEAD')
+      const status = git(ROOT, 'status', '--porcelain=v1', '--untracked-files=normal', '--', '.', ...own)
+      return { kind: 'git', commit, dirty: status !== '' }
+    } catch (error) {
+      return { kind: 'unverified', why: 'git could not read the checkout: ' + error.message.split('\n')[0] }
     }
-  } catch {
-    return null
   }
+  if (existsSync(join(ROOT, MARKER))) return snapshot()
+  return { kind: 'unverified', why: `no git checkout and no ${MARKER}` }
+}
+
+// The Python to run and its version, refused below 3.12.
+function python() {
+  const path = process.env.YUKI_V4_PYTHON || (process.platform === 'win32' ? 'python' : 'python3.12')
+  const probe = spawnSync(path, ['-I', '-c', 'import sys; print(sys.version.split()[0])'], { env: ENV })
+  const version = probe.status === 0 ? probe.stdout.toString().trim() : null
+  const [major, minor] = (version || '').split('.').map(Number)
+  if (!(major > 3 || (major === 3 && minor >= 12)))
+    throw Error(`Python 3.12 or later is required; ${path} is ${version || 'not runnable'}`)
+  return { path, version }
 }
 
 function filesBelow(directory) {
@@ -103,54 +146,36 @@ function filesBelow(directory) {
 
 function runCard(card, out) {
   const spec = CARDS[card]
-  const python = process.env.YUKI_V4_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
   const started = Date.now()
   const manifest = {
-    format_version: 1,
+    format_version: 2,
     card,
     status: 'failed',
     exit_code: 1,
     command: ['node', 'build-tools/check-v41.mjs', card, '--out', portable(out)],
     case: spec.case,
-    source: source(out),
-    tools: { node: process.version, platform: `${process.platform}-${process.arch}` },
+    source: null,
+    tools: { node: process.version, platform: `${process.platform}-${process.arch}`, python: null },
     core_tools: null,
     failure: null,
     assertions: { total: 0, passed: 0, failed: 0 },
     artifacts: {},
   }
-  const copy = mkdtempSync(join(tmpdir(), 'yuki-v41-core-'))
   try {
-    const tools = coreTools()
-    manifest.core_tools = {
-      lock: LOCK,
-      lock_sha256: sha256(readFileSync(join(ROOT, LOCK))),
-      repo: tools.lock.repo,
-      commit: tools.lock.commit,
-      source: tools.source,
-      files: tools.lock.files,
-    }
-    materialize(tools, copy)
-    const run = spawnSync(
-      python,
-      ['-B', spec.case, '--core', copy, '--workspace', workspace(), '--out', out],
-      {
-        cwd: ROOT,
-        env: {
-          ...process.env,
-          PYTHONUTF8: '1',
-          YUKI_V4_NODE: process.execPath,
-          YUKI_V4_POLICY_PATH: join(copy, 'ci/v4/budget-policy.json'),
-          YUKI_V4_ROOTS_PATH: join(copy, 'ci/v4/roots.json'),
-        },
-        maxBuffer: 1 << 28,
-      },
-    )
+    manifest.source = source(out)
+    if (manifest.source.kind === 'unverified') throw Error('the source is unverified: ' + manifest.source.why)
+    const py = python()
+    manifest.tools.python = py.version
+    const run = spawnSync(py.path, ['-I', '-X', 'utf8', '-B', spec.case, '--workspace', workspace(), '--out', out], {
+      cwd: ROOT,
+      env: { ...ENV, YUKI_V4_NODE: process.execPath },
+      maxBuffer: 1 << 28,
+    })
     writeFileSync(join(out, 'stdout.txt'), run.stdout ?? '')
     writeFileSync(join(out, 'stderr.txt'), run.stderr ?? '')
     if (run.error) throw run.error
-    manifest.tools.python = spawnSync(python, ['--version']).stdout.toString().trim()
     const result = JSON.parse(readFileSync(join(out, 'case-result.json'), 'utf8'))
+    manifest.core_tools = result.core_tools
     const assertions = result.assertions
     writeFileSync(join(out, 'assertions.json'), JSON.stringify(assertions, null, 2) + '\n')
     writeFileSync(
@@ -165,14 +190,14 @@ function runCard(card, out) {
     manifest.assertions = { total: assertions.length, passed: assertions.length - failed, failed }
     if (result.failure || run.status) throw Error(result.failure || `case exited ${run.status}`)
     if (!assertions.length) throw Error('empty case')
-    if (JSON.stringify(source(out)) !== JSON.stringify(manifest.source))
-      throw Error('source changed during the run')
+    const after = source(out)
+    if (after.kind === 'unverified' || JSON.stringify(after) !== JSON.stringify(manifest.source))
+      throw Error('the source changed during the run, or could not be read again')
     manifest.status = 'verified'
     manifest.exit_code = 0
   } catch (error) {
     manifest.failure = portable(error.message)
   } finally {
-    rmSync(copy, { recursive: true, force: true })
     manifest.duration_seconds = (Date.now() - started) / 1000
     for (const path of filesBelow(out).sort())
       manifest.artifacts[relative(out, path).split('\\').join('/')] = sha256(readFileSync(path))
@@ -182,28 +207,38 @@ function runCard(card, out) {
   return manifest.exit_code
 }
 
+function materialize(out) {
+  let py
+  try {
+    py = python()
+  } catch (error) {
+    console.error(error.message)
+    return 1
+  }
+  const run = spawnSync(py.path, ['-I', '-B', LOADER, 'materialize', '--out', out, '--workspace', workspace()], {
+    cwd: ROOT,
+    env: ENV,
+    stdio: 'inherit',
+  })
+  return run.status ?? 1
+}
+
 const args = process.argv.slice(2)
 const materializing = args.length === 2 && args[0] === '--materialize'
-if (!materializing && !(args.length === 3 && args[1] === '--out' && CARDS[args[0]])) {
+if (!materializing && !(args.length === 3 && args[1] === '--out' && Object.hasOwn(CARDS, args[0]))) {
   console.error('usage: node build-tools/check-v41.mjs CARD --out DIR | --materialize DIR')
   console.error('cards: ' + Object.keys(CARDS).join(', '))
   process.exit(2)
 }
 const out = resolve(args.at(-1))
-if (existsSync(out)) {
+if (materializing) process.exit(materialize(out))
+// The attempt directory is claimed by one mkdir of its last level: of runs racing for it, one wins.
+mkdirSync(dirname(out), { recursive: true })
+try {
+  mkdirSync(out)
+} catch (error) {
+  if (error.code !== 'EEXIST') throw error
   console.error('output exists; choose a new attempt directory')
   process.exit(2)
 }
-if (materializing) {
-  let tools
-  try {
-    tools = coreTools()
-  } catch (error) {
-    console.error(portable(error.message))
-    process.exit(1)
-  }
-  materialize(tools, out)
-} else {
-  mkdirSync(out, { recursive: true })
-  process.exit(runCard(args[0], out))
-}
+process.exit(runCard(args[0], out))

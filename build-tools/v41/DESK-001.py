@@ -475,6 +475,24 @@ def sealed_receipts(ctx, base):
 
 
 @k00
+def receipt_chunks(ctx, base):
+    """A receipt is read in chunks: a name or digest split across two of them is still found, and a name
+    another name character runs into across the split is not (review B5)."""
+    chunk, digest = desktop.CHUNK, sha256(b"split")
+    files = {"split": b"a" * (chunk - 4) + " 見split.zip。".encode(),  # the name and a CJK character cross the split
+             "joined": b"a" * (chunk - 1) + b"xjoined.zip\n",  # x ends the first chunk and runs into the name
+             "digest": b"a" * (chunk - 30) + b" " + digest.upper().encode() + b"\n",
+             "tail": b"a" * (2 * chunk - 8) + b" tail.zip"}  # the name ends the file
+    for name, data in files.items():
+        write(base / f"{name}.md", data)
+    found = desktop.read_receipts([base / f"{name}.md" for name in files], {"split.zip", "joined.zip", "tail.zip"},
+                                  {digest})
+    ctx.equal("names and digests across a chunk boundary are found, and a name run into is not",
+              [sorted(found["names"]), sorted(found["digests"]), found["unread"]],
+              [["split.zip", "tail.zip"], [digest], []])
+
+
+@k00
 def vanished_package(ctx, base):
     """A package that goes between listing and digest is judged for review, not for deletion without a
     digest, and the judgement does not crash (review B8)."""
@@ -611,7 +629,7 @@ def apply_gate(ctx, base):
         ctx.check("while another run holds the slot the gate refuses", refused("slot"))
     finally:
         other.release()
-    extra = dist / "bundle.sparsebundle/bands/1"
+    extra = dist / "bundle.sparsebundle/token"  # a member of the bundle's own folder, whose times never count
     write(extra, b"new")
     ctx.check("a directory whose member set changed is refused", refused("changed"))
     extra.unlink()
@@ -621,7 +639,8 @@ def apply_gate(ctx, base):
     info = os.stat(dist / "loose.sparseimage")
     os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
     os.replace(replacement, dist / "loose.sparseimage")
-    ctx.check("a file replaced by one of the same size and time is refused", refused("changed"))
+    ctx.equal("a file replaced by one of the same size and time is refused",
+              [p.split(":")[0] for p in problems()], ["changed"])
 
 
 @k00
@@ -1041,7 +1060,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workspace", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--core", help=argparse.SUPPRESS)  # what the first round's wrapper passes; unused
     args = parser.parse_args()
     for name in GIT_LOCATORS:  # the case names every repository it reads by its path
         os.environ.pop(name, None)
