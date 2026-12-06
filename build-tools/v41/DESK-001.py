@@ -1154,6 +1154,11 @@ def build_stage(ctx, base):
               any("node-gyp" in p for p in desktop.routing_problems(
                   dict(child, npm_package_config_node_gyp_devdir=str(base / "outside-headers")),
                   budget.platform_name(), cfg["env_root"])))
+    # npm passes package.json's config to its scripts as npm_package_config_<key>: no variable the stage
+    # sets wins against config.node_gyp_devdir, so the stage refuses such a package.
+    write(base / "configured/package.json", json.dumps({"config": {"node_gyp_devdir": "/headers"}}).encode())
+    ctx.check("a package.json config that would move node-gyp's devdir is found before npm runs",
+              desktop.package_devdir(base / "configured") and desktop.package_devdir(ROOT) == [])
     own = [Path(env["TMPDIR"]) for env in envs]
     ctx.check("npm's temporary folder is one this run made in the controlled TMPDIR, and it is gone after",
               own and all(path.parent.resolve() == tmp.resolve() and not path.exists() for path in own))
