@@ -2348,6 +2348,18 @@ def b_baselines(ctx, base):
               [artifact.get("status"), b_problems(artifact)], ["green", ""])
     (host.repo / "next-holder.txt").unlink(missing_ok=True)
 
+    def theirs_in_dist(self):
+        real(self)
+        if self.owner == desktop.OWNER:
+            write(host.repo / "dist/next.txt", b"an output a later holder made once the slot was released")
+    with mock.patch.object(budget.Lease, "release", theirs_in_dist):
+        artifact, _ = host.run(flow="linux")
+    ctx.equal("an output a later holder makes once the slot is released is not stage B's: the outputs are judged as "
+              "stage B recorded them in the slot (review r2 B4)",
+              [artifact.get("status"), b_problems(artifact), (artifact.get("cleanup") or {}).get("outputs_left")],
+              ["green", "", []])
+    host.clear()
+
 
 @k00
 def b_links(ctx, base):
@@ -2567,6 +2579,68 @@ def b_measured(ctx, base):
               artifact.get("status") == desktop.PENDING and ran == []
               and any("measure" in b for b in (artifact.get("gate") or {}).get("blockers", [])),
               {"status": artifact.get("status"), "ran": ran, "gate": artifact.get("gate")})
+
+
+@k00
+def b_git_snapshot(ctx, base):
+    """A snapshot inside a registered repository's .git lies where K16 counts nothing, git's own files not
+    being build output, though it lies below a registered repository: stage B refuses it before npm runs.
+    The gate is asked again once stage B holds the slot (review r2 B10)."""
+    host = BHost(base, "b-git-snapshot")
+    snapshot = host.repo / ".git/review-snapshot"
+    for name in ("package.json", "package-lock.json"):
+        write(snapshot / name, (host.repo / name).read_bytes())
+    checkout, host.repo = host.repo, snapshot
+    artifact, ran = host.run(flow="linux")
+    host.repo = checkout
+    ctx.check("a snapshot in a registered repository's .git refuses stage B before npm runs",
+              artifact.get("status") == desktop.PENDING and ran == []
+              and any("measure" in b for b in (artifact.get("gate") or {}).get("blockers", [])),
+              {"status": artifact.get("status"), "ran": ran, "gate": artifact.get("gate")})
+    asked = []
+
+    def moved(cfg, cwd):  # measured when the gate asks before the slot, no longer once stage B holds it
+        asked.append(cwd)
+        return None if len(asked) == 1 else "the checkout no longer lies where K16 measures"
+    with mock.patch.object(desktop, "unmeasured", moved):
+        artifact, ran = host.run(flow="linux")
+    ctx.check("the checkout is judged measured again once stage B holds the slot",
+              artifact.get("status") == desktop.PENDING and ran == [] and len(asked) == 2
+              and any(b.startswith("with the slot held") and "measures" in b
+                      for b in (artifact.get("gate") or {}).get("blockers", [])),
+              {"status": artifact.get("status"), "ran": ran, "gate": artifact.get("gate")})
+
+
+@k00
+def b_slot_setup(ctx, base):
+    """A slot taken whose setup then fails, its recovery or its log unwritable, is still released, and the
+    record says so; stage B does not start (review r2 B6)."""
+    host = BHost(base, "b-slot-setup")
+    with mock.patch.object(budget.Lease, "_recover", side_effect=OSError(5, "the recovery could not be written")):
+        artifact, ran = host.run(flow="linux")
+    stuck = [lease for lease in budget.HELD if Path(lease.directory) == Path(host.cfg["lock"])]
+    ctx.check("a slot that fails once taken is released: its generation ends and stage B does not start",
+              ran == [] and slot_owner(host.cfg["lock"])[1] == "ended" and not stuck
+              and (artifact.get("slot") or {}).get("released") is not None
+              and any("could not be had" in b for b in (artifact.get("gate") or {}).get("blockers", [])),
+              {"ran": ran, "slot": artifact.get("slot"), "verdict": slot_owner(host.cfg["lock"]), "held": len(stuck)})
+    for lease in stuck:  # a lease the old code kept held: release it here so it beats no longer
+        lease.release()
+
+
+@k00
+def b_junction(ctx, base):
+    """The checkout's listing never goes into a junction, as it never goes through a link: what lies
+    beyond is not the checkout's (review r2 B11). A junction is simulated here as os.path.isjunction
+    reports one."""
+    top = base / "junction-listing"
+    write(top / "package.json", b"{}")
+    write(top / "src/junction/other.txt", b"outside the checkout")
+    real = os.path.isjunction
+    with mock.patch.object(os.path, "isjunction", lambda path: Path(path).name == "junction" or real(path)):
+        names = desktop.checkout_names(top)
+    ctx.equal("a junction is listed, and nothing below it",
+              sorted(names), ["package.json", "src", "src/junction"])
 
 
 @k00
@@ -3110,8 +3184,8 @@ def artifacts(ctx, out, workspace):
     problems = slot_problems(b_slot, cfg["lock"], policy, places, token=token)
     ctx.check("stage B built inside the slot generation it recorded, or the one it inherited, and released what "
               "it took", not problems, {"slot": built.get("slot"), "problems": problems})
-    ctx.equal("stage B left no node_modules, build or package output in the checkout",
-              [name for name in desktop.OUTPUTS if os.path.lexists(ROOT / name)], [])
+    ctx.equal("stage B left no node_modules, build or package output in the checkout, as it recorded them in the slot",
+              (built.get("cleanup") or {}).get("outputs_left"), [])
     runs = built.get("runs") or [{}]
     first = (runs[0].get("k16") or {}).get("pre_stage")
     last = (((built.get("cleanup") or {}).get("host")) or {}).get("after_bytes")
