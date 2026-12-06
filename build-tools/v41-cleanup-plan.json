@@ -17,10 +17,10 @@
   "allocated_measured": true,
   "totals": {
     "reclaimable": 0,
-    "keep": 4044791808,
+    "keep": 4047413248,
     "needs_review": 24465887232,
     "by_kind": {
-      "git-metadata": 681705472,
+      "git-metadata": 684326912,
       "source": 85852160,
       "unknown": 44957696,
       "worktree": 10067968,
@@ -31,10 +31,10 @@
       "cache": 83218432
     },
     "units": 48,
-    "all": 28510679040,
+    "all": 28513300480,
     "kept_by_other_names": 0
   },
-  "projected_after_bytes": 28510679040,
+  "projected_after_bytes": 28513300480,
   "blockers": [
     {
       "path": "{workspace}/.yuki-v41/archive/9c6c1258d47b4f87/Yuki-Desktop/dist/application-menu-candidates-cd0efd7-hfs.sparseimage",
@@ -188,14 +188,14 @@
       "path": "{workspace}/Yuki-Desktop/.git",
       "kind": "git-metadata",
       "action": "keep",
-      "bytes": 681705472,
+      "bytes": 684326912,
       "reasons": [],
       "preserve": [],
       "fingerprint": {
-        "files": 4969,
-        "logical_bytes": 50929568,
-        "newest_mtime_ns": 1796526384950000000,
-        "identity": "28f1cbd40c73970aa588634322df571df640f38ebb694099cd06c5d8c21d1b0b"
+        "files": 4989,
+        "logical_bytes": 51012812,
+        "newest_mtime_ns": 1796526519260000000,
+        "identity": "6d084a71e845bcc82cefe9d9da597f55c7f3528dc514dddc533a790577c38d42"
       },
       "scope": "checkout"
     },
@@ -352,13 +352,13 @@
       "preserve": [],
       "fingerprint": {
         "files": 647,
-        "logical_bytes": 8562206,
-        "newest_mtime_ns": 1796526322609112166,
-        "identity": "dfda155672751d675cf821452f124a23f061f428cba14275c142e9c1c343ccd4"
+        "logical_bytes": 8562655,
+        "newest_mtime_ns": 1796526514418714416,
+        "identity": "8f0a0267690e6d124200f1a45b6118d06a2a58e158204b4ab154d10b3d21a9f5"
       },
       "git": {
         "repo": "{workspace}/Yuki-Desktop",
-        "head": "bb45099020b16121efc625e07a5064c46fa983fa",
+        "head": "de8b307f3cefd1c9cadde33dfdf338ad67732b37",
         "integration_refs": [
           "refs/remotes/origin/main"
         ]
