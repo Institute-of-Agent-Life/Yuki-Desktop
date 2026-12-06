@@ -3,9 +3,11 @@
 yuki-core's budget, inventory and clean, which build-tools/v41/core_tools.py loads from verified bytes,
 measure, classify and judge what a cleanup may do. This module adds what only Desktop knows: whether
 the main checkout may fast-forward, where Desktop, npm and Electron keep data outside the repositories,
-which build artifacts are originals, and the build stage that runs the existing npm scripts in this
-host's slot. Planning reads; it never deletes or moves. The plan is evidence: this card writes no
-applier, and an action the pinned clean.py would refuse is written as a review with clean.py's reason.
+which build artifacts are originals, and stage B: the cold and warm build of the existing npm scripts
+and the packaging probe in this host's slot, each run a K16 stage that proves where every Node child
+keeps its caches and temporaries and removes what it made. Planning reads; it never deletes or moves.
+The plan is evidence: this card writes no applier, and an action the pinned clean.py would refuse is
+written as a review with clean.py's reason. Stage B deletes only what it made.
 
 Every path a plan names is found again by the bytes it records (path_hex, members_hex) through
 located() and targets(), never by its display text."""
@@ -15,12 +17,17 @@ import decimal
 import hashlib
 import io
 import json
+import ntpath
 import os
+import platform as pyplatform
 import plistlib
+import posixpath
 import re
 import stat
 import subprocess
 import tempfile
+import time
+import uuid
 from pathlib import Path
 
 import budget
@@ -100,6 +107,21 @@ REPORTED = ("dist", "docs/驗證證據", "docs/promo-video", ".cache/connector-r
 PROTECTED = {"local-original", "product-data", "evidence", "unique-trace", "dead-release-download",
              "named-by-receipt", "mounted", "in_use", "card-worktree", "product-image", "release-unreadable",
              "release-asset-differs", "receipt-source-unread"}
+# Stage B's outputs in the checkout: what npm ci, npm run build (its icons and electron-vite's three
+# bundles) and electron-builder write there, all ignored by git and regenerable from package-lock.json
+# and the source. out/ itself is none: hjw's runner makes it the card's attempt folder.
+OUTPUTS = ("node_modules", "out/main", "out/preload", "out/renderer", "resources/icons", "dist")
+# Each step's limit in seconds, explicit because hjw runs the card under a time limit and npm ci there
+# downloads at whatever speed its network gives.
+STEP_TIMEOUTS = {"npm ci": 1800, "npm run build": 900, "electron-builder --dir": 900, "electron-builder dmg": 900}
+# What a DMG of the --dir app needs at most, by dmg-builder 1.2.5's dmgbuild (core.py): a read-write image
+# of 1.2 x (the app's files rounded up to 4 KiB + 128 MiB) in dist, shrunk, then compressed beside it.
+# Its toolset, the dmgbuild bundle for arm64, arrives as a 22,995,919-byte download and its copy, and
+# is extracted to 72,400,896 bytes.
+DMG_FLOOR = 128 << 20
+DMG_TOOLSET = 2 * 22_995_919 + 72_400_896
+PENDING, NOT_RUN = "pending", "not run"
+HOST_SLACK = 4 << 20  # what the slot's own lock files and log may add while stage B runs, on exFAT clusters
 CHUNK = 1 << 20
 JSON_WHOLE = 256 << 20  # a receipt larger than this is decoded line by line only
 BOM = b"\xef\xbb\xbf"  # a UTF-8 byte order mark, which JSON decoders read past
@@ -992,17 +1014,29 @@ def host_reads(repository):
 DEVDIR = (re.compile(r"(?i)^npm_package_config_node_gyp_devdir$"), re.compile(r"(?i)^npm_config_devdir$"))
 
 
-def tool_env(cfg, controlled):
-    """The variables the pinned Electron tools read for where they write, each pointing into the env root.
-    Electron's install.js reads electron_config_cache and node-gyp npm_config_devdir. @electron/get,
-    electron-builder's own Electron download and @electron/rebuild take os.homedir() or the platform's
-    cache folder, so the build gets a home of its own in the env root, and on Windows the folders
-    env-paths reads too."""
-    home = Path(cfg["env_root"]) / "desktop-home"
-    return {"electron_config_cache": controlled["ELECTRON_CACHE"], "npm_config_devdir": str(Path(cfg["env_root"])
-                                                                                             / "cache/node-gyp"),
+def routed(folder):
+    """Where a build run keeps every cache and temporary: folder, the run's own folder in the controlled
+    TMPDIR, made as the run starts and removed once it is measured. npm's cache, Electron's download
+    cache (electron install.js reads electron_config_cache), electron-builder's, Playwright's and
+    node-gyp's devdir (npm_config_devdir) each get a folder there, and so does the build's home:
+    @electron/get, electron-builder's own Electron download and @electron/rebuild take os.homedir() or
+    the platform's cache folder, which env-paths reads from HOME, XDG_CACHE_HOME and, on Windows,
+    USERPROFILE, LOCALAPPDATA and APPDATA."""
+    folder = Path(folder)
+    home, tmp = folder / "home", folder / "tmp"
+    return {"TMPDIR": str(tmp), "TEMP": str(tmp), "TMP": str(tmp), "npm_config_cache": str(folder / "npm-cache"),
+            "electron_config_cache": str(folder / "electron"), "ELECTRON_CACHE": str(folder / "electron"),
+            "ELECTRON_BUILDER_CACHE": str(folder / "electron-builder"),
+            "PLAYWRIGHT_BROWSERS_PATH": str(folder / "playwright"), "npm_config_devdir": str(folder / "node-gyp"),
             "HOME": str(home), "XDG_CACHE_HOME": str(home / ".cache"), "USERPROFILE": str(home),
             "LOCALAPPDATA": str(home / "AppData/Local"), "APPDATA": str(home / "AppData/Roaming")}
+
+
+# No build child gets a credential to sign, notarize or publish with, electron-builder looks for no
+# signing identity of its own, and npm makes no audit, funding or update-notifier request.
+SECRETS = re.compile(r"(?i)^(CSC_|WIN_CSC_|APPLE_|GH_TOKEN$|GITHUB_TOKEN$|GITHUB_RELEASE_TOKEN$)")
+FIXED = {"CSC_IDENTITY_AUTO_DISCOVERY": "false", "npm_config_audit": "false", "npm_config_fund": "false",
+         "npm_config_update_notifier": "false"}
 
 
 def node_gyp_devdir(env, home, cache):
@@ -1094,11 +1128,12 @@ def package_json(folder):
 
 
 def tool_paths(env, platform):
-    """Where each tool package-lock.json pins writes outside node_modules when npm runs it with env on
-    platform, as its source reads it: electron 42.11.15 install.js:46, @electron/get 5.1.0 and 3.1.0
-    Cache.js (env-paths 3.0.0 and 2.2.1), app-builder-lib 26.15.6 util/electronGet.js:39,
-    @electron/rebuild 4.2.1 constants.js:3 and rebuild.js:48, node-gyp 12.4.0 lib/node-gyp.js:136-157 and
-    bin/node-gyp.js:19-25."""
+    """Where npm 10.9.2 keeps its cache, and each tool package-lock.json pins writes outside node_modules
+    when npm runs it with env on platform, as its source reads it: electron 42.11.15 install.js:46,
+    @electron/get 5.1.0 and 3.1.0 Cache.js (env-paths 3.0.0 and 2.2.1), app-builder-lib 26.15.6
+    util/electronGet.js:39, @electron/rebuild 4.2.1 constants.js:3 and rebuild.js:48, node-gyp 12.4.0
+    lib/node-gyp.js:136-157 and bin/node-gyp.js:19-25. npm reads npm_config_cache in any case, else
+    ~/.npm, on Windows %LocalAppData%/npm-cache."""
     def get(name):
         return env.get(name) or env.get(name.upper())  # Windows names ignore case
     home = get("USERPROFILE") if platform == "windows" else get("HOME")
@@ -1112,7 +1147,10 @@ def tool_paths(env, platform):
         if platform == "windows":
             return Path(get("LOCALAPPDATA") or home / "AppData/Local") / name / "Cache"
         return Path(get("XDG_CACHE_HOME") or home / ".cache") / name
-    return {"electron install.js electron_config_cache": Path(get("electron_config_cache") or cache("electron")),
+    npm = next((value for name, value in env.items() if name.lower() == "npm_config_cache" and value), None)
+    return {"npm cache": Path(npm) if npm else Path(get("LOCALAPPDATA") or home / "AppData/Local") / "npm-cache"
+            if platform == "windows" else home / ".npm",
+            "electron install.js electron_config_cache": Path(get("electron_config_cache") or cache("electron")),
             "@electron/get default cache": cache("electron"),
             "electron-builder ELECTRON_BUILDER_CACHE": Path(get("ELECTRON_BUILDER_CACHE") or cache("electron-builder")),
             "@electron/rebuild headers": home / ".electron-gyp",
@@ -1130,21 +1168,20 @@ def routing_problems(env, platform, env_root):
     return problems
 
 
-def child_env(policy, cfg, env=None, platform=None, package=None):
-    """The environment npm runs with in a build stage, and why it may not: every controlled variable of
-    yuki-core's policy, the host's toolchain settings and tool_env(), over this process's environment
-    without any variable node-gyp would take for its devdir over the controlled one, then env. Problems:
+def child_env(policy, cfg, env=None, platform=None, package=None, folder=None):
+    """The environment npm runs with in a build run, and why it may not: every controlled variable of
+    yuki-core's policy, the host's toolchain settings, routed(folder) and FIXED, over this process's
+    environment without any variable node-gyp would take for its devdir over the controlled one and
+    without SECRETS, then env. folder defaults to one in the controlled TMPDIR. Problems:
     budget.check_env()'s, and every place a pinned tool would write outside the env root, node-gyp's
     devdir as it would take it with package, the variables npm adds for the package.json it runs
-    (npm_package_env()), over that environment. The controlled directories and the build's home are
-    made, nothing else."""
+    (npm_package_env()), over that environment. The controlled directories are made, nothing else."""
     platform = platform or budget.platform_name()
     controlled = {**budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"]), **budget.toolchain_env(cfg)}
-    controlled.update(tool_env(cfg, controlled))
-    budget.make_real_dir(controlled["HOME"])
+    controlled.update(routed(folder or Path(controlled["TMPDIR"]) / "desktop-stage"), **FIXED)
     names = {name.upper() for name in controlled}
     inherited = {k: v for k, v in os.environ.items()
-                 if k.upper() not in names and not any(pattern.match(k) for pattern in DEVDIR)}
+                 if k.upper() not in names and not any(pattern.match(k) for pattern in DEVDIR) and not SECRETS.match(k)}
     child = {**inherited, **controlled, **(env or {})}
     required = policy["required_env"]
     if os.name == "nt":
@@ -1201,66 +1238,279 @@ def leftover_images(paths):
 
 
 TEMPORARY = ("TMPDIR", "TEMP", "TMP")
+CHILD_RECORDS = "DESK001_CHILD_RECORDS"  # where the probe writes a Node child's record
+# The variables a Node child of a build reports: every one a pinned tool reads for where it writes, and
+# the script and package npm runs it for.
+CHILD_NAMES = ("npm_config_cache", "npm_config_devdir", "npm_package_config_node_gyp_devdir", *TEMPORARY, "HOME",
+               "USERPROFILE", "XDG_CACHE_HOME", "LOCALAPPDATA", "APPDATA", "electron_config_cache", "ELECTRON_CACHE",
+               "ELECTRON_BUILDER_CACHE", "PLAYWRIGHT_BROWSERS_PATH", "npm_lifecycle_event", "npm_package_name")
+# Loaded into every Node process of a build run through NODE_OPTIONS, npm's own and every script's,
+# postinstall included. A record is padded to whole 4 KiB blocks, so its size never depends on a
+# process id and a stage's footprint is the same on every run.
+PROBE = ("'use strict'\n"
+         "// DESK-001 stage B: where this Node process keeps caches and temporaries, as it sees them.\n"
+         f"const dir = process.env.{CHILD_RECORDS}\n"
+         "if (dir) {\n"
+         "  try {\n"
+         "    const fs = require('fs'), os = require('os'), path = require('path')\n"
+         f"    const wanted = new Set({json.dumps([name.lower() for name in CHILD_NAMES])})\n"
+         "    const env = {}\n"
+         "    for (const [name, value] of Object.entries(process.env))\n"
+         "      if (wanted.has(name.toLowerCase())) env[name] = value\n"
+         "    let text = JSON.stringify({pid: process.pid, ppid: process.ppid, argv: process.argv.slice(1, 3), env,\n"
+         "                               tmpdir: os.tmpdir(), homedir: os.homedir()})\n"
+         "    text += ' '.repeat((4096 - (Buffer.byteLength(text) % 4096)) % 4096)\n"
+         "    fs.mkdirSync(dir, {recursive: true})\n"
+         "    const name = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.json`\n"
+         "    fs.writeFileSync(path.join(dir, name), text)\n"
+         "  } catch {}\n"
+         "}\n")
+
+
+def within(path, top, platform):
+    """Whether path names top or a place below it, as platform reads paths: on Windows with either
+    separator and case ignored, a drive or share required. A path of this machine's own form is resolved
+    first, links and all. A relative path or None is never within."""
+    if path is None or not str(path):
+        return False
+    path, top, windows = str(path), str(top), platform == "windows"
+    if windows and not (ntpath.splitdrive(path)[0] and ntpath.isabs(path)) or not windows and not posixpath.isabs(path):
+        return False
+    if windows == (os.name == "nt"):
+        path, top = os.path.realpath(path), os.path.realpath(top)
+    paths = ntpath if windows else posixpath
+    path, top = paths.normpath(path), paths.normpath(top)
+    if windows:
+        path, top = ntpath.normcase(path), ntpath.normcase(top)
+    separator = "\\" if windows else "/"
+    return path == top or path.startswith(top.rstrip(separator) + separator)
+
+
+def lookup(env, name):
+    """env's value of name, case ignored, as npm reads its config and Windows any variable; None when unset."""
+    return next((value for key, value in env.items() if key.lower() == name.lower()), None)
+
+
+def child_places(record, platform):
+    """Every place a Node child the probe recorded keeps caches or temporaries, by what it reported:
+    where each pinned tool would write with its variables (tool_paths()), each temporary variable it has,
+    and the folders Node itself gave it for os.tmpdir() and os.homedir()."""
+    env = record.get("env") or {}
+    found = dict(tool_paths(env, platform))
+    found.update({name: value for name in TEMPORARY if (value := lookup(env, name))})
+    found.update({"os.tmpdir()": record.get("tmpdir"), "os.homedir()": record.get("homedir")})
+    return found
+
+
+def program(record, cwd=None):
+    """What a child ran, as the evidence names it: its script relative to the checkout cwd, else the
+    script's last three components, then its first argument."""
+    argv = [str(arg) for arg in record.get("argv") or [] if arg is not None]
+    if not argv:
+        return "node"
+    try:
+        script = Path(argv[0]).relative_to(cwd).as_posix() if cwd else None
+    except ValueError:
+        script = None
+    script = script or "/".join([part for part in re.split(r"[\\/]", argv[0]) if part][-3:])
+    return " ".join([script, *argv[1:2]])
+
+
+def runs_program(record, name):
+    """Whether the child's script is the program name: a folder of its path, or its file without the
+    extension."""
+    argv = record.get("argv") or []
+    parts = [part for part in re.split(r"[\\/]", str(argv[0])) if part] if argv and argv[0] else []
+    return bool(parts) and (name in parts or parts[-1].rsplit(".", 1)[0] == name)
+
+
+def script_programs(script):
+    """The program each command of a package.json script starts: the first word of each, past variable
+    assignments; a node command names its script's file without the extension."""
+    found = []
+    for command in re.split(r"&&|\|\||[;|]", script or ""):
+        words = [word for word in command.split() if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word)]
+        if words:
+            word = words[0]
+            if word == "node" and len(words) > 1:
+                word = re.split(r"[\\/]", words[1])[-1].rsplit(".", 1)[0]
+            found.append(word)
+    return list(dict.fromkeys(found))
+
+
+def expected_children(command, package):
+    """(script, program) of every child npm must start for command, by package's scripts: npm ci runs the
+    root package's install scripts, npm run X runs preX, X and postX. Each program the script starts runs
+    as a Node child with npm_lifecycle_event set to that script."""
+    scripts = package.get("scripts") if isinstance(package.get("scripts"), dict) else {}
+    args = list(command[1:])
+    if args[:1] == ["ci"]:
+        events = [event for event in ("preinstall", "install", "postinstall", "prepare") if event in scripts]
+    elif args[:1] == ["run"] and len(args) > 1:
+        events = [event for event in ("pre" + args[1], args[1], "post" + args[1]) if event in scripts]
+    else:
+        events = []
+    return [(event, name) for event in events for name in script_programs(scripts[event])]
+
+
+def child_problems(records, env_root, platform, expected=()):
+    """Why the Node children of one build step did not keep every cache and temporary in the env root:
+    a place one reported outside it, no child reported at all, or a program the step's scripts start
+    that never ran with the probe, whose caches would then be unproven."""
+    problems = [] if records else ["no child process reported where it keeps caches and temporaries"]
+    for record in records:
+        event = lookup(record.get("env") or {}, "npm_lifecycle_event")
+        for place, path in child_places(record, platform).items():
+            if not within(path, env_root, platform):
+                problems.append(f"a child escapes the controlled roots: {program(record)} ({event or 'npm'}) "
+                                f"keeps {place} at {path}")
+    for event, name in expected:
+        if not any(lookup(r.get("env") or {}, "npm_lifecycle_event") == event and runs_program(r, name)
+                   for r in records):
+            problems.append(f"no child of the {event} script ran {name} with the probe: where it writes is unproven")
+    return list(dict.fromkeys(problems))
+
+
+def child_records(folder):
+    """The records the probe wrote in folder, and how many could not be read."""
+    records, unread = [], 0
+    if plain_dir(folder):
+        for path in sorted(Path(folder).iterdir()):
+            try:
+                records.append(json.loads(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                unread += 1
+    return records, unread
+
+
+def children_summary(records, unread, cwd, platform):
+    """What a step's Node children ran, how many processes each, and every place they keep caches and
+    temporaries."""
+    programs, places = {}, {}
+    for record in records:
+        key = (program(record, cwd), lookup(record.get("env") or {}, "npm_lifecycle_event"))
+        programs[key] = programs.get(key, 0) + 1
+        for place, path in child_places(record, platform).items():
+            places.setdefault(place, set()).add(None if path is None else str(path))
+    return {"recorded": len(records), "unreadable": unread,
+            "programs": [{"program": name, "event": event, "processes": count}
+                         for (name, event), count in sorted(programs.items(), key=str)],
+            "places": {place: sorted(paths, key=str) for place, paths in sorted(places.items())}}
+
+
+def sizes(cwd, folder):
+    """What a run leaves before its cleanup: each output in the checkout, each cache folder of its own,
+    and any DMG in dist."""
+    dist = Path(cwd) / "dist"
+    return {"outputs": {name: measured(Path(cwd) / name) for name in OUTPUTS if os.path.lexists(Path(cwd) / name)},
+            "caches": {sub.name: measured(sub) for sub in sorted(Path(folder).iterdir())} if plain_dir(folder) else {},
+            "dmg": {path.name: os.lstat(path).st_size for path in sorted(dist.glob("*.dmg"))}
+            if plain_dir(dist) else {}}
+
+
+def run_once(name, cfg, policy, steps, *, cwd, folder, lease, held, env=None, sites=(), measure, mounted,
+             reclaim=False, platform, prepare=None, finish=None):
+    """One build run as one K16 stage in a slot this process holds (lease) or joined (lease None), judged.
+    steps: (label, command, timeout in seconds), run in order in cwd; a step that exits non-zero or runs
+    over its timeout ends the run, its process tree with it. The environment is checked before anything
+    is registered: a controlled variable or a pinned tool's write path outside the env root, node-gyp's
+    devdir as it would take it included, refuses the run, and nothing runs. Every cache and temporary
+    goes to folder (routed()), made once the slot protocol's reclaim, which only the first run of a
+    stage may make, is done; prepare(folder) then writes what the steps read there. Every Node child
+    loads the probe, and each step's children must keep every place in the env root, the programs its
+    scripts start included. The cleanup reads the children's records and sizes the outputs and caches,
+    removes folder alone, then calls finish(whether every step passed), whose answer is kept. The run is
+    red when the stage fails or its record does not validate, an observation is over H, a cache site
+    outside the roots changed, a child escaped, or a disk image is still mounted or was left in any
+    registered root or the checkout."""
+    cwd, folder = Path(cwd), Path(folder)
+    package, refused = package_json(cwd)
+    child, unsafe = child_env(policy, cfg, env, platform=platform, package=npm_package_env(package), folder=folder)
+    refused += unsafe
+    key = str.upper if os.name == "nt" else str
+    environment = {variable: child.get(key(variable))
+                   for variable in [*policy["controlled_env"], *routed(folder), *FIXED]}
+    result = {"status": "red", "problems": [], "record": None, "steps": [], "environment": environment, "sizes": {},
+              "finished": None}
+    if refused:
+        result["problems"] = ["npm did not run: " + problem for problem in refused]
+        return result
+    before = {site["name"]: fingerprint(site["path"]) for site in sites}
+    passed, records = [], []
+
+    def work():
+        for sub in ("tmp", "home", "children"):
+            budget.make_real_dir(folder / sub)
+        probe = folder / "child-probe.cjs"
+        probe.write_text(PROBE, encoding="utf-8")
+        given = child.get(key("NODE_OPTIONS"))
+        child[key("NODE_OPTIONS")] = " ".join(filter(None, [given, f'--require "{probe.as_posix()}"']))
+        if prepare:
+            prepare(folder)
+        for index, (label, command, timeout) in enumerate(steps):
+            child[CHILD_RECORDS] = str(folder / "children" / str(index))
+            entry = {"step": label, "command": " ".join(map(str, command)), "timeout_seconds": timeout}
+            result["steps"].append(entry)
+            started = time.monotonic()
+            try:
+                done = budget.execute(command, cwd=cwd, env=child, capture_output=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                entry.update(seconds=round(time.monotonic() - started, 3), exit_code=None, timed_out_after=timeout)
+                raise RuntimeError(f"{label} timed out after {timeout} s; its process tree was ended") from None
+            entry.update(seconds=round(time.monotonic() - started, 3), exit_code=done.returncode)
+            if done.returncode:
+                entry["output_tail"] = (done.stdout + done.stderr).decode("utf-8", "replace")[-2000:]
+                raise RuntimeError(f"{label} exited {done.returncode}: " + entry["output_tail"][-400:])
+        passed.append(True)
+
+    def cleanup():
+        try:
+            records.extend(child_records(folder / "children" / str(index)) for index in range(len(result["steps"])))
+            result["sizes"] = sizes(cwd, folder)
+            if os.path.lexists(folder):
+                budget.inventory_remove(folder)
+        finally:
+            if finish:
+                result["finished"] = finish(bool(passed))
+    record = budget.stage(name, work, measure, policy, reclaim=lease.reclaim if lease and reclaim else None,
+                          lease=lease, cleanup=cleanup)
+    problems = list(record["problems"]) + budget.validate(record, policy)
+    if record.get("over_h"):
+        problems.append(f"an observation was over H: peak {record.get('peak_observed')} > {policy['hard_limit_bytes']}")
+    problems += [f"a cache escaped the controlled roots: {site['name']} at {site['path']} changed during the stage"
+                 for site in sites if fingerprint(site["path"]) != before[site["name"]]]
+    for (label, command, _), entry, (found, unread) in zip(steps, result["steps"], records):
+        expected = expected_children(command, package) if entry.get("exit_code") == 0 else ()
+        entry["children"] = children_summary(found, unread, cwd, platform)
+        problems += [f"{label}: {problem}" for problem in child_problems(found, cfg["env_root"], platform, expected)]
+        problems += [f"{label}: {unread} child records could not be read"] if unread else []
+    paths, unlisted = k16_paths(cfg)
+    left, unreadable = leftover_images(paths + [cwd])
+    problems += unlisted + unreadable + [f"a sparseimage was left after the stage: {path}" for path in left]
+    problems += [f"a disk image is still mounted after the stage: {path}" for path in mounted()]
+    if not held():
+        problems.append("the build slot was lost during the stage")
+    result.update(status="red" if problems or record["status"] != "pass" else "green", problems=problems, record=record)
+    return result
 
 
 def stage(card, cfg, policy, steps, *, cwd, sites=(), env=None, measure=None, mounted=None, timeout=3600,
           token=None):
-    """Run steps, npm argument lists such as ["ci"] and ["run", "build"], in order in cwd, in one K16
-    stage inside this host's build slot, and judge it. env adds variables for npm. The environment is
-    checked before anything is registered: a controlled variable or a pinned tool's write path outside
-    the env root, node-gyp's devdir as it would take it included, refuses the stage, and npm never runs.
-    npm's temporaries go to a folder the stage makes in the controlled TMPDIR, unless env names one,
-    and the cleanup removes that folder alone. The
-    receipt is red when the stage fails or its record does not validate, a cache site outside the roots
-    changed, or a disk image is still mounted or was left in any registered root."""
+    """Run steps, npm argument lists such as ["ci"] and ["run", "build"], in order in cwd as one run
+    (run_once()) inside this host's build slot, joined through token or taken, each step under timeout.
+    The run's caches and temporaries go to a folder of its own in the controlled TMPDIR, unless env names
+    them, and its cleanup removes that folder alone."""
     mounted, measure = mounted or mounted_images, measure or (lambda: budget.observe_host(cfg))
-    steps_run = []
     with build_slot(cfg, policy, token, "desktop:" + card) as (slot, held, lease):
         if slot["slot"] == "unavailable":
             return {"status": "red", "problems": [slot["blocker"]], "record": None, "steps": [], "slot": slot,
                     "environment": {}}
-        package, refused = package_json(cwd)
-        child, unsafe = child_env(policy, cfg, env, package=npm_package_env(package))
-        refused += unsafe
-        environment = {name: child.get(name.upper() if os.name == "nt" else name)
-                       for name in [*policy["controlled_env"], *tool_env(cfg, child)]}
-        if refused:
-            return {"status": "red", "problems": ["npm did not run: " + p for p in refused], "record": None,
-                    "steps": [], "slot": slot, "environment": environment}
-        given = {name.upper() for name in env or {}}
-        controlled_tmp = budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"])["TMPDIR"]
-        owned = []
-        before = {site["name"]: fingerprint(site["path"]) for site in sites}
-
-        def run():
-            # Made once the reclaim, which empties the controlled TMPDIR, is done.
-            owned.append(Path(tempfile.mkdtemp(prefix="desktop-stage-", dir=controlled_tmp)))
-            for name in TEMPORARY:
-                if name not in given:
-                    child[name] = str(owned[0])
-            for step in steps:
-                done = budget.execute(["npm", *step], cwd=cwd, env=child, capture_output=True, timeout=timeout)
-                steps_run.append({"command": ["npm", *step], "exit_code": done.returncode})
-                if done.returncode:
-                    raise RuntimeError(f"npm {' '.join(step)} exited {done.returncode}: "
-                                       + (done.stdout + done.stderr).decode("utf-8", "replace")[-500:])
-
-        def cleanup():
-            for folder in owned:
-                budget.inventory_remove(folder)
-        record = budget.stage(cfg["name"] + ":" + card, run, measure, policy,
-                              reclaim=lease.reclaim if lease else None, lease=lease, cleanup=cleanup)
-        problems = list(record["problems"]) + budget.validate(record, policy)
-        problems += [f"a cache escaped the controlled roots: {site['name']} at {site['path']} changed during the stage"
-                     for site in sites if fingerprint(site["path"]) != before[site["name"]]]
-        paths, unlisted = k16_paths(cfg)
-        left, unreadable = leftover_images(paths + [Path(cwd)])
-        problems += unlisted + unreadable + [f"a sparseimage was left after the stage: {path}" for path in left]
-        problems += [f"a disk image is still mounted after the stage: {path}" for path in mounted()]
-        if not held():
-            problems.append("the build slot was lost during the stage")
-    return {"status": "red" if problems or record["status"] != "pass" else "green", "problems": problems,
-            "record": record, "steps": steps_run, "slot": slot, "environment": environment}
+        tmp = budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"])["TMPDIR"]
+        result = run_once(cfg["name"] + ":" + card, cfg, policy,
+                          [(" ".join(["npm", *step]), ["npm", *step], timeout) for step in steps], cwd=cwd,
+                          folder=Path(tmp) / f"desktop-stage-{uuid.uuid4().hex[:12]}", lease=lease, held=held, env=env,
+                          sites=sites, measure=measure, mounted=mounted, reclaim=True, platform=budget.platform_name())
+    return dict(result, slot=slot)
 
 
 def moved(folder, checkout, relative=""):
@@ -1325,15 +1575,15 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
     held, and stage B is signed ready only from such an observation within H, of a main checkout
     aligned at its pin, with every root listed. The receipt shows the plan's deleted_bytes
     beside the recovery the slot protocol made taking the slot. files: yuki-core's verified locked files.
-    reads and observe stand in for host_reads() and budget.observe_host. Nothing is deleted or built,
-    and stage B's cold and warm build stays pending."""
+    reads and observe stand in for host_reads() and budget.observe_host. Nothing is deleted or built:
+    stage_b() builds, and the cold and warm build artifact here is its pending placeholder."""
     now, platform = budget.now(), budget.platform_name()
     pin = json.loads(files[INTEGRATION])["repositories"]["desktop"]
     ledger = json.loads(files[LEDGER])
     repo, own = cfg["repos"].get("desktop"), Path(own)
     h, warn = policy["hard_limit_bytes"], policy["warning_bytes"]
     env = {name: str(Path(cfg["env_root"]) / relative) for name, relative in policy["controlled_env"].items()}
-    env.update(tool_env(cfg, env))
+    env.update(routed(Path(env["TMPDIR"]) / "desktop-stage-b-<id>" / "<run>"))
     host = unobserved(cfg) if repo is None else None
     planned, rounds, reported, left, mounted = None, [], [], [], []
     if host is None:
@@ -1478,8 +1728,10 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
             "waits_for": "the operator's word that this host's three repositories are within H",
             "notes": ([f"above the warning line ({total} > {warn}): the stage reclaims the controlled roots first"]
                       if total is not None and total > warn else [])
-            + ["npm runs with HOME, XDG_CACHE_HOME, electron_config_cache, npm_config_devdir and, on Windows, "
-               "USERPROFILE, LOCALAPPDATA and APPDATA in the env root, and without any inherited variable node-gyp "
+            + ["each stage-B run keeps every cache, its home and its temporaries in a folder of its own in the "
+               "controlled TMPDIR, removed once the run is measured: npm runs with npm_config_cache, "
+               "electron_config_cache, ELECTRON_BUILDER_CACHE, npm_config_devdir, HOME, XDG_CACHE_HOME and, on "
+               "Windows, USERPROFILE, LOCALAPPDATA and APPDATA there, and without any inherited variable node-gyp "
                "would take for its devdir over npm_config_devdir: the pinned Electron tools take their caches "
                "and headers from those"],
         },
@@ -1490,12 +1742,11 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
         "format": 1, "card": card, "status": "pending", "stage": "B",
         "waits_for": "the operator's word that this host's three repositories are within H",
         "planned": [
-            {"run": "cold", "commands": ["npm ci", "npm run build"],
-             "caches": "the controlled npm, Electron and electron-builder caches and the build's home emptied first"},
-            {"run": "warm", "commands": ["npm ci", "npm run build"], "caches": "the cold run's caches, same lock"},
-            {"run": "packaging probe", "commands": ["npm run package:dir"],
-             "note": "one OS/arch, with hdiutil's staging image measured; full packages and E2E peaks stay "
-                     "pending for DESK-005"},
+            {"run": "cold", "commands": ["npm ci", "npm run build"], "caches": "empty, in a folder of the run's own"},
+            {"run": "warm", "commands": ["npm run build"], "caches": "the cold run's node_modules, same lock"},
+            {"run": "package", "commands": ["electron-builder --dir"],
+             "note": "macOS only: the shell for this Mac's arch, then its DMG when the host has room for it; full "
+                     "packages and E2E peaks stay pending for DESK-005"},
         ],
         "measure": ["pre_stage", "post_stage", "peak_observed", "post_cleanup"],
     }
@@ -1508,3 +1759,350 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
             "desktop-protected-evidence-index.json": published(index, places),
             "desktop-slot-receipt.json": published(receipt, places),
             "desktop-cold-warm-build.json": cold_warm}
+
+
+FOUR = ("pre_stage", "post_stage", "peak_observed", "post_cleanup")
+COLD = ("cold: the checkout holds no node_modules, no build output (out/main, out/preload, out/renderer, "
+        "resources/icons) and no package output (dist), and every cache is empty. Each run keeps npm's, "
+        "Electron's, electron-builder's, Playwright's and node-gyp's caches, its home and its temporaries in a "
+        "folder of its own in the controlled TMPDIR and removes that folder once the run is measured, so the cold "
+        "run downloads every package and Electron itself and stage B leaves no cache behind. warm: npm run build "
+        "again on the node_modules and build output the cold run left, with the same package-lock.json; it needs "
+        "no cache, and gets empty ones again.")
+
+
+def blocks(top):
+    """The bytes of every file and link below top, links not followed, each rounded up to 4 KiB: what
+    dmgbuild sizes its image by."""
+    total = 0
+    for folder, dirs, files in os.walk(top):
+        for name in files + [d for d in dirs if os.path.islink(os.path.join(folder, d))]:
+            total += -(-os.lstat(os.path.join(folder, name)).st_size // 4096) * 4096
+    return total
+
+
+def dmg_plan(cwd, policy, measure):
+    """Whether the DMG of the --dir app may run: only when the host's total now plus the estimate of what
+    the DMG needs at most stays at or under the warning line, H less its margin."""
+    apps = sorted((Path(cwd) / "dist").glob("mac*/*.app"))
+    if not apps:
+        return {"status": PENDING, "run": False, "why": "electron-builder --dir made no .app under dist/mac*/"}
+    app = apps[0]
+    files = blocks(app)
+    estimate = max(int(1.2 * (files + DMG_FLOOR)), int(1.5 * files)) + DMG_TOOLSET
+    h, line = policy["hard_limit_bytes"], policy["warning_bytes"]
+    plan = {"app": app.relative_to(cwd).as_posix(), "app_measured": measured(app), "app_bytes_4k": files,
+            "estimate_bytes": estimate, "line_bytes": line, "h_bytes": h,
+            "rule": "run the DMG only when the host's total before it plus the estimate stays at or under the "
+                    "warning line, H less a margin of H - warning; the estimate is dmgbuild's read-write image, "
+                    "1.2 x (the app's files rounded up to 4 KiB + 128 MiB), or 1.5 x the files while the image and "
+                    "its compressed copy both exist, plus the dmgbuild toolset as downloaded, copied and extracted"}
+    try:
+        total = int(measure())
+    except Exception as error:  # a failed measurement is never read as room
+        return dict(plan, status=PENDING, run=False, pre_stage=None,
+                    why=f"the host total could not be measured: {type(error).__name__}: {error}")
+    plan.update(pre_stage=total, run=total + estimate <= line)
+    if plan["run"]:
+        return dict(plan, status="planned", why=None)
+    return dict(plan, status=PENDING,
+                why=f"the host's total {total} plus the estimate {estimate} is {total + estimate}, over the warning "
+                    f"line {line} (H {h} less its margin of {h - line}): the DMG is a finding for DESK-005, not run")
+
+
+def shell_config(cwd):
+    """electron-builder's configuration for the packaging probe: Desktop's own, for the shell alone."""
+    return ("// DESK-001 stage B's packaging probe: Desktop's own electron-builder configuration for the shell\n"
+            "// alone. The Connector runtime and the local bot are DESK-005's, so no extra resource is bundled and\n"
+            "// the hooks that check and finish them do not run; the native prebuild is still checked. Nothing is\n"
+            "// signed, notarized or published.\n"
+            f"import config from '{(Path(cwd) / 'build-tools/builder-config.mjs').as_uri()}'\n"
+            f"import {{ checkNativePrebuild }} from '{(Path(cwd) / 'build-tools/native-prebuild.mjs').as_uri()}'\n"
+            "export default {\n"
+            "  ...config,\n"
+            "  extraResources: [],\n"
+            "  beforePack: checkNativePrebuild,\n"
+            "  afterPack: null,\n"
+            "  mac: { ...config.mac, identity: null, notarize: false },\n"
+            "}\n")
+
+
+def checkout_names(top, skip=None):
+    """Every name below top as a relative POSIX path, links not followed, the top's .git and skip, the
+    attempt folder when it lies in the checkout, left out."""
+    top = Path(top)
+    skip = Path(skip).resolve() if skip is not None else None
+    names = set()
+    for folder, dirs, files in os.walk(top):
+        here = Path(folder)
+        kept = []
+        for name in dirs:
+            path = here / name
+            if here == top and name == ".git" or skip is not None and name == skip.name and path.resolve() == skip:
+                continue
+            names.add(path.relative_to(top).as_posix())
+            if not os.path.islink(path):
+                kept.append(name)
+        dirs[:] = kept
+        names.update((here / name).relative_to(top).as_posix() for name in files
+                     if not (here == top and name == ".git"))
+    return names
+
+
+def outermost(names):
+    """names without any whose folder is among them."""
+    return sorted(name for name in names if not any("/".join(name.split("/")[:i]) in names
+                                                    for i in range(1, name.count("/") + 1)))
+
+
+def remove_outputs(cwd, attempt=None, made=()):
+    """Remove what stage B made in the checkout, each measured first: every one of OUTPUTS there, never
+    one holding the attempt folder, then each folder of made, the folders holding OUTPUTS the build
+    made, once it is empty. Returns (what went, with its size; what stayed, with why)."""
+    removed, left = [], []
+    hold = Path(attempt).resolve() if attempt is not None else None
+    for name in OUTPUTS:
+        path = Path(cwd) / name
+        if not os.path.lexists(path):
+            continue
+        if hold is not None and (hold == path.resolve() or path.resolve() in hold.parents):
+            left.append({"path": name, "why": "it holds the card's attempt folder"})
+            continue
+        size = measured(path)
+        try:
+            budget.inventory_remove(path)
+            removed.append({"path": name, **size})
+        except OSError as error:
+            left.append({"path": name, "why": f"{type(error).__name__}: {error}"})
+    for name in made:
+        folder = Path(cwd) / name
+        if plain_dir(folder) and not any(folder.iterdir()):
+            try:
+                budget.inventory_remove(folder)
+                removed.append({"path": name, "bytes": 0, "files": 0})
+            except OSError as error:
+                left.append({"path": name, "why": f"{type(error).__name__}: {error}"})
+    return removed, left
+
+
+def gate_b(receipt, cfg, cwd):
+    """Whether stage B may start, by stage A's receipt and the checkout. Stage A must have signed it
+    ready with no blocker; on a host whose roots.json registers no Desktop checkout, stage A observes
+    nothing, so its one blocker saying so lets stage B start, which measures the host's registered roots
+    itself. The checkout must hold none of OUTPUTS: a cold build starts without them, and stage B
+    removes only what it made."""
+    stage_b = (receipt or {}).get("stage_b") or {}
+    blockers = list(stage_b.get("blockers") or [])
+    if cfg["repos"].get("desktop") is None and blockers == unobserved(cfg)["blockers"]:
+        gate = {"stage_a": "unobserved", "blockers": [],
+                "why": "roots.json registers no Desktop checkout on this host, so stage A observed nothing; stage B "
+                       "builds the checkout it runs from and measures the host's registered roots in each run"}
+    elif stage_b.get("ready") is True and not blockers:
+        gate = {"stage_a": "ready", "blockers": []}
+    else:
+        gate = {"stage_a": "not ready", "blockers": [f"stage A is not ready: {b}" for b in blockers]
+                or ["stage A signed no receipt that lets stage B start"]}
+    gate["blockers"] += [f"{name} is already in the checkout: a cold build starts without it, and stage B removes "
+                         "only what it made" for name in OUTPUTS if os.path.lexists(Path(cwd) / name)]
+    return gate
+
+
+def run_entry(run, result, seconds):
+    record = result["record"] or {}
+    return {"run": run, "status": result["status"], "problems": result["problems"], "seconds": round(seconds, 3),
+            "measurements": {key: record.get(key) for key in FOUR}, "steps": result["steps"],
+            "sizes": result["sizes"], "cleanup": result["finished"], "environment": result["environment"],
+            "k16": result["record"]}
+
+
+def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None, env=None, measure=None,
+            mounted=None, platform=None, sites=(), timeouts=None):
+    """Stage B in this host's build slot, joined through token or taken once for every run: a cold run,
+    npm ci then npm run build, and a warm run, npm run build on what the cold run left, in cwd; on macOS
+    then electron-builder's --dir package of the shell for this Mac's arch, unsigned and unpublished, and
+    the DMG of that app when dmg_plan() finds room for it. Each run is one K16 stage (run_once()); the
+    first that is red ends the stage. The last run's cleanup removes the outputs (remove_outputs()), so
+    its post_cleanup is the host's level after stage B. attempt: the card's out folder, which stays
+    even when it is the checkout's own out/. The artifact, every host path through a placeholder, is
+    green only when every run is, nothing is left in the checkout that it did not list before, and
+    package-lock.json did not change. It starts only as gate_b() allows; otherwise nothing runs and no
+    slot is taken."""
+    platform = platform or budget.platform_name()
+    timeouts = {**STEP_TIMEOUTS, **(timeouts or {})}
+    mounted, measure = mounted or mounted_images, measure or (lambda: budget.observe_host(cfg))
+    cwd, attempt = Path(cwd), Path(attempt) if attempt is not None else None
+    machine = pyplatform.machine().lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(machine, machine)
+    lock_file = cwd / "package-lock.json"
+    lock_before = sha256(lock_file.read_bytes()) if lock_file.is_file() else None
+    h, warn = policy["hard_limit_bytes"], policy["warning_bytes"]
+    artifact = {
+        "format": 1, "card": card, "stage": "B", "host": cfg["name"], "platform": platform, "arch": arch,
+        "status": PENDING, "problems": [], "gate": gate_b(receipt, cfg, cwd),
+        "checkout": {"path": str(cwd), "package_lock_sha256": lock_before}, "cold_means": COLD,
+        "timeouts_seconds": {**timeouts, "build slot wait": policy["lease"].get("wait_seconds", 3600)},
+        "slot": None, "runs": [],
+        "packaging": {"status": NOT_RUN, "why": "electron-builder's DMG and hdiutil are macOS-only: this host runs "
+                                                "the cold and warm build alone"} if platform != "macos" else
+                     {"status": PENDING, "why": "the cold and warm build did not both pass"},
+        "cleanup": {},
+        "pending": {"DESK-005": ["the Connector runtime and the deploy packages of every OS and arch, signed and "
+                                 "notarized, with their real resources", "the E2E peaks"]},
+    }
+    if artifact["gate"]["blockers"]:
+        artifact["packaging"] = {"status": NOT_RUN, "why": "stage B did not start"}
+        return published(artifact, places)
+    before = checkout_names(cwd, attempt)
+    made = [name for name in dict.fromkeys(str(Path(o).parent.as_posix()) for o in OUTPUTS)
+            if name != "." and not os.path.lexists(cwd / name)]
+    with build_slot(cfg, policy, token, "desktop:" + card) as (slot, held, lease):
+        artifact["slot"] = slot
+        if slot["slot"] == "unavailable":
+            artifact["gate"]["blockers"].append(slot["blocker"])
+            artifact["packaging"] = {"status": NOT_RUN, "why": "stage B did not start"}
+            return published(artifact, places)
+        base = Path(budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"])["TMPDIR"]) \
+            / f"desktop-stage-b-{uuid.uuid4().hex[:12]}"
+
+        def last():
+            removed, left = remove_outputs(cwd, attempt, made)
+            if os.path.lexists(base):
+                budget.inventory_remove(base)
+            artifact["cleanup"] = {"removed": removed, "left": left, "in_k16_stage": True}
+            return artifact["cleanup"]
+
+        def one(run, steps, keep, prepare=None):
+            """A run; keep(passed) says whether the outputs stay for a later run, else this run is the last."""
+            def finish(passed):
+                if keep(passed):
+                    return {"kept_for_the_next_run": [name for name in OUTPUTS if os.path.lexists(cwd / name)]}
+                return last()
+            started = time.monotonic()
+            result = run_once(f"{cfg['name']}:{card}:{run}", cfg, policy,
+                              [(label, command, timeouts[label]) for label, command in steps], cwd=cwd,
+                              folder=base / run, lease=lease, held=held, env=env, sites=sites, measure=measure,
+                              mounted=mounted, reclaim=run == "cold", platform=platform, prepare=prepare, finish=finish)
+            artifact["runs"].append(run_entry(run, result, time.monotonic() - started))
+            return result["status"] == "green"
+
+        def config(folder):
+            (folder / "shell-builder.mjs").write_text(shell_config(cwd), encoding="utf-8")
+        builder = ["npm", "exec", "--no", "--", "electron-builder"]
+        mac = platform == "macos"
+        green = one("cold", [("npm ci", ["npm", "ci"]), ("npm run build", ["npm", "run", "build"])], lambda ok: ok) \
+            and one("warm", [("npm run build", ["npm", "run", "build"])], lambda ok: ok and mac)
+        if green and mac:
+            decision = {}
+
+            def room(ok):
+                decision.update(dmg_plan(cwd, policy, measure) if ok else {"status": PENDING, "run": False,
+                                                                            "why": "the --dir package did not pass"})
+                return decision["run"]
+            packaged = one("package", [("electron-builder --dir",
+                                        [*builder, "--config", str(base / "package/shell-builder.mjs"), "--mac",
+                                         f"--{arch}", "--dir", "--publish", "never"])], room, prepare=config)
+            run = artifact["runs"][-1]
+            artifact["packaging"] = {
+                "status": "measured" if packaged else "red", "shell_config": shell_config(cwd),
+                "dir": {"output": run["sizes"].get("outputs", {}).get("dist"),
+                        **{key: decision.get(key) for key in ("app", "app_bytes_4k", "app_measured")},
+                        "k16": run["measurements"]},
+                "dmg": {key: value for key, value in decision.items() if key not in ("app_measured",)}}
+            if decision.get("run"):
+                made = one("dmg", [("electron-builder dmg",
+                                    [*builder, "--config", str(base / "dmg/shell-builder.mjs"), "--mac", "dmg",
+                                     f"--{arch}", "--prepackaged", str(cwd / decision["app"]), "--publish", "never"])],
+                           lambda ok: False, prepare=config)
+                run = artifact["runs"][-1]
+                peak, pre = run["measurements"]["peak_observed"], run["measurements"]["pre_stage"]
+                artifact["packaging"]["dmg"].update(
+                    status="run" if made else "red", files=run["sizes"].get("dmg"),
+                    hdiutil_peak_above_pre_bytes=peak - pre if isinstance(peak, int) and isinstance(pre, int) else None)
+        if not artifact["cleanup"]:  # a run refused before its stage started never reached its cleanup
+            last()
+            artifact["cleanup"]["in_k16_stage"] = False
+    after = checkout_names(cwd, attempt)
+    lock_after = sha256(lock_file.read_bytes()) if lock_file.is_file() else None
+    problems = [f"{name} was left in the checkout after stage B"
+                for name in OUTPUTS if os.path.lexists(cwd / name)]
+    problems += [f"{name} was left in the checkout after stage B" for name in outermost(after - before)[:20]]
+    problems += [f"{name} was in the checkout before stage B and is gone" for name in outermost(before - after)[:20]]
+    problems += [f"{entry['path']} could not be removed: {entry['why']}"
+                 for entry in artifact["cleanup"].get("left", [])]
+    if not artifact["cleanup"].get("in_k16_stage"):
+        problems.append("the outputs were removed outside a K16 stage, so no post_cleanup measured it")
+    if os.path.lexists(base):
+        problems.append(f"the stage's own folder was left: {base}")
+    if lock_after != lock_before:
+        problems.append("package-lock.json changed during stage B")
+    artifact["checkout"].update(package_lock_unchanged=lock_after == lock_before)
+    artifact["cleanup"].update(listing_unchanged=after == before,
+                               kept="nothing: every output and cache stage B made is regenerable from "
+                                    "package-lock.json and the source, and all of it is removed"
+                               if after == before else None)
+    runs = artifact["runs"]
+    start = runs[0]["measurements"]["pre_stage"] if runs else None
+    end = runs[-1]["measurements"]["post_cleanup"] if runs else None
+    measured_both = isinstance(start, int) and isinstance(end, int)
+    artifact["cleanup"]["host"] = {"before_bytes": start, "after_bytes": end,
+                                   "delta_bytes": end - start if measured_both else None}
+    guidance = ((policy.get("categories") or {}).get("desktop_build") or {}).get("soft_guidance_bytes")
+    artifact["budget"] = {
+        "category": "desktop_build", "soft_guidance_bytes": guidance, "h_bytes": h, "warning_bytes": warn,
+        "rule": "desktop_build is soft guidance: a run whose peak lies more than it above stage B's starting level "
+                "is a finding, never a failure; only an observation over H fails",
+        "start_bytes": start,
+        "runs": [{"run": run["run"], "peak_observed": run["measurements"]["peak_observed"],
+                  "above_start_bytes": run["measurements"]["peak_observed"] - start,
+                  "over_guidance": guidance is not None and run["measurements"]["peak_observed"] - start > guidance}
+                 for run in runs if isinstance(start, int) and isinstance(run["measurements"]["peak_observed"], int)]}
+    artifact["problems"] = list(dict.fromkeys(problems))
+    artifact["status"] = "green" if runs and all(run["status"] == "green" for run in runs) and not problems else "red"
+    return published(artifact, places)
+
+
+def stage_b_problems(artifact, policy):
+    """Why a stage-B artifact is no evidence of a green stage B, [] when it is: it ran green, with the cold
+    and warm run and, on macOS, the --dir package, in order; each run's K16 record holds the four
+    measurements as numbers and validates (budget.validate) with no observation over H; and its cleanup
+    left nothing."""
+    problems = [] if artifact.get("status") == "green" else [f"stage B is {artifact.get('status')}"]
+    problems += list(artifact.get("problems") or [])
+    runs = artifact.get("runs") or []
+    wanted = ["cold", "warm"] + (["package"] if artifact.get("platform") == "macos" else [])
+    names = [run.get("run") for run in runs]
+    if names[:len(wanted)] != wanted:
+        problems.append(f"stage B ran {names}, not {wanted} first")
+    for run in runs:
+        name, k16 = run.get("run"), run.get("k16")
+        if not isinstance(k16, dict):
+            problems.append(f"the {name} run has no K16 record")
+            continue
+        problems += [f"the {name} run records no {key}" for key in FOUR if type(k16.get(key)) is not int]
+        problems += [f"the {name} run's record: {problem}" for problem in budget.validate(k16, policy)]
+        values = [o.get("bytes") for o in k16.get("observations") or [] if isinstance(o, dict)]
+        if k16.get("over_h") or any(isinstance(v, int) and v > policy["hard_limit_bytes"] for v in values):
+            problems.append(f"the {name} run was over H")
+        if run.get("status") != "green" or k16.get("status") != "pass":
+            problems.append(f"the {name} run is {run.get('status')}: " + "; ".join(run.get("problems") or []))
+    problems += [f"{entry.get('path')} was left: {entry.get('why')}"
+                 for entry in (artifact.get("cleanup") or {}).get("left", [])]
+    return list(dict.fromkeys(problems))
+
+
+def receipt_with_b(receipt, built):
+    """The slot receipt with stage B's outcome beside stage A's: its result and the slot it ran in, and
+    each run's four measurements."""
+    receipt = json.loads(json.dumps(receipt))
+    receipt["stage_b"] = dict(receipt.get("stage_b") or {}, result=built.get("status"),
+                              result_problems=built.get("problems", []) + [p for run in built.get("runs", [])
+                                                                           for p in run.get("problems", [])])
+    receipt["cold_warm_build"] = {
+        "status": built.get("status"), "file": "desktop-cold-warm-build.json", "slot": built.get("slot"),
+        "runs": [{"run": run.get("run"), "status": run.get("status"), "seconds": run.get("seconds"),
+                  **(run.get("measurements") or {})} for run in built.get("runs", [])],
+        "packaging": (built.get("packaging") or {}).get("status"),
+        "dmg": ((built.get("packaging") or {}).get("dmg") or {}).get("status"),
+        "cleanup": {key: (built.get("cleanup") or {}).get(key)
+                    for key in ("removed", "left", "listing_unchanged", "host")}}
+    return receipt
