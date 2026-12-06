@@ -54,27 +54,38 @@ function workspace() {
   }
 }
 
-// Evidence is committed to a public repository: it names {checkout}, {workspace} and {home}, never this
-// host, and {lease} for the slot's lease token a runner hands the card. hjw's runner unpacks the snapshot
-// at runs/<token>, so the checkout's own path names the token too.
-// Each place is replaced as it is written and as a JSON string holds it, a Windows path's backslashes
-// doubled, the longest first.
+// Evidence is committed to a public repository: it names {checkout}, {workspace} and {home},
+// never this host, and {lease} for the slot's lease token a runner hands the card. hjw's runner
+// unpacks the snapshot at runs/<token>, so the checkout's own path names the token too. Each place
+// is replaced as it is written and as a JSON string holds it, a Windows path's backslashes doubled,
+// the longest first.
 function portable(text) {
   const token = process.env.YUKI_V4_LEASE
-  const places = [[ROOT, '{checkout}'], [workspace(), '{workspace}'], [homedir(), '{home}'], [token, '{lease}']]
+  const places = [
+    [ROOT, '{checkout}'],
+    [workspace(), '{workspace}'],
+    [homedir(), '{home}'],
+    [token, '{lease}'],
+  ]
     .filter(([real]) => real)
-    .flatMap(([real, mark]) => [[real, mark], [JSON.stringify(real).slice(1, -1), mark]])
+    .flatMap(([real, mark]) => [
+      [real, mark],
+      [JSON.stringify(real).slice(1, -1), mark],
+    ])
     .sort((a, b) => b[0].length - a[0].length)
   for (const [real, mark] of places) text = text.split(real).join(mark)
   return text
 }
 
 // value with every string in it portable(), as JSON holds it.
-const masked = (value) => JSON.parse(JSON.stringify(value), (key, item) => (typeof item === 'string' ? portable(item) : item))
+const masked = (value) =>
+  JSON.parse(JSON.stringify(value), (key, item) =>
+    typeof item === 'string' ? portable(item) : item,
+  )
 
-// Every file of the attempt that is UTF-8 text made portable() in place, the case's own included, so none
-// names this host or the lease token whoever wrote it. Text, not parsed JSON: a JSON number past 2^53
-// would not survive JavaScript.
+// Every file of the attempt that is UTF-8 text made portable() in place, the case's own included,
+// so none names this host or the lease token whoever wrote it. Text, not parsed JSON: a JSON
+// number past 2^53 would not survive JavaScript.
 function maskAttempt(out) {
   for (const [, path] of filesBelow(out)) {
     const data = readFileSync(path)
@@ -244,7 +255,8 @@ function runCard(card, out) {
     for (const [name, path] of filesBelow(out)) manifest.artifacts[name] = sha256(readFileSync(path))
     writeFileSync(join(out, 'manifest.json'), portable(JSON.stringify(manifest, null, 2)) + '\n')
   }
-  console.log(JSON.stringify({ card, status: manifest.status, out: portable(out), failure: manifest.failure }))
+  const line = { card, status: manifest.status, out: portable(out), failure: manifest.failure }
+  console.log(JSON.stringify(line))
   return manifest.exit_code
 }
 

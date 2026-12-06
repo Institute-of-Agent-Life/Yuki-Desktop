@@ -1542,7 +1542,8 @@ def child_problems(records, env_root, platform, expected=()):
                 problems.append(f"a child escapes the controlled roots: {program(record)} ({event or 'npm'}) "
                                 f"keeps {place} at {path}")
         problems += [f"a child would hand git what escapes the controlled roots: {program(record)} "
-                     f"({event or 'npm'}): {problem}" for problem in git_problems(record.get("env") or {}, env_root, platform)]
+                     f"({event or 'npm'}): {problem}"
+                     for problem in git_problems(record.get("env") or {}, env_root, platform)]
     for event, name, *package in expected:
         if not any(lookup(r.get("env") or {}, "npm_lifecycle_event") == event and runs_program(r, name)
                    and (not package or lookup(r.get("env") or {}, "npm_package_name") == package[0]) for r in records):
@@ -1877,9 +1878,9 @@ def run_once(name, cfg, policy, steps, *, cwd, folder, lease, env=None, sites=()
                     expected = expected_children(command, package, cwd) if entry.get("exit_code") == 0 else ()
                     entry["children"] = children_summary(found, unread, cwd, here)
                     if not callable(command) and list(command[1:2]) == ["ci"]:
-                        entry["git_dependencies"] = [{"package": d["name"], "path": d["path"], "resolved": d["resolved"],
-                                                      "prepare": d["scripts"].get("prepare")}
-                                                     for d in git_dependencies(cwd)]
+                        entry["git_dependencies"] = [
+                            {"package": d["name"], "path": d["path"], "resolved": d["resolved"],
+                             "prepare": d["scripts"].get("prepare")} for d in git_dependencies(cwd)]
                     judged.extend(f"{label}: {problem}"
                                   for problem in child_problems(found, cfg["env_root"], here, expected))
                     judged.extend([f"{label}: {unread} child records could not be read"] if unread else [])
@@ -2743,7 +2744,8 @@ def stage_b(card, cfg, policy, places, receipt, *, cwd, token=None, attempt=None
                 names += [f"dist/{entry.name}" for entry in sorted(dist.iterdir())]
                 names += [f"{folder}/{entry.name}" for entry in sorted((cwd / folder).iterdir())]
                 names = [name for name in names if name not in (folder, app)]
-                removed, left = remove_paths(cwd, names, attempt, stop, attached_in(mounted, {"dist": dist}, own, hdiutil))
+                held = attached_in(mounted, {"dist": dist}, own, hdiutil)
+                removed, left = remove_paths(cwd, names, attempt, stop, held)
                 more, kept = remove_made(cwd, [name for name in made if name != "dist"], stop)
                 removed, left = removed + more, left + kept
                 note(removed, left)
