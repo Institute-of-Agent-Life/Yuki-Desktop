@@ -31,6 +31,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -2347,6 +2348,45 @@ def b_lost_depth(ctx, base):
     for name in ("out", "out-moved"):
         if os.path.lexists(cwd / name):
             budget.inventory_remove(cwd / name)
+
+
+@k00
+def b_remove_empty(ctx, base):
+    """A folder the build made goes only by rmdir, so a file that arrives once it was found empty keeps it; a
+    removal asks for the slot before it changes a folder's mode; and once the slot is lost the checkout's last
+    listing is no longer stage B's to judge, as a later holder may have written there (review r3 B1)."""
+    cwd = base / "checkout"
+    write(cwd / "out/theirs.txt", b"arrived once out was found empty")
+    real = Path.iterdir
+    with mock.patch.object(Path, "iterdir", lambda path: iter(()) if path.name == "out" else real(path)):
+        removed, kept = desktop.remove_made(cwd, ["out"])
+    ctx.check("a file that arrives in a made folder once it was found empty keeps the folder and itself",
+              (cwd / "out/theirs.txt").exists() and removed == [] and [e["path"] for e in kept] == ["out"],
+              {"removed": removed, "kept": kept, "file": (cwd / "out/theirs.txt").exists()})
+    if os.name != "nt":  # POSIX removes by the folder's mode, which the removal changes only in the slot
+        write(cwd / "node_modules/pkg/index.js", b"x")
+        (cwd / "node_modules").chmod(0o555)
+        asked = []
+        removed, kept = desktop.remove_paths(cwd, ["node_modules"], blocked=lambda: asked.append(1) or (
+            "the build slot was lost" if len(asked) > 1 else None))
+        mode = stat.S_IMODE(os.lstat(cwd / "node_modules").st_mode)
+        (cwd / "node_modules").chmod(0o755)
+        ctx.check("a read-only folder keeps its mode once the slot is lost before its entries go",
+                  mode == 0o555 and removed == [] and "lost" in str(kept), {"mode": oct(mode), "kept": kept})
+    host = BHost(base, "b-listing-lost")
+    lock = Path(host.cfg["lock"])
+    newer = generation(lock) + 2
+    files = dict(B_FILES, ci=B_FILES["ci"] + [[str(lock / f"lease.{newer}"), 16], ["next-holder.txt", 8]])
+    artifact, _ = host.run(plan={"files": files}, flow="linux")
+    cleanup = artifact.get("cleanup") or {}
+    ctx.check("what a later holder writes once the slot is lost is not judged as stage B's: the last listing is "
+              "recorded as not stage B's, and stage B is red", artifact.get("status") == "red"
+              and "next-holder.txt" not in b_problems(artifact) and cleanup.get("listing_unchanged") is None
+              and "lost" in str(cleanup.get("listing")),
+              {"problems": b_problems(artifact), "listing": cleanup.get("listing"),
+               "listing_unchanged": cleanup.get("listing_unchanged")})
+    host.clear()
+    (host.repo / "next-holder.txt").unlink(missing_ok=True)
 
 
 @k00
