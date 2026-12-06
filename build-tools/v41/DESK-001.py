@@ -1813,6 +1813,9 @@ def b_over_h(ctx, base):
     ctx.equal("no run follows a run over H, and its cleanup removes every output",
               [run_names(artifact), ran, host.outputs()], [["cold"], [["ci"], ["run", "build"]], []])
     ctx.check("the judge refuses a record over H", any("over H" in p for p in desktop.stage_b_problems(artifact, policy)))
+    ctx.equal("a run over H whose steps passed removes the outputs in its own K16 cleanup, back to its pre_stage",
+              [(artifact.get("cleanup") or {}).get("in_k16_stage"), cold.get("k16", {}).get("post_cleanup")],
+              [True, (cold.get("k16") or {}).get("pre_stage")])
 
 
 @k00
@@ -1834,6 +1837,11 @@ def b_images(ctx, base):
     artifact, _ = host.run(mounted=lambda: [image])
     ctx.check("an image still mounted after a run turns stage B red",
               artifact.get("status") == "red" and "mounted" in b_problems(artifact), b_problems(artifact))
+    cleanup = artifact.get("cleanup") or {}
+    ctx.equal("outputs a run kept before it was judged red are removed in a K16 cleanup stage of their own, "
+              "back to the cold run's pre_stage",
+              [cleanup.get("in_k16_stage"), (cleanup.get("k16") or {}).get("post_cleanup")],
+              [True, ((artifact.get("runs") or [{}])[0].get("k16") or {}).get("pre_stage")])
     ctx.equal("after a red run every output is still removed", host.outputs(), [])
 
 
