@@ -1819,6 +1819,69 @@ def b_over_h(ctx, base):
 
 
 @k00
+def b_precheck(ctx, base):
+    """Before the cold run stage B asks K16's precheck (budget.precheck) whether the host has room under
+    H for desktop_build's allowance in budget-policy.json, the size a Desktop build may make. Without
+    room it does not start: no npm runs, nothing is made and the precheck's record is in the artifact.
+    Above the warning line, where the cold run's K16 stage reclaims first, the cold run checks again
+    after the reclaim and runs no npm while there is still no room."""
+    host = BHost(base, "b-precheck")
+    allowance = FAST["categories"]["desktop_build"]["soft_guidance_bytes"]
+    roomy = dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39)
+    artifact, _ = host.run(policy=roomy, platform="linux")
+    checked = artifact.get("precheck") or [{}]
+    ctx.equal("a stage B with room records the passing precheck of desktop_build's allowance",
+              [artifact.get("status"), [c.get("status") for c in checked], checked[0].get("planned_bytes")],
+              ["green", ["pass"], allowance])
+    ctx.check("the judge refuses a stage B without a passing precheck",
+              any("precheck" in p for p in desktop.stage_b_problems(dict(artifact, precheck=[]), roomy)))
+    pre = budget.observe_host(host.cfg)
+    tight = dict(FAST, hard_limit_bytes=pre + (2 << 20), warning_bytes=pre + (1 << 20))
+    artifact, ran = host.run(policy=tight, platform="linux")
+    checked = artifact.get("precheck") or [{}]
+    ctx.check("below the warning line, a host without room for the allowance under H does not start stage B",
+              artifact.get("status") == desktop.PENDING and ran == [] and artifact.get("runs") == []
+              and any("precheck" in b for b in (artifact.get("gate") or {}).get("blockers", [])),
+              {"status": artifact.get("status"), "ran": ran, "gate": artifact.get("gate")})
+    ctx.equal("the refused precheck names the allowance and the level it measured, and nothing is made",
+              [checked[0].get("status"), checked[0].get("planned_bytes"), checked[0].get("pre_stage"), host.outputs()],
+              ["fail", allowance, pre, []])
+    big = Path(host.cfg["env_root"]) / "cargo-target/ci/big.bin"
+
+    def target():
+        big.parent.mkdir(parents=True, exist_ok=True)
+        with open(big, "wb") as handle:
+            handle.truncate(8 << 20)
+        level = budget.observe_host(host.cfg)
+        return dict(FAST, hard_limit_bytes=level - (8 << 20) + allowance + (1 << 20), warning_bytes=level - 1)
+
+    def emptied(self, *args, **kwargs):
+        big.unlink(missing_ok=True)
+        return {"removed": 1, "skipped": {}, "running_generations": []}
+
+    def kept(self, *args, **kwargs):
+        return {"removed": 0, "skipped": {}, "running_generations": []}
+    policy = target()
+    with mock.patch.object(budget.Lease, "reclaim", emptied):
+        artifact, ran = host.run(policy=policy, platform="linux")
+    cold = (artifact.get("runs") or [{}])[0]
+    ctx.equal("above the warning line the cold run's K16 stage reclaims, a second precheck finds room, and "
+              "stage B runs",
+              [artifact.get("status"), (cold.get("k16") or {}).get("reclaimed"),
+               [c.get("status") for c in artifact.get("precheck") or []], ran[:1]],
+              ["green", True, ["fail", "pass"], [["ci"]]])
+    policy = target()
+    with mock.patch.object(budget.Lease, "reclaim", kept):
+        artifact, ran = host.run(policy=policy, platform="linux")
+    ctx.check("when the reclaim makes no room the cold run runs no npm and stage B is red",
+              artifact.get("status") == "red" and ran == [] and "precheck" in b_problems(artifact)
+              and [c.get("status") for c in artifact.get("precheck") or []] == ["fail", "fail"],
+              {"ran": ran, "problems": b_problems(artifact), "precheck": artifact.get("precheck")})
+    ctx.equal("a cold run refused after the reclaim leaves nothing", host.outputs(), [])
+    big.unlink(missing_ok=True)
+
+
+@k00
 def b_images(ctx, base):
     """A disk image still mounted after a run, or a sparse image left where the K16 roots or the checkout
     hold it, turns stage B red."""
