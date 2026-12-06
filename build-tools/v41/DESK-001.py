@@ -218,6 +218,18 @@ def inside(path, top):
     return path == top or top in path.parents
 
 
+def dir_link(link, target):
+    """link as a link to the folder target: a symbolic link, or on Windows without the right to make one
+    a junction, which the shared scanner counts as a link too."""
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+
+
 def sealable(base):
     """Whether a file whose permissions are taken away cannot be read here: not on Windows, nor as root."""
     probe = base / "sealed-probe"
@@ -522,10 +534,10 @@ def linked_artifacts(ctx, base):
     outside, archived = base / "elsewhere", base / "archived-elsewhere"
     write(outside / "stray.sparseimage", b"s" * 64)
     write(archived / "stray2.sparseimage", b"s" * 64)
-    (folder / "desktop/dist").symlink_to(outside, target_is_directory=True)
+    dir_link(folder / "desktop/dist", outside)
     gone = folder / "archive/0123456789abcdef/Yuki-Desktop"
     gone.mkdir(parents=True)
-    (gone / "dist").symlink_to(archived, target_is_directory=True)
+    dir_link(gone / "dist", archived)
     places = desktop.places(folder, home=folder / "home", tmp=folder / "tmp")
     plan = desktop.plan(cfg, "macos", places, facts())
     actions = {a["path"]: a for a in plan["actions"]}
@@ -559,18 +571,21 @@ def raw_names(ctx, base):
     (review B6)."""
     places = desktop.places(base / "ws", home=base / "home", tmp=base / "tmp")
     workspace = os.fsencode(str(base / "ws"))
-    entry = {"path": "{workspace}/a/\\xff", "path_hex": b"{workspace}/a/\xff".hex()}
-    ctx.equal("a published path_hex is located by its bytes", desktop.located(entry, places),
-              Path(os.fsdecode(workspace + b"/a/\xff")))
-    group = {"path": "{workspace}/a/._*", "members": ["\\xff", "b"], "members_hex": [b"\xff".hex(), b"b".hex()]}
+    raw = "é".encode() if os.name == "nt" else b"\xff"  # Windows names are Unicode; POSIX names any bytes
+    entry = {"path": "{workspace}/a/\\xff", "path_hex": (b"{workspace}/a/" + raw).hex()}
+    ctx.equal("a published path_hex is located by its bytes, not its display text", desktop.located(entry, places),
+              Path(os.fsdecode(workspace + b"/a/" + raw)))
+    group = {"path": "{workspace}/a/._*", "members": ["\\xff", "b"], "members_hex": [raw.hex(), b"b".hex()]}
     ctx.equal("a group's members are located by members_hex", desktop.targets(group, places),
-              [Path(os.fsdecode(workspace + b"/a/\xff")), Path(os.fsdecode(workspace + b"/a/b"))])
+              [Path(os.fsdecode(workspace + b"/a/" + raw)), Path(os.fsdecode(workspace + b"/a/b"))])
+    if os.name == "nt":
+        return
     folder, cfg = fake_host(base, "raw")
     repo = folder / "desktop"
     try:
         os.mkdir(os.fsencode(str(repo)) + b"/\xff")
     except OSError:
-        return  # this file system takes only UTF-8 names (APFS, NTFS): the contract above is the check
+        return  # this file system takes only UTF-8 names (APFS): the contract above is the check
     write(Path(os.fsdecode(os.fsencode(str(repo)) + b"/\xff/receipt.md")), b"dist/raw-named.zip\n")
     write(repo / "\\xff/receipt.md", b"nothing named here\n")
     write(repo / "dist/raw-named.zip", b"r" * 64)
@@ -856,8 +871,10 @@ def build_stage(ctx, base):
               refused["status"] == "red" and refused["record"] is None and calls(record) == []
               and any("TMPDIR" in p for p in refused["problems"]))
     ctx.equal("a refused TMPDIR is never emptied", sorted(p.name for p in outside.iterdir()), ["keep.txt"])
-    escaped_home = stage(full + 2 ** 20, [["ci"]], {}, env={**npm_env(bin_folder, record, {}), "HOME": str(base / "home")})
-    ctx.check("a HOME outside the env root, where @electron/rebuild would write its headers, is refused before npm runs",
+    home_var = "USERPROFILE" if os.name == "nt" else "HOME"  # what Node's os.homedir() reads
+    escaped_home = stage(full + 2 ** 20, [["ci"]], {}, env={**npm_env(bin_folder, record, {}), home_var: str(base / "home")})
+    ctx.check(f"a {home_var} outside the env root, where @electron/rebuild would write its headers, is refused "
+              "before npm runs",
               escaped_home["status"] == "red" and calls(record) == [])
     escaped = stage(full + 2 ** 20, [["ci"]], {}, env={**npm_env(bin_folder, record, {}),
                                                      "ELECTRON_CACHE": str(base / "outside")})
