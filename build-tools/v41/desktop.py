@@ -1,18 +1,18 @@
 """Yuki-Desktop's side of the v4.1 K16 capacity rules.
 
-yuki-core's budget and inventory, which build-tools/v41/core_tools.py loads from verified bytes, measure
-and classify. This module adds what only Desktop knows: whether the main checkout may fast-forward,
-where Desktop, npm and Electron keep data outside the repositories, which build artifacts are originals,
-the gate an approved cleanup passes right before it is applied, and the build stage that runs the
-existing npm scripts in this host's slot. Planning reads; it never deletes or moves.
+yuki-core's budget, inventory and clean, which build-tools/v41/core_tools.py loads from verified bytes,
+measure, classify and judge what a cleanup may do. This module adds what only Desktop knows: whether
+the main checkout may fast-forward, where Desktop, npm and Electron keep data outside the repositories,
+which build artifacts are originals, and the build stage that runs the existing npm scripts in this
+host's slot. Planning reads; it never deletes or moves. The plan is evidence: this card writes no
+applier, and an action the pinned clean.py would refuse is written as a review with clean.py's reason.
 
 Every path a plan names is found again by the bytes it records (path_hex, members_hex) through
 located() and targets(), never by its display text."""
 
-import codecs
 import contextlib
-import csv
 import hashlib
+import io
 import json
 import os
 import plistlib
@@ -23,12 +23,18 @@ import tempfile
 from pathlib import Path
 
 import budget
+import clean
 import inventory
 
 OWNER = "desktop:DESK-001"  # the name this card's runs hold the host's build slot under
 INTEGRATION = "docs/taskbook/v4.1/audit/desktop-integration-lock.json"
 LEDGER = "docs/taskbook/v4.1/execution-ledger.json"
 OWN_PLAN = "build-tools/v41-cleanup-plan.json"  # this card's committed plan, which names every candidate
+# What this card commits that names candidates, by its path in any checkout of Desktop: no receipt.
+OWN_ARTIFACTS = (OWN_PLAN,)
+# How every git status of the supplementary scans lists a checkout, as k16_paths() and yuki-core's
+# inventory do: ignored and untracked paths both, whatever status.showUntrackedFiles says.
+STATUS = ("--ignored=traditional", "--untracked-files=normal")
 
 # Where Desktop, npm and Electron keep data outside the repositories: (name, rule, the controlled
 # variable that moves it into the env root or None, path per platform, "*" for every platform).
@@ -55,7 +61,7 @@ SITES = (
     ("playwright", "shared", "PLAYWRIGHT_BROWSERS_PATH",
      {"macos": "{home}/Library/Caches/ms-playwright", "linux": "{home}/.cache/ms-playwright",
       "windows": "{localappdata}/ms-playwright"}),
-    ("node-gyp", "shared", "HOME",
+    ("node-gyp", "shared", "npm_config_devdir",
      {"macos": "{home}/Library/Caches/node-gyp", "linux": "{home}/.cache/node-gyp",
       "windows": "{localappdata}/node-gyp/Cache"}),
 )
@@ -63,13 +69,19 @@ SITES = (
 SITE_UNITS = {"protect": ("product-data", "keep", "product-data"), "unique": ("trace", "keep", "unique-trace"),
               "escape": ("cache", "reclaimable", "escaped-cache"), "shared": ("cache", "needs_review", "shared-cache")}
 SCRATCH_IMAGES = {".sparseimage", ".sparsebundle"}  # hdiutil's working images; a .dmg is a product
-IMAGES = SCRATCH_IMAGES | {".dmg"}
+# The form each image is on disk: a .sparseimage and a .dmg are one regular file, a .sparsebundle a
+# folder as hdiutil lays it out. Anything else by those names is no image.
+IMAGE_FORMS = {".sparseimage": "file", ".dmg": "file", ".sparsebundle": "bundle"}
+# What hdiutil writes in a sparse bundle: these files, and these folders holding regular files alone.
+BUNDLE_FILES = {"Info.plist", "Info.bckup", "token", "lock"}
+BUNDLE_DIRS = {"bands", "mapped"}
 PACKAGES = {".zip", ".exe", ".msi", ".appimage", ".deb", ".rpm", ".pkg", ".7z", ".gz", ".asar"}
 UNPACKED = re.compile(r"^(mac|win|linux)(-[a-z0-9]+)*$|-unpacked$")
 RECEIPTS = {".md", ".json", ".txt", ".tsv", ".csv", ".log", ".yml", ".yaml"}
-# Units whose files are build output, downloads, binaries or product data, never a receipt.
-NOT_RECEIPTS = {"git-metadata", "source", "desktop-image", "desktop-package", "desktop-other", "release-download",
-                "link", "build-output", "target", "appledouble", "product-data"}
+# Units whose files are build output, downloads, binaries, special files or product data, never a receipt.
+NOT_RECEIPTS = {"git-metadata", "source", "desktop-image", "desktop-package", "desktop-expanded", "desktop-other",
+                "desktop-special", "release-download", "link", "build-output", "target", "appledouble",
+                "product-data"}
 # Recognized whole by Desktop's own rules, so the file-by-file check of what a deletion takes skips them.
 RECOGNIZED = {"scratch-image", "release-asset"}
 # What the card's user report sized in the checkout, each measured again and traced to the round that took it.
@@ -78,9 +90,8 @@ REPORTED = ("dist", "docs/驗證證據", "docs/promo-video", ".cache/connector-r
 PROTECTED = {"local-original", "product-data", "evidence", "unique-trace", "dead-release-download",
              "named-by-receipt", "mounted", "in_use", "card-worktree", "product-image", "release-unreadable",
              "release-asset-differs", "receipt-source-unread"}
-DESKTOP_PROCESS = re.compile(r"(?i)^(electron|electron helper.*|yuki|yuki helper.*|electron-builder|app-builder"
-                             r"|hdiutil|diskimages-helper|diskimagesiod)(\.exe)?$")
 CHUNK = 1 << 20
+JSON_WHOLE = 256 << 20  # a receipt larger than this is decoded line by line only
 
 
 def sha256(data):
@@ -200,62 +211,138 @@ def link_unit(path, scope, **extra):
                 scope=scope, **extra)
 
 
+def form(path):
+    """What path is on disk, told apart before anything judges it by name: a link, a regular file, a
+    sparse bundle as hdiutil lays it out, another folder, a special file (a FIFO, socket or device), or
+    unreadable when lstat fails."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return "unreadable"
+    if inventory.is_link(Path(path)):
+        return "link"
+    if stat.S_ISREG(info.st_mode):
+        return "file"
+    if stat.S_ISDIR(info.st_mode):
+        return "bundle" if Path(path).suffix.lower() == ".sparsebundle" and sparse_bundle(path) else "directory"
+    return "special"
+
+
+def sparse_bundle(path):
+    """Whether the folder at path holds what hdiutil writes in a sparse bundle and nothing else: the
+    files of BUNDLE_FILES, the folders of BUNDLE_DIRS holding regular files alone, and an Info.plist,
+    read as a regular file, that names the sparse bundle type."""
+    try:
+        with os.scandir(path) as listed:
+            entries = list(listed)
+        for entry in entries:
+            if entry.name in BUNDLE_FILES:
+                if not entry.is_file(follow_symlinks=False):
+                    return False
+            elif entry.name in BUNDLE_DIRS and entry.is_dir(follow_symlinks=False) \
+                    and not inventory.is_link(Path(entry.path)):
+                with os.scandir(entry.path) as inner:
+                    if not all(band.is_file(follow_symlinks=False) for band in inner):
+                        return False
+            else:
+                return False
+    except OSError:
+        return False
+    handle = inventory.open_regular(Path(path) / "Info.plist")
+    if handle is None:
+        return False
+    with handle:
+        try:
+            info = plistlib.load(handle)
+        except Exception:  # plistlib raises several kinds on a file that is no property list
+            return False
+    return isinstance(info, dict) and info.get("diskimage-bundle-type") == "com.apple.diskimage.sparsebundle"
+
+
 def artifact(path, scope):
-    """A build artifact of a dist/ folder, measured; classify() judges it once every receipt is read."""
-    if inventory.is_link(path):
+    """A build artifact of a dist/ folder, measured; classify() judges it once every receipt is read. An
+    image is one only in its own form, a package is one regular file, and an expanded package is a
+    folder named as electron-builder names its unpacked output. A special file is held for review and
+    never opened."""
+    shape = form(path)
+    if shape == "link":
         return link_unit(path, scope)
+    if shape == "special":
+        return dict(inventory.unit(path, "desktop-special", "needs_review", ["special-file"]), scope=scope)
     suffix = path.suffix.lower()
-    kind = "image" if suffix in IMAGES else "package" if suffix in PACKAGES or (
-        plain_dir(path) and UNPACKED.search(path.name)) else "other"
+    kind = "image" if IMAGE_FORMS.get(suffix) == shape else "package" if shape == "file" and suffix in PACKAGES \
+        else "expanded" if shape in ("directory", "bundle") and UNPACKED.search(path.name) else "other"
     return dict(inventory.unit(path, "desktop-" + kind, "needs_review", []), scope=scope, artifact=kind)
 
 
 def digest_artifacts(units):
-    """The SHA-256 of every package or .dmg that is one regular file, read through a handle that follows
-    no link; why it could not be read when it could not."""
+    """The SHA-256 of every package or .dmg, each one regular file read through inventory.open_regular(),
+    which opens no link, FIFO or device; why it could not be read when it could not."""
     for item in units:
         path = located(item)
         if item.get("artifact") not in ("package", "image") or (item["artifact"] == "image"
                                                                  and path.suffix.lower() in SCRATCH_IMAGES):
             continue
+        handle = inventory.open_regular(path)
+        if handle is None:
+            item["digest_error"] = "not a regular file, or it could not be opened"
+            continue
         try:
-            if plain_dir(path):
-                continue
-            fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0))
-            with os.fdopen(fd, "rb") as handle:
+            with handle:
                 item["sha256"] = hashlib.file_digest(handle, "sha256").hexdigest()
         except OSError as error:
             item["digest_error"] = f"{type(error).__name__}: {error.strerror or error}"
 
 
 def receipt_sources(units, repo):
-    """(every file that may be a receipt, each source that could not be listed whole): the Desktop
-    checkout's tracked reports and each receipt-like file in a unit that is not build output, a download,
-    a cache outside the repositories or product data. This card's own work is no receipt: neither its
-    committed plan nor the worktree the card runs in, so no plan keeps what an earlier plan listed."""
+    """(every receipt to read, each source that could not be read): each receipt-like file git tracks in
+    the Desktop checkout and in each of its worktrees and clones, the card's own worktree among them,
+    and each one in a unit that is not build output, a download, a special file, a cache outside the
+    repositories or product data. A source is a path, or (label, bytes) for a tracked receipt missing
+    from its working tree, read as HEAD holds it. This card's own artifacts are no receipt, by their
+    paths in each checkout: its committed plan names every candidate, so no plan keeps what an earlier
+    plan listed. Nothing else of the card's worktree is left out."""
     sources, unread = [], []
+    checkouts = [Path(repo)] if repo else []
+    checkouts += [located(item) for item in units if item["kind"] in ("worktree", "clone")]
+    own = {inventory.norm(checkout / name) for checkout in checkouts for name in OWN_ARTIFACTS}
+
+    def receipt_name(path):
+        return path.suffix.lower() in RECEIPTS and not path.name.startswith("._")
 
     def consider(path):
+        if inventory.norm(path) in own:
+            return
         try:
             regular = stat.S_ISREG(os.lstat(path).st_mode)
         except OSError:
             unread.append(shown(path))
             return
-        if regular and path.suffix.lower() in RECEIPTS and not path.name.startswith("._"):
+        if regular and receipt_name(path):
             sources.append(path)
-    if repo:
-        listed = subprocess.run(["git", "--no-optional-locks", "-C", str(repo), "ls-files", "-z"], capture_output=True)
+    for checkout in checkouts:
+        if not plain_dir(checkout):
+            continue  # a worktree gone from disk, or a link to one: no working tree to read
+        listed = subprocess.run(["git", "--no-optional-locks", "-C", str(checkout), "ls-files", "-z"],
+                                capture_output=True)
         if listed.returncode:
-            unread.append(shown(repo) + ": git ls-files failed")
+            unread.append(shown(checkout) + ": git ls-files failed")
+            continue
         for name in filter(None, listed.stdout.split(b"\0")):
-            if name == OWN_PLAN.encode():
+            path = checkout / os.fsdecode(name)
+            if not receipt_name(path) or inventory.norm(path) in own:
                 continue
-            path = Path(repo) / os.fsdecode(name)
             if os.path.lexists(path):
                 consider(path)
+                continue
+            held = subprocess.run(["git", "--no-optional-locks", "-C", str(checkout), "show", "--no-textconv",
+                                   b"HEAD:" + name], capture_output=True)
+            if held.returncode:
+                unread.append(shown(path) + ": tracked, missing from the working tree, and not in HEAD")
+            else:
+                sources.append((shown(path) + " at HEAD", held.stdout))
     for item in units:
-        if item["kind"] in NOT_RECEIPTS or item["scope"] == "outside" and item["kind"] == "cache" \
-                or "card-worktree" in item["reasons"]:
+        if item["kind"] in NOT_RECEIPTS or item["scope"] == "outside" and item["kind"] == "cache":
             continue
         for top in targets(item):
             if not os.path.lexists(top) or inventory.is_link(top):
@@ -273,66 +360,134 @@ def receipt_sources(units, repo):
 def name_pattern(names):
     """Any of names as a whole file name in prose: no name character runs into it, and a dot after it
     ends a sentence unless a name character follows, as in demo.zip.bak. Chinese text and punctuation
-    bound it. At most one name can match at a place, so the longest is tried first."""
+    bound it. At most one name can match at a place, so the longest is tried first. names are all
+    text or all bytes; bytes match the raw bytes of a file."""
     names = sorted(names, key=len, reverse=True)
+    if names and isinstance(names[0], bytes):
+        return re.compile(rb"(?<![A-Za-z0-9_.-])(" + b"|".join(map(re.escape, names))
+                          + rb")(?![A-Za-z0-9_-]|\.[A-Za-z0-9_])")
     return re.compile(r"(?<![A-Za-z0-9_.-])(" + "|".join(map(re.escape, names)) + r")(?![A-Za-z0-9_-]|\.[A-Za-z0-9_])")
 
 
-DIGEST = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{64}(?![0-9A-Za-z])")
+DIGEST = re.compile(rb"(?<![0-9A-Za-z])[0-9a-fA-F]{64}(?![0-9A-Za-z])")
+
+
+def utf8(name):
+    try:
+        name.encode("utf-8")
+        return True
+    except UnicodeEncodeError:  # a lone surrogate: a POSIX name whose bytes are not UTF-8
+        return False
+
+
+def json_strings(value):
+    """Every string a decoded JSON value holds, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for item in value:
+            yield from json_strings(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from json_strings(item)
 
 
 def read_receipts(sources, names, digests):
     """{"names": {name: [source, ...]}, "digests": {sha256: [source, ...]}, "unread": [source, ...]}: which
-    candidate file names and digests each source names, every source read whole in chunks as UTF-8."""
+    candidate file names and digests each source names. Every source is read whole, in chunks, as raw
+    bytes, each name matched by its exact bytes (os.fsencode), so a name that is not UTF-8 is compared by
+    those bytes alone. Where a receipt parses as JSON, whole or line by line, each name that is UTF-8 is
+    matched on the strings it decodes to as well, escapes and all. A path is opened through
+    inventory.open_regular(), so no FIFO or device is read; (label, bytes) is read as given."""
     found = {"names": {}, "digests": {}, "unread": []}
-    patterns = [(name_pattern(names), found["names"], lambda text: text)] if names else []
-    patterns.append((DIGEST, found["digests"], lambda text: text.lower() if text.lower() in digests else None))
-    keep = max([64, *map(len, names)]) + 4  # text kept between chunks: a name and the characters around it
+    by_bytes = {os.fsencode(name): name for name in names}
+    raw = name_pattern(list(by_bytes)) if by_bytes else None
+    text = [name for name in names if utf8(name)]
+    decoded = name_pattern(text) if text else None
+    keep = max([64, *map(len, by_bytes)]) + 4  # bytes kept between chunks: a name and the bytes around it
 
-    def note(table, key, path):
+    def note(table, key, label):
         table.setdefault(key, [])
-        if shown(path) not in table[key]:
-            table[key].append(shown(path))
-    for path in sources:
+        if label not in table[key]:
+            table[key].append(label)
+
+    def strings(value, label):
+        for string in json_strings(value):
+            for m in decoded.finditer(string):
+                note(found["names"], m.group(1), label)
+    for source in sources:
+        label = source[0] if isinstance(source, tuple) else shown(source)
+        handle = io.BytesIO(source[1]) if isinstance(source, tuple) else inventory.open_regular(source)
+        if handle is None:
+            found["unread"].append(label)
+            continue
         try:
-            fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0))
-            with os.fdopen(fd, "rb") as handle:
-                decoder, window, start = codecs.getincrementaldecoder("utf-8")("replace"), "", 0
+            with handle:
+                window, start, lead, size = b"", 0, b"", 0
                 while True:
                     chunk = handle.read(CHUNK)
-                    window += decoder.decode(chunk, final=not chunk)
-                    # A match must see the characters after it, and before it unless it starts the file.
+                    size += len(chunk)
+                    lead = lead or chunk.lstrip()[:1]
+                    window += chunk
+                    # A match must see the bytes after it, and before it unless it starts the file.
                     limit = len(window) if not chunk else len(window) - 2
-                    for pattern, table, key in patterns:
-                        for m in pattern.finditer(window):
-                            if m.end() <= limit and (m.start() or not start) and key(m.group()):
-                                note(table, key(m.group()), path)
+                    for m in raw.finditer(window) if raw else ():
+                        if m.end() <= limit and (m.start() or not start):
+                            note(found["names"], by_bytes[m.group(1)], label)
+                    for m in DIGEST.finditer(window):
+                        key = m.group().decode("ascii").lower()
+                        if m.end() <= limit and (m.start() or not start) and key in digests:
+                            note(found["digests"], key, label)
                     if not chunk:
                         break
                     cut = max(0, len(window) - keep)
                     start, window = start + cut, window[cut:]
+                if not decoded:
+                    continue
+                whole = lead in (b"{", b"[")
+                if whole and size > JSON_WHOLE:
+                    found["unread"].append(label + ": a JSON document too large to decode")
+                    continue
+                handle.seek(0)
+                if whole:
+                    try:
+                        strings(json.loads(handle.read()), label)
+                        continue
+                    except ValueError:  # not one JSON document: maybe JSON Lines
+                        handle.seek(0)
+                for line in handle:
+                    line = line.strip()
+                    if line[:1] in (b"{", b"["):
+                        try:
+                            strings(json.loads(line), label)
+                        except ValueError:
+                            pass
         except OSError:
-            found["unread"].append(shown(path))
+            found["unread"].append(label)
     return found
 
 
 def classify(item, receipts, mounted, releases):
     """Judge one artifact once every receipt is read. A receipt source read only in part keeps every
-    artifact. A mounted image or one a receipt names stays, and so does a package or .dmg a receipt
-    names by file name or digest, which is that receipt's only original. An unnamed scratch image goes
-    once unmounted. A package or .dmg goes only when a published Release asset states its SHA-256, the
-    asset recorded beside it; a commit in its name is no evidence. releases() lists those assets."""
+    artifact. A mounted image stays. A package or .dmg a receipt names by file name or digest stays,
+    as that receipt's only original; a scratch image or an expanded package a receipt names, which
+    has no digest to keep it by, goes to review. An unnamed scratch image may go once unmounted. A
+    package or .dmg may go only when a published Release asset states its SHA-256, the asset recorded
+    beside it; a commit in its name is no evidence. releases() lists those assets. Whether clean.py
+    would carry a deletion out is judged after, in plan()."""
     path = located(item)
     named = receipts["names"].get(path.name, []) + receipts["digests"].get(item.get("sha256"), [])
     item["named_by"] = sorted(set(named))
-    kind, scratch = item["artifact"], path.suffix.lower() in SCRATCH_IMAGES
+    kind = item["artifact"]
+    scratch = kind == "image" and path.suffix.lower() in SCRATCH_IMAGES
     product = kind == "package" or kind == "image" and not scratch
     if kind == "image" and any(path.resolve() == Path(m).resolve() for m in mounted):
         verdict = ("keep", "mounted")
     elif receipts["unread"]:
         verdict = ("keep", "receipt-source-unread")
     elif named:
-        verdict = ("needs_review", "named-by-receipt") if scratch else ("keep", "named-by-receipt")
+        verdict = ("needs_review" if scratch or kind == "expanded" else "keep", "named-by-receipt")
     elif item.get("digest_error"):
         verdict = ("needs_review", "digest-unreadable")
     elif scratch:
@@ -353,7 +508,7 @@ def classify(item, receipts, mounted, releases):
         else:
             verdict = ("needs_review", "source-unknown") if kind == "package" else ("keep", "product-image")
     else:
-        verdict = ("needs_review", "source-unknown" if kind == "package" else "unclassified-artifact")
+        verdict = ("needs_review", "source-unknown" if kind in ("package", "expanded") else "unclassified-artifact")
     if verdict[0] == "keep" or not item["reasons"]:  # what measuring found (unreadable, links) holds it for review
         item["classification"] = verdict[0]
     item["reasons"].insert(0, verdict[1])
@@ -362,13 +517,14 @@ def classify(item, receipts, mounted, releases):
 def unrecognized(item):
     """Files a deletion of item would take that are neither known build output nor covered by a receipt
     the cleanup extracts first: every file below item, no tree skipped and no link followed. A checkout's
-    tracked files come back from git, so only its ignored paths are read."""
+    tracked files come back from git, so only its ignored paths are read, listed as k16_paths() lists
+    them."""
     preserved = {inventory.norm(Path(r["source"])) for r in item.get("preserve", [])
                  if r.get("state") in ("verified", "present", "dir") and r.get("source")}
     tops = targets(item)
     found = []
     if item["kind"] in ("worktree", "clone"):
-        entries = inventory.status_entries(tops[0], "--ignored=traditional")
+        entries = inventory.status_entries(tops[0], *STATUS)
         if entries is None:
             return [tops[0]]
         found += [tops[0] / rel.rstrip("/") for code, rel in entries if code == "!?"]
@@ -428,7 +584,18 @@ def count_once(units):
                                                          if owner[(dev, ino)] == id(item))
 
 
-def checkout_units(repo, own, probe, accepted):
+def listing(folder, scope, units, errors):
+    """The entries of folder, sorted. A folder that exists but cannot be listed is kept whole as a unit
+    and its error noted in errors, and nothing in it is listed: what it holds is unknown."""
+    try:
+        return sorted(Path(folder).iterdir())
+    except OSError as error:
+        errors.append(f"{shown(folder)} could not be listed: {error.strerror or error}")
+        units.append(dict(inventory.unit(Path(folder), "unlisted", "keep", ["unreadable"]), scope=scope))
+        return []
+
+
+def checkout_units(repo, own, probe, accepted, errors):
     """The Desktop checkout as yuki-core's inventory scans it, with a real dist/ folder split into its
     artifacts, ignored files nobody can rebuild kept as local originals and the running card's worktree
     kept."""
@@ -436,7 +603,7 @@ def checkout_units(repo, own, probe, accepted):
     for item in inventory.scan(inventory.repo_root(repo), probe, accepted):
         path = located(item)
         if path == Path(repo) / "dist" and item["kind"] != "link" and plain_dir(path):
-            units += [artifact(child, "k16") for child in sorted(path.iterdir())]
+            units += [artifact(child, "k16") for child in listing(path, "k16", units, errors)]
             continue
         if item["kind"] == "worktree" and own and path.resolve() == Path(own).resolve():
             item.update(classification="keep", reasons=["card-worktree"] + item["reasons"])
@@ -446,34 +613,42 @@ def checkout_units(repo, own, probe, accepted):
     return units
 
 
-def archive_units(archive):
+def archive_units(archive, errors):
     """What earlier approved rounds archived from Yuki-Desktop: a real dist/ as artifacts, the rest as
-    evidence. A link at any level is one unit for review."""
+    evidence. A link at any level is one unit for review; a folder at any level that cannot be listed
+    is kept whole and noted in errors."""
     units = []
     if not plain_dir(archive):
         return [link_unit(Path(archive), "archive")] if inventory.is_link(Path(archive)) else []
-    for round_folder in sorted(Path(archive).iterdir()):
+    for round_folder in listing(archive, "archive", units, errors):
+        if inventory.is_link(round_folder):
+            units.append(link_unit(round_folder, "archive"))
+            continue
+        if not plain_dir(round_folder) or "Yuki-Desktop" not in {
+                path.name for path in listing(round_folder, "archive", units, errors)}:
+            continue
         folder = round_folder / "Yuki-Desktop"
-        if inventory.is_link(round_folder) or inventory.is_link(folder):
-            units.append(link_unit(round_folder if inventory.is_link(round_folder) else folder, "archive"))
+        if inventory.is_link(folder):
+            units.append(link_unit(folder, "archive"))
             continue
         if not plain_dir(folder):
             continue
-        for child in sorted(folder.iterdir()):
+        for child in listing(folder, "archive", units, errors):
             if child.name.startswith("._"):
                 continue
             if inventory.is_link(child):
                 units.append(link_unit(child, "archive"))
             elif child.name == "dist" and plain_dir(child):
-                units += [artifact(path, "archive") for path in sorted(child.iterdir())]
+                units += [artifact(path, "archive") for path in listing(child, "archive", units, errors)]
             else:
                 units.append(dict(inventory.unit(child, "evidence", "keep", ["evidence"]), scope="archive"))
     return units
 
 
-def site_units(site):
+def site_units(site, errors):
     """A site outside the repositories, a link there held whole for review. An update download is an
-    artifact classify() judges against the published Releases."""
+    artifact classify() judges against the published Releases; a folder there that cannot be listed is
+    noted in errors."""
     path = site["path"]
     if not os.path.lexists(path):
         return []
@@ -483,12 +658,17 @@ def site_units(site):
         kind, classification, reason = SITE_UNITS[site["rule"]]
         return [dict(inventory.unit(path, kind, classification, [reason]), scope="outside", site=site["name"])]
     units = []
-    for folder, dirs, files in os.walk(path):
+
+    def unlisted(error):
+        errors.append(f"{shown(error.filename)} could not be listed: {error.strerror or error}")
+        units.append(dict(inventory.unit(Path(error.filename), "unlisted", "keep", ["unreadable"]), scope="outside",
+                          site=site["name"]))
+    for folder, dirs, files in os.walk(path, onerror=unlisted):
         for name in sorted(dirs + files):
             file = Path(folder) / name
             if inventory.is_link(file):
                 units.append(link_unit(file, "outside", site=site["name"]))
-            elif name in files and file.suffix.lower() in PACKAGES:
+            elif name in files and form(file) == "file" and file.suffix.lower() in PACKAGES:
                 units.append(dict(inventory.unit(file, "release-download", "needs_review", []), scope="outside",
                                   site=site["name"], artifact="package"))
             elif name in files:
@@ -497,33 +677,43 @@ def site_units(site):
     return units
 
 
-def binding(cfg, platform, places, processes):
-    """What an apply must find unchanged: the roots and lease the plan scanned under and the Desktop
-    processes it saw."""
-    scanned = {"repo": str(cfg["repos"].get("desktop")), "archive": str(cfg["archive"]),
-               "controlled_root": str(cfg["controlled_root"]), "env_root": str(cfg["env_root"]),
-               "lock": str(cfg["lock"]), "protected": sorted(map(str, cfg["protected"])),
-               "sites": [[s["name"], str(s["path"])] for s in sites(platform, places)]}
-    return {"roots_sha256": sha256(json.dumps(scanned, sort_keys=True).encode()),
-            "processes": sorted((list(p) for p in processes), key=lambda p: (p[0], str(p[1]), p[2]))}
+def held_for_executor(units, cfg):
+    """Hold for review, with clean.py's own reason, every unit whose planned action the pinned clean.py
+    would refuse: a decision that does not fit the unit's kind (clean.unfit) or targets where it may
+    not act (clean.refusal against the host's standing roots, as clean.py reads them). The plan names
+    nothing for deletion that clean.py would not delete."""
+    planned, standing = inventory.plan(units)["actions"], None
+    for item, action in zip(units, planned):
+        if action["action"] in ("keep", "review"):
+            continue
+        why = clean.unfit(action)
+        if why is None:
+            standing = clean.standing_roots(cfg) if standing is None else standing
+            why = clean.refusal(action, cfg, clean.targets_of(action), standing)
+        if why:
+            item["classification"] = "needs_review"
+            item["reasons"].append(why)
 
 
-def native_plan(cfg, platform, places, facts, own=None, accepted=None):
-    """The dry-run cleanup plan of Desktop storage on this host, in yuki-core's plan format with this
-    host's paths, plus the binding its apply gate rechecks. facts: mounted, the mounted disk images;
-    probe, the open-file probe; releases(), the published Release assets; processes, the Desktop
-    processes now. Nothing is deleted, moved or written."""
-    repo = cfg["repos"].get("desktop")
-    units = checkout_units(repo, own, facts["probe"], accepted) if repo else []
-    units += archive_units(cfg["archive"])
+def plan(cfg, platform, places, facts, own=None, accepted=None):
+    """The dry-run cleanup plan of Desktop storage on this host, in yuki-core's plan format, published as
+    evidence: every host path through a placeholder and evidence_only set, so clean.py never applies
+    it. facts: mounted, the mounted disk images; probe, the open-file probe; releases(), the published
+    Release assets. An action clean.py would refuse is a review with clean.py's reason. The reclaimable
+    total is what clean.freed() frees: a file counts only once the plan's deletions take its every name,
+    and what they leave counts as kept. A folder that cannot be listed is an inventory error, and every
+    candidate stays while one is. Nothing is deleted, moved or written."""
+    repo, errors = cfg["repos"].get("desktop"), []
+    units = checkout_units(repo, own, facts["probe"], accepted, errors) if repo else []
+    units += archive_units(cfg["archive"], errors)
     for site in sites(platform, places):
-        units += site_units(site)
+        units += site_units(site, errors)
     candidates = [item for item in units if "artifact" in item]
     digest_artifacts(candidates)
     sources, unread = receipt_sources(units, repo)
     receipts = read_receipts(sources, {located(item).name for item in candidates},
                              {item["sha256"] for item in candidates if item.get("sha256")})
-    receipts["unread"] += unread
+    receipts["unread"] += unread + errors
     cache = {}
 
     def releases():
@@ -537,19 +727,22 @@ def native_plan(cfg, platform, places, facts, own=None, accepted=None):
     inventory.mark_open([item for item in units if "open_probe" not in item], facts["probe"], accepted)
     count_once(units)
     units = [inventory.portable(item) for item in units]
+    held_for_executor(units, cfg)
     native = inventory.plan(units)
     for entry, item in zip(native["actions"], units):
         entry["scope"] = item["scope"]
         entry.update({key: item[key] for key in ("site", "sha256", "release", "named_by", "unrecognized_files",
                                                  "unrecognized_sample") if item.get(key)})
-    return dict(native, card="DESK-001", receipts={"read": len(sources), "unread": receipts["unread"]},
-                binding=binding(cfg, platform, places, facts["processes"]))
-
-
-def plan(cfg, platform, places, facts, own=None, accepted=None):
-    """native_plan() as published evidence: host paths through placeholders and evidence_only set, so
-    neither gate() nor yuki-core's clean.py ever applies it."""
-    return inventory.evidence_plan(native_plan(cfg, platform, places, facts, own, accepted), ordered(places))
+    going = [entry for entry in native["actions"] if entry["action"] not in ("keep", "review")]
+    for entry, freed in zip(going, clean.freed(going)):
+        entry["freed_bytes"] = freed
+    left = sum(entry["bytes"] - entry["freed_bytes"] for entry in going)  # files another name keeps
+    totals = native["totals"]
+    totals.update(reclaimable=totals["reclaimable"] - left, keep=totals["keep"] + left, kept_by_other_names=left)
+    native["projected_after_bytes"] += left
+    native = dict(native, card="DESK-001", receipts={"read": len(sources), "unread": receipts["unread"]},
+                  inventory_errors=errors)
+    return inventory.evidence_plan(native, ordered(places))
 
 
 def dump(value):
@@ -561,12 +754,15 @@ def build_slot(cfg, policy, token, owner=OWNER):
     """The host's build slot while this card measures or builds, as (record, held, lease), held() telling
     whether it is still this run's. A run its driver started holding the slot gets the holder's token,
     as yuki-core's ci/check.py passes it in YUKI_V4_LEASE, and joins that slot while the token is its
-    live generation; lease is then None. Any other run takes the lock yuki-core's cards take, waiting at
-    most the policy's lease wait. A slot that cannot be had is a blocker: nothing is measured without it."""
+    live generation; lease is then None, and the record names that holder and generation. Any other run
+    takes the lock yuki-core's cards take, waiting at most the policy's lease wait; the record names the
+    generation it took and the recovery the shared K16 slot protocol made taking it, which empties a dead
+    holder's temporaries. A slot that cannot be had is a blocker: nothing is measured without it."""
     lease = None
     try:
         if token:
-            record = {"slot": "inherited", "holder": budget.held_by(cfg["lock"], token, policy).get("owner")}
+            holder = budget.held_by(cfg["lock"], token, policy)
+            record = {"slot": "inherited", "holder": holder.get("owner"), "generation": holder.get("generation")}
 
             def held():
                 with contextlib.suppress(budget.Busy, OSError):
@@ -576,7 +772,7 @@ def build_slot(cfg, policy, token, owner=OWNER):
             lease = budget.Lease(cfg["lock"], owner, policy, cfg)
             lease.acquire(timeout=policy["lease"].get("wait_seconds", 3600))
             record, held = {"slot": "taken", "owner": owner, "generation": lease.generation,
-                            "recovered": bool(lease.recovery)}, lease.still_held
+                            "recovery": lease.recovery}, lease.still_held
     except (budget.Busy, OSError) as error:
         record = {"slot": "unavailable", "blocker": f"the host's build slot could not be had: {error}"}
         held = lambda: False  # noqa: E731
@@ -587,73 +783,12 @@ def build_slot(cfg, policy, token, owner=OWNER):
             lease.release()
 
 
-def gate(data, approve, cfg, policy, platform, places, reads, token=None):
-    """Why an approved plan may not be applied now, [] when it may. Published evidence never may. A
-    native plan is judged inside the host's build slot, each action that would reclaim measured again
-    right before: its identity (device, inode, size, times, and a folder's members) must be the planned
-    one, no image may be mounted on it and no process may hold it open; the roots and lease it was
-    planned under and the Desktop processes it saw must be the same, and its bytes the approved ones.
-    reads: mounted(), probe(paths), processes() and releases(), as host_reads() gives them."""
-    if sha256(data) != approve:
-        return ["plan: its SHA-256 is not the approved one"]
-    try:
-        plan = json.loads(data)
-        bound, actions = plan["binding"], plan["actions"]
-    except (ValueError, KeyError, TypeError):
-        return ["plan: it is not a Desktop plan with a binding"]
-    if "evidence_only" in plan:
-        return ["plan: it is published evidence, which is never applied; apply the native plan"]
-    with build_slot(cfg, policy, token) as (slot, held, _):
-        if slot["slot"] == "unavailable":
-            return ["slot: " + slot["blocker"]]
-        problems = []
-        now = binding(cfg, platform, places, reads["processes"]())
-        if bound.get("roots_sha256") != now["roots_sha256"]:
-            problems.append("roots: the roots or lease it was planned under changed")
-        if bound.get("processes") != now["processes"]:
-            problems.append(f"processes: Desktop processes were {bound.get('processes')} and are {now['processes']}")
-        mounted = [Path(m).resolve() for m in reads["mounted"]()]
-        accepted = (plan.get("open_probe") or {}).get("accepted_gaps")
-        for action in actions:
-            if action["action"] in ("keep", "review"):
-                continue
-            paths = targets(action)
-            if any(inventory.is_link(p) for p in paths):
-                problems.append(f"changed: {shown(paths[0])} is a link now")
-            elif inventory.fingerprint(inventory.measure(paths)) != action["fingerprint"]:
-                problems.append(f"changed: {shown(paths[0])} is not what was planned")
-            resolved = [p.resolve() for p in paths]
-            if any(m == p or p in m.parents for m in mounted for p in resolved):
-                problems.append(f"mounted: an image at {shown(paths[0])} is mounted")
-            found = reads["probe"]([str(p) for p in paths])
-            if any((found.get("held") or {}).values()):
-                problems.append(f"open: {shown(paths[0])} is held open")
-            elif found.get("incomplete_paths") or inventory.unaccepted(found, accepted):
-                problems.append(f"open: the probe could not check {shown(paths[0])}")
-        if not held():
-            problems.append("slot: the build slot was lost during the gate")
-        return problems
-
-
 def mounted_images():
     """The backing files of every attached disk image; none off macOS."""
     if budget.platform_name() != "macos":
         return []
     listing = subprocess.run(["hdiutil", "info", "-plist"], capture_output=True, check=True).stdout
     return [Path(image["image-path"]) for image in plistlib.loads(listing).get("images", [])]
-
-
-def processes():
-    """[pid, start, executable name] of each Electron, Yuki, builder or disk-image process now."""
-    if os.name == "nt":
-        listing = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, check=True).stdout
-        rows = [(int(row[1]), row[0]) for row in csv.reader(listing.splitlines()) if len(row) > 1 and row[1].isdigit()]
-    else:
-        listing = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, check=True).stdout
-        rows = [(int(pid), name) for pid, _, name in (line.strip().partition(" ") for line in listing.splitlines())
-                if pid.isdigit()]
-    found = [(pid, os.path.basename(name.strip())) for pid, name in rows]
-    return sorted([pid, budget.process_start(pid), name] for pid, name in found if DESKTOP_PROCESS.match(name))
 
 
 def release_assets(repository):
@@ -679,34 +814,75 @@ def release_assets(repository):
 
 
 def host_reads(repository):
-    """This host's reads for stage_a() and gate(); the Release list is read once, and only when a package
-    needs it."""
+    """This host's reads for stage_a(); the Release list is read once, and only when a package needs it."""
     cache = {}
 
     def releases():
         if "list" not in cache:
             cache["list"] = release_assets(repository)
         return cache["list"]
-    return {"mounted": mounted_images, "probe": inventory.default_probe, "processes": processes,
-            "releases": releases}
+    return {"mounted": mounted_images, "probe": inventory.default_probe, "releases": releases}
+
+
+# The variables node-gyp 12.4.0 reads for its devdir, in its order of precedence: lib/node-gyp.js:136-157
+# sets an option from every npm_config_<name> and npm_package_config_node_gyp_<name> variable, any case,
+# the package config ones last so they win, and both win against --devdir on the command line.
+DEVDIR = (re.compile(r"(?i)^npm_package_config_node_gyp_devdir$"), re.compile(r"(?i)^npm_config_devdir$"))
 
 
 def tool_env(cfg, controlled):
     """The variables the pinned Electron tools read for where they write, each pointing into the env root.
-    Electron's install.js reads electron_config_cache. @electron/get, electron-builder's own Electron
-    download, @electron/rebuild and node-gyp take os.homedir() or the platform's cache folder, so the
-    build gets a home of its own in the env root, and on Windows the folders env-paths reads too."""
+    Electron's install.js reads electron_config_cache and node-gyp npm_config_devdir. @electron/get,
+    electron-builder's own Electron download and @electron/rebuild take os.homedir() or the platform's
+    cache folder, so the build gets a home of its own in the env root, and on Windows the folders
+    env-paths reads too."""
     home = Path(cfg["env_root"]) / "desktop-home"
-    return {"electron_config_cache": controlled["ELECTRON_CACHE"], "HOME": str(home),
-            "XDG_CACHE_HOME": str(home / ".cache"), "USERPROFILE": str(home),
+    return {"electron_config_cache": controlled["ELECTRON_CACHE"], "npm_config_devdir": str(Path(cfg["env_root"])
+                                                                                             / "cache/node-gyp"),
+            "HOME": str(home), "XDG_CACHE_HOME": str(home / ".cache"), "USERPROFILE": str(home),
             "LOCALAPPDATA": str(home / "AppData/Local"), "APPDATA": str(home / "AppData/Roaming")}
+
+
+def node_gyp_devdir(env, home, cache):
+    """The devdir node-gyp 12.4.0 takes with env: the value of the first kind of DEVDIR variable env
+    holds, as bin/node-gyp.js:19-25 reads it, a leading ~ the home folder and an empty one its env-paths
+    cache. None when env holds two different values of one kind, as which wins then depends on the
+    order of the environment."""
+    for pattern in DEVDIR:
+        values = {value for name, value in env.items() if pattern.match(name)}
+        if len(values) > 1:
+            return None
+        if values:
+            value = values.pop()
+            break
+    else:
+        value = ""
+    if not value:
+        return cache("node-gyp")
+    return Path(str(home) + value[1:]) if value.startswith("~") else Path(value)
+
+
+def package_devdir(cwd):
+    """Why the package.json npm runs in would move node-gyp's devdir: a config key npm passes to its
+    scripts as npm_package_config_node_gyp_devdir, which wins against every variable the stage sets."""
+    handle = inventory.open_regular(Path(cwd) / "package.json")
+    if handle is None:
+        return []
+    with handle:
+        try:
+            config = json.load(handle).get("config")
+        except (ValueError, AttributeError):
+            return []
+    return [f"node-gyp devdir: package.json's config sets {key}, which npm passes over the controlled devdir"
+            for key in (config if isinstance(config, dict) else {}) if key.lower() == "node_gyp_devdir"]
 
 
 def tool_paths(env, platform):
     """Where each tool package-lock.json pins writes outside node_modules when npm runs it with env on
     platform, as its source reads it: electron 42.11.15 install.js:46, @electron/get 5.1.0 and 3.1.0
     Cache.js (env-paths 3.0.0 and 2.2.1), app-builder-lib 26.15.6 util/electronGet.js:39,
-    @electron/rebuild 4.2.1 constants.js:3 and rebuild.js:48, node-gyp 12.4.0 bin/node-gyp.js:25."""
+    @electron/rebuild 4.2.1 constants.js:3 and rebuild.js:48, node-gyp 12.4.0 lib/node-gyp.js:136-157 and
+    bin/node-gyp.js:19-25."""
     def get(name):
         return env.get(name) or env.get(name.upper())  # Windows names ignore case
     home = get("USERPROFILE") if platform == "windows" else get("HOME")
@@ -725,14 +901,14 @@ def tool_paths(env, platform):
             "electron-builder ELECTRON_BUILDER_CACHE": Path(get("ELECTRON_BUILDER_CACHE") or cache("electron-builder")),
             "@electron/rebuild headers": home / ".electron-gyp",
             "@electron/rebuild module cache": home / ".electron-rebuild-cache",
-            "node-gyp devdir": Path(get("npm_config_devdir") or cache("node-gyp"))}
+            "node-gyp devdir": node_gyp_devdir(env, home, cache)}
 
 
 def routing_problems(env, platform, env_root):
     top = Path(env_root).resolve()
     problems = []
     for tool, path in tool_paths(env, platform).items():
-        resolved = None if path is None else Path(path).resolve()
+        resolved = Path(path).resolve() if path is not None and Path(path).is_absolute() else None
         if resolved is None or resolved != top and top not in resolved.parents:
             problems.append(f"{tool} writes outside the controlled environment: {path}")
     return problems
@@ -740,15 +916,18 @@ def routing_problems(env, platform, env_root):
 
 def child_env(policy, cfg, env=None, platform=None):
     """The environment npm runs with in a build stage, and why it may not: every controlled variable of
-    yuki-core's policy, the host's toolchain settings and tool_env(), over this process's environment,
-    then env. Problems: budget.check_env()'s, and every place a pinned tool would write outside the env
-    root. The controlled directories and the build's home are made, nothing else."""
+    yuki-core's policy, the host's toolchain settings and tool_env(), over this process's environment
+    without any variable node-gyp would take for its devdir over the controlled one, then env. Problems:
+    budget.check_env()'s, and every place a pinned tool would write outside the env root, node-gyp's
+    devdir as it would take it. The controlled directories and the build's home are made, nothing else."""
     platform = platform or budget.platform_name()
     controlled = {**budget.controlled_env(policy, cfg["controlled_root"], cfg["env_root"]), **budget.toolchain_env(cfg)}
     controlled.update(tool_env(cfg, controlled))
     budget.make_real_dir(controlled["HOME"])
     names = {name.upper() for name in controlled}
-    child = {**{k: v for k, v in os.environ.items() if k.upper() not in names}, **controlled, **(env or {})}
+    inherited = {k: v for k, v in os.environ.items()
+                 if k.upper() not in names and not any(pattern.match(k) for pattern in DEVDIR)}
+    child = {**inherited, **controlled, **(env or {})}
     required = policy["required_env"]
     if os.name == "nt":
         child, required = {k.upper(): v for k, v in child.items()}, sorted({n.upper() for n in required})
@@ -770,7 +949,7 @@ def k16_paths(cfg):
     paths = [Path(top) for top in cfg["measured"] if not str(top).startswith(budget.WSL)]
     problems = []
     for name, repo in cfg["repos"].items():
-        entries = inventory.status_entries(repo, "--ignored=traditional", "--untracked-files=normal")
+        entries = inventory.status_entries(repo, *STATUS)
         trees = inventory.worktrees(repo)
         if entries is None or trees is None:
             problems.append(f"git cannot list the {name} checkout's ignored, untracked and worktree paths at {repo}")
@@ -806,8 +985,9 @@ def stage(card, cfg, policy, steps, *, cwd, sites=(), env=None, measure=None, mo
     """Run steps, npm argument lists such as ["ci"] and ["run", "build"], in order in cwd, in one K16
     stage inside this host's build slot, and judge it. env adds variables for npm. The environment is
     checked before anything is registered: a controlled variable or a pinned tool's write path outside
-    the env root refuses the stage, and npm never runs. npm's temporaries go to a folder the stage makes
-    in the controlled TMPDIR, unless env names one, and the cleanup removes that folder alone. The
+    the env root, node-gyp's devdir as it would take it included, refuses the stage, and npm never runs.
+    npm's temporaries go to a folder the stage makes in the controlled TMPDIR, unless env names one,
+    and the cleanup removes that folder alone. The
     receipt is red when the stage fails or its record does not validate, a cache site outside the roots
     changed, or a disk image is still mounted or was left in any registered root."""
     mounted, measure = mounted or mounted_images, measure or (lambda: budget.observe_host(cfg))
@@ -817,6 +997,7 @@ def stage(card, cfg, policy, steps, *, cwd, sites=(), env=None, measure=None, mo
             return {"status": "red", "problems": [slot["blocker"]], "record": None, "steps": [], "slot": slot,
                     "environment": {}}
         child, refused = child_env(policy, cfg, env)
+        refused += package_devdir(cwd)
         environment = {name: child.get(name.upper() if os.name == "nt" else name)
                        for name in [*policy["controlled_env"], *tool_env(cfg, child)]}
         if refused:
@@ -884,10 +1065,15 @@ def history(ledger, cfg, repo):
         if witness.get("kind") != "approved-cleanup":
             continue
         folder = Path(cfg["archive"]) / witness["approved_plan_sha256"][:16] / "Yuki-Desktop"
-        desktop = [{"was": str(Path(repo) / name) if repo else name, "archived_at": str(path), **measured(path)}
-                   for name, path in (moved(folder, repo) if plain_dir(folder) else [])]
-        rounds.append({key: witness[key] for key in ("approved_plan_sha256", "k16_before", "k16_after",
-                                                    "freed_bytes", "archive")} | {"desktop": desktop})
+        round_ = {key: witness[key] for key in ("approved_plan_sha256", "k16_before", "k16_after", "freed_bytes",
+                                                "archive")}
+        try:
+            round_["desktop"] = [{"was": str(Path(repo) / name) if repo else name, "archived_at": str(path),
+                                  **measured(path)}
+                                 for name, path in (moved(folder, repo) if plain_dir(folder) else [])]
+        except OSError as error:
+            round_.update(desktop=[], unreadable=f"{shown(folder)} could not be read: {error.strerror or error}")
+        rounds.append(round_)
     return rounds
 
 
@@ -911,9 +1097,12 @@ def unobserved(cfg):
 def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted=None, reads=None, observe=None):
     """Stage A's named artifacts from this host's state, every host path through a placeholder. The
     inventory, the plan and the K16 observation are made inside the host's build slot, joined through
-    token or taken; stage B is signed ready only from a complete observation within H made there. files:
-    yuki-core's verified locked files. reads and observe stand in for host_reads() and
-    budget.observe_host. Nothing is deleted or built, and stage B's cold and warm build stays pending."""
+    token or taken. The host is observed only when its measurement succeeded while that slot was still
+    held, and stage B is signed ready only from such an observation within H, of a main checkout that
+    may fast-forward to its pin, with every root listed. The receipt shows the plan's deleted_bytes
+    beside the recovery the slot protocol made taking the slot. files: yuki-core's verified locked files.
+    reads and observe stand in for host_reads() and budget.observe_host. Nothing is deleted or built,
+    and stage B's cold and warm build stays pending."""
     now, platform = budget.now(), budget.platform_name()
     pin = json.loads(files[INTEGRATION])["repositories"]["desktop"]
     ledger = json.loads(files[LEDGER])
@@ -931,13 +1120,14 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
             else:
                 reads = reads or host_reads(pin["repository"])
                 mounted = list(reads["mounted"]())
-                facts = {"mounted": mounted, "processes": reads["processes"](), "probe": reads["probe"],
-                         "releases": reads["releases"]}
+                facts = {"mounted": mounted, "probe": reads["probe"], "releases": reads["releases"]}
                 planned = plan(cfg, platform, places, facts, own=own, accepted=accepted)
                 try:
                     host["total"] = int((observe or (lambda: budget.observe_host(cfg)))())
                 except Exception as error:  # a failed measurement is a blocker, never read as zero
                     host["failure"] = f"{type(error).__name__}: {error}"
+                still = held()
+                host["observed"] = host["total"] is not None and still
                 paths, unlisted = k16_paths(cfg)
                 left, unreadable = leftover_images(paths)
                 rounds = history(ledger, cfg, repo)
@@ -945,18 +1135,24 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
                              "now": measured(Path(repo) / name) if os.path.lexists(Path(repo) / name) else "absent",
                              "archived_in": [r["approved_plan_sha256"] for r in rounds for item in r["desktop"]
                                              if item["was"] == str(Path(repo) / name)]} for name in REPORTED]
-                host["observed"] = True
                 total = host["total"]
                 host["blockers"] = ([f"the host total could not be measured: {host['failure']}"] if total is None else
                                     [f"over H: {total} > {h}"] if total > h else [])
+                host["blockers"] += [f"the inventory could not read a root: {e}" for e in planned["inventory_errors"]]
                 host["blockers"] += [f"a disk image is mounted: {p}" for p in mounted]
                 host["blockers"] += unlisted + unreadable + [f"a sparseimage is left: {p}" for p in left]
                 host["blockers"] += budget.check_env(env, policy, cfg["controlled_root"], cfg["env_root"])
                 host["blockers"] += routing_problems(env, platform, cfg["env_root"])
-                if not held():
+                if not still or not held():
                     host["blockers"].append("the build slot was lost during the run")
     total = host["total"]
+    aligned = dict(alignment(repo, pin["commit"], pin.get("branch", "main")), checkout=str(repo)) if repo \
+        else {"action": None, "why": f"roots.json registers no Desktop checkout on host {cfg['name']}"}
+    if aligned["action"] == "refuse":
+        host["blockers"].append(f"the Desktop main checkout may not fast-forward to its pin {pin['commit']}: "
+                                + "; ".join(f"{p['check']}: {p['detail']}" for p in aligned["problems"]))
     ready = host["observed"] and not host["blockers"]
+    recovery = host["slot"].get("recovery")
 
     package = json.loads((own / "package.json").read_text(encoding="utf-8"))
     baseline = {
@@ -966,8 +1162,7 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
                        "sha256": lock["files"][INTEGRATION]},
         "remote": "origin/main as last fetched into the main checkout; a remote that moved is a stale pin "
                   "to record and lock, never one to follow",
-        "alignment": dict(alignment(repo, pin["commit"], pin.get("branch", "main")), checkout=str(repo)) if repo
-        else {"action": None, "why": f"roots.json registers no Desktop checkout on host {cfg['name']}"},
+        "alignment": aligned,
         "card_branch": {"name": git(own, "symbolic-ref", "--quiet", "--short", "HEAD"),
                         "head": git(own, "rev-parse", "HEAD"), "base": git(own, "merge-base", "HEAD", pin["commit"])},
         "package": {"name": package["name"], "version": package["version"],
@@ -977,13 +1172,22 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
                          "ci/v4/core-tools.lock.json, never copied into this repository",
     }
 
+    if planned:  # the slot's recovery beside the plan's deleted_bytes, which counts the plan's deletions alone
+        planned = {key: value for key, value in planned.items() if key != "slot_recovery"}
+        at = list(planned).index("deleted_bytes") + 1
+        planned = dict([*list(planned.items())[:at], ("slot_recovery", published(recovery, places)),
+                        *list(planned.items())[at:]])
     actions = planned["actions"] if planned else []
     scopes = {}
     for action in actions:
         scope = scopes.setdefault(action["scope"], {"units": 0, "bytes": 0, "delete": 0, "review": 0, "keep": 0})
         scope["units"] += 1
         scope["bytes"] += action["bytes"]
-        scope["delete" if action["action"] not in ("keep", "review") else action["action"]] += action["bytes"]
+        if action["action"] in ("keep", "review"):
+            scope[action["action"]] += action["bytes"]
+        else:  # what the deletion frees; a file another name keeps stays
+            scope["delete"] += action["freed_bytes"]
+            scope["keep"] += action["bytes"] - action["freed_bytes"]
     before_after = {
         "format": 1, "card": card, "host": cfg["name"], "measured_at": now, "observed": host["observed"],
         **({} if host["observed"] else {"why": host.get("why")}),
@@ -998,8 +1202,8 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
                                      "the three repositories"},
         "before": scopes,
         "after": {"measured": None,
-                  "why": "DESK-001 deletes nothing; until the operator applies an approved plan, after is the "
-                         "dry-run plan's projection",
+                  "why": "DESK-001 deletes nothing, and its plan is evidence no executor applies: after is the "
+                         "dry-run plan's projection, what the plan's deletions would free taken away",
                   "projected_bytes": {name: s["bytes"] - s["delete"] for name, s in scopes.items()}},
         "units": [{key: action.get(key) for key in ("path", "scope", "kind", "action", "bytes", "reasons")}
                   for action in actions],
@@ -1033,14 +1237,22 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
                                                           for k, v in tool_paths(env, platform).items()}},
         "outside_sites": [{"name": s["name"], "rule": s["rule"], "variable": s["variable"], "path": str(s["path"]),
                            "present": os.path.lexists(s["path"])} for s in sites(platform, places)],
+        "cleanup": {
+            "deleted_bytes": planned["deleted_bytes"] if planned else 0, "slot_recovery": recovery,
+            "why": "deleted_bytes is what this card's dry-run plan deleted: nothing. slot_recovery is what the "
+                   "shared K16 slot protocol removed as this run took the build slot, the slot record's own "
+                   "recovery: a dead holder's temporaries, null when it recovered nothing or the slot was "
+                   "inherited or not taken"},
         "mounted_images": [str(p) for p in mounted], "leftover_images": [str(p) for p in left],
         "stage_b": {
             "status": "ready" if ready else "pending", "ready": ready, "blockers": host["blockers"],
             "waits_for": "the operator's word that this host's three repositories are within H",
             "notes": ([f"above the warning line ({total} > {warn}): the stage reclaims the controlled roots first"]
                       if total is not None and total > warn else [])
-            + ["npm runs with HOME, XDG_CACHE_HOME, electron_config_cache and, on Windows, USERPROFILE, LOCALAPPDATA "
-               "and APPDATA in the env root: the pinned Electron tools take their caches and headers from those"],
+            + ["npm runs with HOME, XDG_CACHE_HOME, electron_config_cache, npm_config_devdir and, on Windows, "
+               "USERPROFILE, LOCALAPPDATA and APPDATA in the env root, and without any inherited variable node-gyp "
+               "would take for its devdir over npm_config_devdir: the pinned Electron tools take their caches "
+               "and headers from those"],
         },
         "cold_warm_build": "pending until stage B: desktop-cold-warm-build.json",
     }
@@ -1059,7 +1271,8 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
         "measure": ["pre_stage", "post_stage", "peak_observed", "post_cleanup"],
     }
     unplanned = {"evidence_only": True, "format": 2, "card": card, "observed": False, "why": host.get("why"),
-                 "dry_run": True, "deleted_bytes": 0, "totals": None, "actions": []}
+                 "dry_run": True, "deleted_bytes": 0, "slot_recovery": published(recovery, places), "totals": None,
+                 "actions": []}
     return {"desktop-baseline-lock.json": published(baseline, places),
             "desktop-inventory-before-after.json": published(before_after, places),
             "desktop-cleanup-plan.json": planned or unplanned,

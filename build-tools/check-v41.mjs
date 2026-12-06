@@ -7,13 +7,16 @@
 // files for a snapshot without a yuki-core checkout, whose run names them in YUKI_CORE_TOOLS_DIR.
 // Python runs isolated (-I), without PYTHONPATH, PYTHONHOME or git's repository variables.
 //
-// The source is this git checkout, or a snapshot whose .yuki-source.json states every file's SHA-256
-// as yuki-core's ci/source.py writes it. A snapshot file that differs refuses the run; with neither,
-// the source is unverified and the run fails. Builds go through the existing npm scripts inside the
-// case's K16 stage; a governance case builds nothing.
+// The source is a snapshot whose .yuki-source.json states every file's SHA-256 as yuki-core's
+// ci/source.py writes it, that record winning over a .git beside it as there; else this git checkout.
+// A snapshot file that differs refuses the run, and a snapshot counts only with the SHA-256 of the ZIP
+// it came from in YUKI_SOURCE_SNAPSHOT_SHA256. Without one, or with neither a record nor git, the
+// source is unverified and the run fails. Only regular files are listed as artifacts, never a link.
+// Builds go through the existing npm scripts inside the case's K16 stage; a governance case builds
+// nothing.
 import { createHash } from 'node:crypto'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -84,7 +87,8 @@ function pythonJson(files) {
   return '{' + keys.map((key) => `${quote(key)}: ${quote(files[key])}`).join(', ') + '}'
 }
 
-// A snapshot's source record, each listed file and the tree digest checked as ci/source.py checks them.
+// A snapshot's source record, each listed file and the tree digest checked as ci/source.py checks them;
+// unverified without the 64-hex SHA-256 of the ZIP the snapshot came from.
 function snapshot() {
   const record = JSON.parse(readFileSync(join(ROOT, MARKER), 'utf8'))
   const top = realpathSync(ROOT)
@@ -96,6 +100,12 @@ function snapshot() {
   }
   if (sha256(pythonJson(record.files)) !== record.tree_sha256)
     throw Error(`the file list in ${MARKER} does not match its tree_sha256`)
+  const zip = process.env.YUKI_SOURCE_SNAPSHOT_SHA256
+  if (!/^[0-9a-f]{64}$/.test(zip ?? ''))
+    return {
+      kind: 'unverified',
+      why: 'a snapshot without the 64-hex SHA-256 of its ZIP in YUKI_SOURCE_SNAPSHOT_SHA256',
+    }
   return {
     kind: 'snapshot',
     commit: record.commit,
@@ -103,14 +113,15 @@ function snapshot() {
     dirty: record.dirty,
     tree_sha256: record.tree_sha256,
     files: Object.keys(record.files).length,
-    snapshot_sha256: process.env.YUKI_SOURCE_SNAPSHOT_SHA256 || null,
+    snapshot_sha256: zip,
   }
 }
 
-// Where this run's source came from: the checkout's commit and whether it differs from it, the
-// attempt directory left out when the card writes it inside the checkout; else a verified snapshot.
-// Throws when a snapshot does not match its record.
+// Where this run's source came from: a verified snapshot when a source record is here, as in
+// ci/source.py; else the checkout's commit and whether it differs from it, the attempt directory left
+// out when the card writes it inside the checkout. Throws when a snapshot does not match its record.
 function source(out) {
+  if (existsSync(join(ROOT, MARKER))) return snapshot()
   if (existsSync(join(ROOT, '.git'))) {
     const inside = relative(ROOT, out)
     const own =
@@ -123,7 +134,6 @@ function source(out) {
       return { kind: 'unverified', why: 'git could not read the checkout: ' + error.message.split('\n')[0] }
     }
   }
-  if (existsSync(join(ROOT, MARKER))) return snapshot()
   return { kind: 'unverified', why: `no git checkout and no ${MARKER}` }
 }
 
@@ -138,10 +148,12 @@ function python() {
   return { path, version }
 }
 
+// The regular files below directory, a link never among them, so each artifact listed is one the
+// runner packs.
 function filesBelow(directory) {
   return readdirSync(directory, { recursive: true })
     .map((name) => join(directory, name))
-    .filter((path) => statSync(path).isFile() && !/(^|[\\/])\._/.test(relative(directory, path)))
+    .filter((path) => lstatSync(path).isFile() && !/(^|[\\/])\._/.test(relative(directory, path)))
 }
 
 function runCard(card, out) {

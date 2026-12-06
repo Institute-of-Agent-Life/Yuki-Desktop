@@ -2,8 +2,9 @@
 
 yuki-core is their only source; Yuki-Desktop keeps no copy. load() reads every locked file as that
 commit holds it, through git and never from yuki-core's working tree, or from a carried copy named in
-YUKI_CORE_TOOLS_DIR. It refuses any file whose SHA-256 is not the lock's, runs inventory, budget and
-clean from the bytes it checked, in memory, and writes the policy and roots into a fresh directory it makes
+YUKI_CORE_TOOLS_DIR. It refuses a lock whose commit git does not hold as a commit, a tree id among
+them, and any file whose SHA-256 is not the lock's; it runs inventory, budget and clean from the bytes
+it checked, in memory, and writes the policy and roots into a fresh directory it makes
 for itself, where YUKI_V4_POLICY_PATH and YUKI_V4_ROOTS_PATH point. No yuki-core module is imported
 from a directory.
 
@@ -72,6 +73,12 @@ def locked_files(lock, workspace):
         if not (core / ".git").exists():
             raise Refused("no yuki-core checkout: set YUKI_CORE_ROOT, or YUKI_CORE_TOOLS_DIR to a carried copy")
         source = f"git cat-file at yuki-core {lock['commit']}"
+        # A tree id reads blobs by path as a commit does: the lock pins a commit, so nothing else is read.
+        kind = subprocess.run(["git", "--no-optional-locks", "-C", str(core), "cat-file", "-t", lock["commit"]],
+                              capture_output=True, text=True)
+        if kind.returncode or kind.stdout.strip() != "commit":
+            raise Refused(f"yuki-core holds no commit {lock['commit']}: git cat-file -t says "
+                          f"{kind.stdout.strip() or 'nothing'}")
 
         def read(path):
             blob = subprocess.run(["git", "--no-optional-locks", "-C", str(core), "cat-file", "blob",
