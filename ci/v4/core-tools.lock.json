@@ -1,10 +1,10 @@
 {
   "repo": "yuki-core",
-  "commit": "be3a47e11e6ee85f18cfa141be0c2f233e32955a",
+  "commit": "7c8ab64c896d2347784d72db7b15c8ebfd1998f0",
   "files": {
     "ci/v4/budget.py": "fe35bb6c7e071d52fbb4c925294f66d676400c5f0161b8ccbbeee3bb66f05888",
     "ci/v4/clean.py": "44142ed90d8c5944bace1cd88a9dd868d0bc2ee0f54b0c0843add5db3c9fcc80",
-    "ci/v4/inventory.py": "0e14319f8339927c529acf72130f598944235d9053ade4a3a4033bf759bab943",
+    "ci/v4/inventory.py": "8b28039d0694fc7d9fcacb63ee94980c91f9b8daef708681f1634ae11103c967",
     "ci/v4/budget-policy.json": "d5b5c208504f5c941779c5baf970e6ef66530e79989a73010fbdb4b8279fd075",
     "ci/v4/roots.json": "c195a67671956327593a0fb2cb4fb23a26c8aaa2ff719090af4bd0b79b6011f0",
     "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "b0d137fbfad596c3f71e52a0ef866c2b8f77dae11b8e5bc6a4a6f9f0f33662c3",
