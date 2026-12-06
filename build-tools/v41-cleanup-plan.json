@@ -17,24 +17,24 @@
   "allocated_measured": true,
   "totals": {
     "reclaimable": 0,
-    "keep": 4047413248,
-    "needs_review": 24465887232,
+    "keep": 4051644416,
+    "needs_review": 24466882560,
     "by_kind": {
-      "git-metadata": 684326912,
+      "git-metadata": 688521216,
       "source": 85852160,
       "unknown": 44957696,
-      "worktree": 10067968,
+      "worktree": 10104832,
       "evidence": 1298137088,
       "desktop-image": 24214241280,
       "desktop-package": 2092302336,
       "product-data": 196608,
-      "cache": 83218432
+      "cache": 84213760
     },
     "units": 48,
-    "all": 28513300480,
+    "all": 28518526976,
     "kept_by_other_names": 0
   },
-  "projected_after_bytes": 28513300480,
+  "projected_after_bytes": 28518526976,
   "blockers": [
     {
       "path": "{workspace}/.yuki-v41/archive/9c6c1258d47b4f87/Yuki-Desktop/dist/application-menu-candidates-cd0efd7-hfs.sparseimage",
@@ -168,16 +168,16 @@
       "path": "{home}/.npm",
       "kind": "cache",
       "action": "review",
-      "bytes": 79589376,
+      "bytes": 80584704,
       "reasons": [
         "shared-cache"
       ],
       "preserve": [],
       "fingerprint": {
-        "files": 291,
-        "logical_bytes": 78852255,
-        "newest_mtime_ns": 1796261276904759999,
-        "identity": "641096006c447b7bfa007246cb842646d589e83a7a5621ee16d154bed5222ec3"
+        "files": 301,
+        "logical_bytes": 79813906,
+        "newest_mtime_ns": 1796529297853269708,
+        "identity": "9d35137abb5e7b791dc5c2413cf56985270ee1cb43cfbb253f668851a7697ccf"
       },
       "scope": "outside",
       "site": "npm"
@@ -188,14 +188,14 @@
       "path": "{workspace}/Yuki-Desktop/.git",
       "kind": "git-metadata",
       "action": "keep",
-      "bytes": 684326912,
+      "bytes": 688521216,
       "reasons": [],
       "preserve": [],
       "fingerprint": {
-        "files": 4989,
-        "logical_bytes": 51012812,
-        "newest_mtime_ns": 1796526519260000000,
-        "identity": "6d084a71e845bcc82cefe9d9da597f55c7f3528dc514dddc533a790577c38d42"
+        "files": 5021,
+        "logical_bytes": 51207247,
+        "newest_mtime_ns": 1796530583550000000,
+        "identity": "dd9a675a5ffee8d499522c3d157caeb2664689a9fd167dba7cf87b33ee4b6f16"
       },
       "scope": "checkout"
     },
@@ -344,7 +344,7 @@
       "path": "{home}/.yuki-v41/worktrees/desk-001",
       "kind": "worktree",
       "action": "keep",
-      "bytes": 10067968,
+      "bytes": 10104832,
       "reasons": [
         "card-worktree",
         "unmerged"
@@ -352,13 +352,13 @@
       "preserve": [],
       "fingerprint": {
         "files": 647,
-        "logical_bytes": 8562655,
-        "newest_mtime_ns": 1796526514418714416,
-        "identity": "8f0a0267690e6d124200f1a45b6118d06a2a58e158204b4ab154d10b3d21a9f5"
+        "logical_bytes": 8602319,
+        "newest_mtime_ns": 1796530560519008791,
+        "identity": "c52e128eccfb65e90a26ffa0997891c1c035afb1c7eb8a3db0171e9b95cd9375"
       },
       "git": {
         "repo": "{workspace}/Yuki-Desktop",
-        "head": "de8b307f3cefd1c9cadde33dfdf338ad67732b37",
+        "head": "caafa700cb0d6b40eb136f1020dc8a4c23f13d83",
         "integration_refs": [
           "refs/remotes/origin/main"
         ]
@@ -1096,16 +1096,16 @@
       "path": "{home}/.npm",
       "kind": "cache",
       "action": "review",
-      "bytes": 79589376,
+      "bytes": 80584704,
       "reasons": [
         "shared-cache"
       ],
       "preserve": [],
       "fingerprint": {
-        "files": 291,
-        "logical_bytes": 78852255,
-        "newest_mtime_ns": 1796261276904759999,
-        "identity": "641096006c447b7bfa007246cb842646d589e83a7a5621ee16d154bed5222ec3"
+        "files": 301,
+        "logical_bytes": 79813906,
+        "newest_mtime_ns": 1796529297853269708,
+        "identity": "9d35137abb5e7b791dc5c2413cf56985270ee1cb43cfbb253f668851a7697ccf"
       },
       "scope": "outside",
       "site": "npm"
@@ -1113,7 +1113,7 @@
   ],
   "card": "DESK-001",
   "receipts": {
-    "read": 3441,
+    "read": 3443,
     "unread": []
   },
   "inventory_errors": []
