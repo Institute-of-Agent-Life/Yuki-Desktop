@@ -128,11 +128,15 @@ def fake_host(base, name, repos=("desktop",), env_root=False):
         git(folder / repo, "init", "-q")
         commit(folder / repo, ".gitignore", "dist/\nout/\ndocs/local/\n.cache/\ntarget/\n")
         git(folder / repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-    roots = {"format": 1, "hosts": {name: {
+    return folder, budget.host(fake_roots(name, repos), name, folder)
+
+
+def fake_roots(name, repos=("desktop",)):
+    """The roots.json fake_host() gives its host, whose {workspace} is the host's own folder."""
+    return {"format": 1, "hosts": {name: {
         "platforms": {"any": {"controlled_root": "{workspace}/controlled", "env_root": "{workspace}/env"}},
         "repos": {repo: "{workspace}/" + repo for repo in repos}, "protected": [], "toolchains": [],
         "archive": "{workspace}/archive", "lock": "{workspace}/lock"}}}
-    return folder, budget.host(roots, name, folder)
 
 
 def pinned(repo, commit=None):
@@ -332,6 +336,13 @@ def slot_problems(receipt, lock, policy, places, token=None):
 FAKE_NPM = """import json, os, re, subprocess, sys, time
 plan = json.loads(os.environ["FAKE_NPM"])
 key = " ".join(sys.argv[1:])
+LINGER = ("import os, sys, time\\n"
+          "open(sys.argv[1], 'w').write(str(os.getpid()))\\n"
+          "while True:\\n"
+          "    os.makedirs(os.path.join('out', 'main'), exist_ok=True)\\n"
+          "    with open(os.path.join('out', 'main', 'late.log'), 'a') as handle:\\n"
+          "        handle.write('x')\\n"
+          "    time.sleep(0.05)\\n")
 
 
 def matching(table):
@@ -340,6 +351,16 @@ def matching(table):
 
 with open(plan["record"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ)}) + "\\n")
+for pid_file in matching(plan.get("linger", {})):  # a grandchild that keeps writing in the checkout until killed
+    subprocess.Popen([sys.executable, "-c", LINGER, pid_file], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+for found in matching(plan.get("links", {})):
+    for link, target in [(link, target) for link, target in found if not os.path.lexists(link)]:
+        os.makedirs(os.path.dirname(link) or ".", exist_ok=True)
+        try:
+            os.symlink(target, link, target_is_directory=True)
+        except OSError:
+            import _winapi
+            _winapi.CreateJunction(target, link)
 time.sleep(max([0.5] + matching(plan.get("sleep", {}))))  # long enough for the stage to observe it working
 children = [{}] if plan.get("spawn", True) else []
 for found in matching(plan.get("children", {})):
@@ -365,20 +386,55 @@ for code in matching(plan.get("exit", {})):
 """
 
 
+# hdiutil and ditto as the packaging probe runs them, each call recorded: create writes a small image,
+# attach mounts it at a folder outside every measured root and prints hdiutil's plist, ditto copies the
+# app there, resize shrinks the image and convert writes the compressed one. plan["fail"] names a call
+# ("hdiutil attach") and the code it exits with instead.
+FAKE_TOOL = """import json, os, plistlib, shutil, sys
+plan = json.loads(os.environ["FAKE_NPM"])
+tool = os.path.basename(sys.argv[0]).split(".")[0]
+args = sys.argv[1:]
+with open(plan["tools"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps({"tool": tool, "args": args}) + "\\n")
+code = plan.get("fail", {}).get(" ".join([tool] + args[:1]))
+if code is not None:
+    sys.exit(code)
+mount = os.path.join(plan["volumes"], "DESK001")
+if tool == "ditto":
+    shutil.copytree(args[0], args[1], symlinks=True)
+elif args[0] == "create":
+    with open(args[-1], "wb") as handle:
+        handle.write(b"s" * 65536)
+elif args[0] == "attach":
+    os.makedirs(mount, exist_ok=True)
+    sys.stdout.buffer.write(plistlib.dumps({"system-entities": [
+        {"dev-entry": "/dev/disk90", "content-hint": "GUID_partition_scheme"},
+        {"dev-entry": "/dev/disk90s1", "content-hint": "Apple_HFS", "mount-point": mount}]}))
+elif args[0] == "detach":
+    shutil.rmtree(mount, ignore_errors=True)
+elif args[0] == "resize":
+    os.truncate(args[-1], 32768)
+elif args[0] == "convert":
+    with open(args[args.index("-o") + 1], "wb") as handle:
+        handle.write(b"z" * 16384)
+"""
+
+
 def fake_npm(base):
     """A folder holding an npm that records its arguments, working directory and environment, starts a
     Node process for itself and each child FAKE_NPM's plan names for its arguments, each running a script
     named after the program it stands for, with the variables the plan gives it, then writes the files
     the plan names and exits as the plan says. Each plan key is a pattern the whole argument line
-    matches."""
+    matches. Beside it, hdiutil and ditto as FAKE_TOOL makes them."""
     folder = base / "fake-bin"
     folder.mkdir()
-    (folder / "npm.py").write_text(FAKE_NPM, encoding="utf-8")
-    if os.name == "nt":
-        (folder / "npm.cmd").write_text(f'@"{sys.executable}" "%~dp0npm.py" %*\r\n', encoding="utf-8")
-    else:
-        (folder / "npm").write_text(f"#!{sys.executable}\n" + FAKE_NPM, encoding="utf-8")
-        (folder / "npm").chmod(0o755)
+    for name, script in (("npm", FAKE_NPM), ("hdiutil", FAKE_TOOL), ("ditto", FAKE_TOOL)):
+        (folder / f"{name}.py").write_text(script, encoding="utf-8")
+        if os.name == "nt":
+            (folder / f"{name}.cmd").write_text(f'@"{sys.executable}" "%~dp0{name}.py" %*\r\n', encoding="utf-8")
+        else:
+            (folder / name).write_text(f"#!{sys.executable}\n" + script, encoding="utf-8")
+            (folder / name).chmod(0o755)
     return folder
 
 
@@ -386,7 +442,8 @@ def npm_env(folder, record, files, **plan):
     node = os.environ.get("YUKI_V4_NODE") or shutil.which("node")
     return {"PATH": str(folder) + os.pathsep + os.environ.get("PATH", ""),
             "FAKE_NPM": json.dumps({"record": str(record), "files": files, "node": node,
-                                    "programs": str(folder / "programs"), **plan})}
+                                    "programs": str(folder / "programs"), "tools": str(folder / "tools.jsonl"),
+                                    "volumes": str(folder / "volumes"), **plan})}
 
 
 def calls(record):
@@ -1603,22 +1660,22 @@ B_FILES = {"ci": [["node_modules/pkg/index.js", 4096], ["$npm_config_cache/_caca
                          ["resources/icons/app/icon.icns", 256]],
            r"exec .* --dir .*": [["dist/mac-arm64/Yuki.app/Contents/MacOS/Yuki", 8192],
                                  ["dist/mac-arm64/Yuki.app/Contents/Resources/app.asar", 5000],
-                                 ["dist/builder-debug.yml", 64], ["$ELECTRON_BUILDER_CACHE/electron.zip", 1024]],
-           r"exec .* dmg .*": [["dist/Yuki-1.0.0-mac-arm64.dmg", 4096],
-                               ["$ELECTRON_BUILDER_CACHE/dmg-builder/bundle.tar.gz", 1024]]}
+                                 ["dist/builder-debug.yml", 64], ["$ELECTRON_BUILDER_CACHE/electron.zip", 1024]]}
 B_CHILDREN = {"ci": [{"program": "patch-package", "env": {"npm_lifecycle_event": "postinstall"}},
                      {"program": "electron-builder", "env": {"npm_lifecycle_event": "postinstall"}}],
-              "run build": [{"program": "electron-vite", "env": {"npm_lifecycle_event": "build"}}]}
+              "run build": [{"program": "electron-vite", "env": {"npm_lifecycle_event": "build"}}],
+              r"exec .* --dir .*": [{"program": "electron-builder", "env": {"npm_lifecycle_event": "npx"}}]}
 READY = {"stage_b": {"status": "ready", "ready": True, "blockers": []}}
 
 
 class BHost:
     """A host for stage B: a Desktop checkout holding B_PACKAGE, registered in its roots.json as git,
-    or as the runner unpacks a snapshot on a host that registers none: a folder without git."""
+    or as the runner unpacks a snapshot on a host that registers none: a folder without git at checkout
+    below the host's folder, by default in its controlled root, which K16 measures."""
 
-    def __init__(self, base, name, registered=True):
+    def __init__(self, base, name, registered=True, checkout="controlled/snapshot"):
         self.folder, self.cfg = fake_host(base, name, repos=("desktop",) if registered else (), env_root=True)
-        self.repo = self.folder / "desktop"
+        self.repo = self.folder / ("desktop" if registered else checkout)
         files = {"package.json": json.dumps(B_PACKAGE, indent=2) + "\n", "package-lock.json": '{"lockfileVersion": 3}\n'}
         if registered:
             for name_, text in files.items():
@@ -1632,6 +1689,7 @@ class BHost:
     def run(self, receipt=READY, policy=None, plan=None, flow="macos", mounted=None, **kwargs):
         """stage_b on this host with the fake npm, and the npm calls it made."""
         self.record.unlink(missing_ok=True)
+        (self.bin / "tools.jsonl").unlink(missing_ok=True)
         plan = {"files": B_FILES, "children": B_CHILDREN, **(plan or {})}
         env = npm_env(self.bin, self.record, plan.pop("files"), **plan)
         policy = policy or dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39)
@@ -1642,9 +1700,29 @@ class BHost:
     def outputs(self):
         return [name for name in desktop.OUTPUTS if os.path.lexists(self.repo / name)]
 
+    def tools(self):
+        """Each hdiutil and ditto call of the last run, as [tool, *arguments]."""
+        return [[c["tool"], *c["args"]] for c in calls(self.bin / "tools.jsonl")]
+
+    def clear(self):
+        """Remove what a run that was refused its cleanup left in the checkout, links never followed."""
+        for name in [*desktop.OUTPUTS, "out", "resources"]:
+            if os.path.lexists(self.repo / name):
+                budget.inventory_remove(self.repo / name)
+
 
 def run_names(artifact):
     return [run.get("run") for run in artifact.get("runs", [])]
+
+
+def rounds(artifact):
+    """(round, status) of each K16 precheck stage B asked."""
+    return [(c.get("round"), c.get("status")) for c in artifact.get("precheck") or []]
+
+
+def left(artifact):
+    """What stage B's cleanup left, by path, with why."""
+    return {entry.get("path"): entry.get("why") for entry in (artifact.get("cleanup") or {}).get("left", [])}
 
 
 def b_problems(artifact):
@@ -1654,27 +1732,42 @@ def b_problems(artifact):
 @k00
 def b_green(ctx, base):
     """Stage B on this Mac: in the build slot, a cold run (npm ci, then npm run build), a warm run (npm
-    run build on the dependencies the cold run left), the --dir package of the shell and, when the host
-    has room for it, the DMG, each one K16 stage with its four measurements. Every Node child is
-    recorded with its caches and temporaries in the env root, the postinstall and build programs
-    included. The cleanup removes node_modules, the build and package output and every cache the
-    stage made, and the checkout lists what it listed before."""
+    run build on the dependencies the cold run left) and the --dir package of the shell, each after K16's
+    precheck of what it adds; then, with only the .app kept, the hdiutil staging probe: a read-write image
+    of the size dmgbuild gives it, the app copied in, detached, shrunk and compressed. Each run is one K16
+    stage with its four measurements. Every Node child is recorded with its caches and temporaries in the
+    env root, the postinstall, build and packaging programs included. The cleanup removes node_modules,
+    the build and package output, the images and every cache the stage made, and the checkout lists what
+    it listed before."""
     host = BHost(base, "b-green")
     before = generation(host.cfg["lock"])
     artifact, ran = host.run()
     ctx.equal("stage B is green", [artifact.get("status"), b_problems(artifact)], ["green", ""])
-    ctx.equal("cold, warm, the --dir package and the DMG run in that order", run_names(artifact),
+    ctx.equal("cold, warm, the --dir package and the hdiutil probe run in that order", run_names(artifact),
               ["cold", "warm", "package", "dmg"])
-    ctx.equal("npm runs ci, build, build, then electron-builder --dir and the DMG from the --dir app",
-              [args[:1] + args[1:2] for args in ran], [["ci"], ["run", "build"], ["run", "build"], ["exec", "--no"],
-                                                       ["exec", "--no"]])
+    ctx.equal("each round starts after K16's precheck of what it adds", rounds(artifact),
+              [("cold", "pass"), ("package", "pass"), ("dmg", "pass")])
+    ctx.equal("npm runs ci, build, build, then electron-builder --dir", [args[:2] for args in ran],
+              [["ci"], ["run", "build"], ["run", "build"], ["exec", "--no"]])
     package = next((args for args in ran if "--dir" in args), [])
-    dmg = next((args for args in ran if "dmg" in args), [])
-    ctx.check("the package and the DMG are unsigned and never published",
-              all(args[args.index("--publish") + 1] == "never" for args in (package, dmg) if "--publish" in args)
-              and package and dmg and "--prepackaged" in dmg
-              and "identity: null" in artifact["packaging"].get("shell_config", "")
-              and "notarize: false" in artifact["packaging"].get("shell_config", ""))
+    config = (artifact.get("packaging") or {}).get("shell_config", "")
+    ctx.check("the package is unsigned and never published",
+              "--publish" in package and package[package.index("--publish") + 1] == "never"
+              and "identity: null" in config and "notarize: false" in config)
+    tools = host.tools()
+    ctx.equal("the probe makes the image, attaches it, copies the app in, detaches, shrinks and compresses it",
+              [call[:2] if call[0] == "hdiutil" else call[:1] for call in tools],
+              [["hdiutil", "create"], ["hdiutil", "attach"], ["ditto"], ["hdiutil", "detach"], ["hdiutil", "resize"],
+               ["hdiutil", "convert"]])
+    app = 8192 + 8192  # the two files of the fake app, each rounded up to 4096
+    created = next((call for call in tools if call[:2] == ["hdiutil", "create"]), [])
+    ctx.equal("the image is made at the size dmgbuild gives it, 1.2 x (the app's files + 128 MiB), in sectors",
+              created[created.index("-sectors") + 1] if "-sectors" in created else None,
+              str(-(-int(1.2 * (app + (128 << 20))) // 512)))
+    dmg = (artifact.get("packaging") or {}).get("dmg") or {}
+    ctx.check("the probe records the image's staging apart from the host's increase, and its image detached",
+              dmg.get("status") == "run" and type(dmg.get("staging_bytes")) is int and dmg["staging_bytes"] > 0
+              and type(dmg.get("host_increase_bytes")) is int and dmg.get("detached") is True, dmg)
     envs = [c["env"] for c in calls(host.record)]
     ctx.check("every npm child runs with code signing discovery off and no signing or publishing secret",
               envs and all(env.get("CSC_IDENTITY_AUTO_DISCOVERY") == "false"
@@ -1694,11 +1787,13 @@ def b_green(ctx, base):
     ctx.check("the cold run records npm ci's postinstall children, patch-package and electron-builder",
               {"patch-package.js@postinstall", "electron-builder.js@postinstall"} <= programs, sorted(programs))
     tmp = Path(host.cfg["env_root"]) / "tmp"
-    places = [path for run in artifact.get("runs", []) for step in run.get("steps", [])
-              for paths in ((step.get("children") or {}).get("places") or {}).values() for path in paths]
-    ctx.check("every cache and temporary place a child named lies in a folder the stage made in the controlled TMPDIR",
-              places and all(re.match(r"\{workspace\}[\\/]env[\\/]tmp[\\/]desktop-stage-b-", path) for path in places),
-              places[:5])
+    shared = {"CARGO_TARGET_DIR", "CARGO_HOME", "UV_CACHE_DIR", "PIP_CACHE_DIR", "YUKI_E2E_OUTPUT"}
+    places = [(name, path) for run in artifact.get("runs", []) for step in run.get("steps", [])
+              for name, paths in ((step.get("children") or {}).get("places") or {}).items() for path in paths]
+    ctx.check("every cache and temporary place a child named lies in a folder the stage made in the controlled "
+              "TMPDIR, K16's shared roots in the env root",
+              places and all(re.match(r"\{workspace\}[\\/]env[\\/]" + ("" if name in shared else r"tmp[\\/]desktop-stage-b-"),
+                                      path) for name, path in places), places[:5])
     ctx.equal("the cleanup leaves no output, no cache and no temporary of the stage", [host.outputs(),
               sorted(p.name for p in tmp.iterdir()), os.path.lexists(host.repo / "out")], [[], [], False])
     ctx.equal("the checkout lists after the stage what it listed before",
@@ -1709,8 +1804,11 @@ def b_green(ctx, base):
     ctx.equal("stage B takes one slot generation and releases it",
               [generation(host.cfg["lock"]) - before, slot_owner(host.cfg["lock"])[1], artifact["slot"].get("slot"),
                bool((artifact["slot"].get("released") or {}).get("at"))], [1, "ended", "taken", True])
-    ctx.equal("the DMG ran, as the host had room for its estimate", artifact["packaging"]["dmg"].get("status"), "run")
     ctx.equal("the judge finds nothing in a green stage B", desktop.stage_b_problems(artifact, FAST), [])
+    cold = artifact.get("cold_means") or ""
+    ctx.check("stage B never says the cold run downloads Electron's executable: electron-builder fetches its zip "
+              "in the package round (review S1)",
+              not re.search(r"download[^.]*Electron itself", cold) and "package round" in cold, cold)
     receipt = desktop.receipt_with_b(READY, artifact)
     ctx.equal("the slot receipt carries stage B's outcome",
               [receipt["stage_b"].get("result"), (receipt.get("cold_warm_build") or {}).get("status"),
@@ -1902,8 +2000,8 @@ def b_images(ctx, base):
     ctx.check("a sparse image left in the env root turns stage B red",
               artifact.get("status") == "red" and "build.sparseimage" in b_problems(artifact), b_problems(artifact))
     (Path(host.cfg["env_root"]) / "e2e/build.sparseimage").unlink(missing_ok=True)
-    image = Path(host.cfg["env_root"]) / "tmp/attached.sparseimage"
-    artifact, _ = host.run(mounted=lambda: [image])
+    image = Path(host.cfg["env_root"]) / "tmp/attached.sparseimage"  # attached once the cold run has begun
+    artifact, _ = host.run(mounted=lambda: [image] if (host.repo / "node_modules").exists() else [])
     ctx.check("an image still mounted after a run turns stage B red",
               artifact.get("status") == "red" and "mounted" in b_problems(artifact), b_problems(artifact))
     cleanup = artifact.get("cleanup") or {}
@@ -1983,30 +2081,35 @@ def b_timeout(ctx, base):
     ctx.equal("the timed-out run is the last, and its cleanup removes every output", [run_names(artifact), host.outputs()],
               [["cold"], []])
     ctx.check("every timeout is explicit in the artifact",
-              {"npm ci", "npm run build", "electron-builder --dir", "electron-builder dmg", "build slot wait"}
-              <= set(artifact.get("timeouts_seconds") or {}))
+              {"npm ci", "npm run build", "electron-builder --dir", "hdiutil create", "hdiutil staging", "hdiutil resize",
+               "hdiutil convert", "build slot wait"} <= set(artifact.get("timeouts_seconds") or {}))
 
 
 @k00
 def b_dmg(ctx, base):
-    """The DMG runs only when the host's total before it plus the estimate stays at or under the warning
-    line, H less its margin. Otherwise the estimate and the reason are recorded and the DMG stays
-    pending, with the --dir package measured either way."""
+    """The hdiutil probe runs only when K16's precheck finds room under H for its estimate beside the host's
+    level once only the .app is kept: the staging image dmgbuild would make and a compressed copy no larger
+    than the app. Otherwise the estimate and the refused precheck are recorded and the probe stays pending,
+    with the --dir package measured either way."""
     host = BHost(base, "b-dmg")
-    policy = dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=64 << 20)
-    artifact, ran = host.run(policy=policy)
+    pre = budget.observe_host(host.cfg)
+    categories = dict(FAST["categories"], desktop_build=dict(FAST["categories"]["desktop_build"],
+                                                             soft_guidance_bytes=1 << 20))
+    policy = dict(FAST, hard_limit_bytes=pre + (64 << 20), warning_bytes=pre + (64 << 20), categories=categories)
+    with mock.patch.object(desktop, "PACKAGE_BYTES", 1 << 20, create=True):
+        artifact, ran = host.run(policy=policy)
     packaging = artifact.get("packaging") or {}
     dmg, folder = packaging.get("dmg") or {}, packaging.get("dir") or {}
     app = 8192 + 8192  # the two files of the fake app, each rounded up to 4096
-    expected = max(int(1.2 * (app + (128 << 20))), int(1.5 * app)) + desktop.DMG_TOOLSET
+    staging = -(-int(1.2 * (app + (128 << 20))) // 512) * 512
     ctx.equal("the --dir app is measured as hdiutil would copy it", folder.get("app_bytes_4k"), app)
-    ctx.equal("without room for its estimate the DMG stays pending with the estimate and the reason",
-              [dmg.get("status"), dmg.get("estimate_bytes"), dmg.get("line_bytes"),
-               "warning line" in str(dmg.get("why")), [a for a in ran if "dmg" in a]],
-              [desktop.PENDING, expected, 64 << 20, True, []])
+    ctx.equal("without room for its estimate the hdiutil probe stays pending with the estimate and K16's refused "
+              "precheck", [dmg.get("status"), dmg.get("estimate_bytes"), rounds(artifact)[-1:], host.tools()],
+              [desktop.PENDING, staging + app, [("dmg", "fail")], []])
     ctx.equal("the stage ends with the package run and is green", [run_names(artifact), artifact.get("status")],
               [["cold", "warm", "package"], "green"])
     ctx.equal("the package output is removed after it is measured", host.outputs(), [])
+    ctx.equal("the judge accepts a stage B whose probe had no room", desktop.stage_b_problems(artifact, policy), [])
     other = BHost(base, "b-dmg-linux", registered=False)
     artifact, ran = other.run(receipt={"stage_b": {"ready": False, "blockers": desktop.unobserved(other.cfg)["blockers"]}},
                               flow="linux")
@@ -2023,12 +2126,13 @@ def b_runner(ctx, base):
     build run, the attempt folder and its files stay, and the artifact names nothing personal under
     the login ci."""
     plain = budget.platform_name() if budget.platform_name() != "macos" else "linux"
-    host = BHost(base / "home" / "ci", "hjw-like", registered=False)
+    host = BHost(base / "home" / "ci", "hjw-like", registered=False, checkout="controlled/runs/unpacked")
+    runner = budget.Lease(host.cfg["lock"], desktop.OWNER, POLICY, host.cfg)
+    host.repo = host.repo.rename(host.repo.with_name(runner.token))  # runs/<token>, as the runner names it
     attempt = host.repo / "out"
     write(attempt / "case-result.json", b"{}\n")
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
     receipt = desktop.stage_a(CARD, host.cfg, FAST, host.places, TOOLS.files, lock, ROOT)["desktop-slot-receipt.json"]
-    runner = budget.Lease(host.cfg["lock"], desktop.OWNER, POLICY, host.cfg)
     runner.acquire(timeout=0)
     try:
         held = generation(host.cfg["lock"])
@@ -2045,6 +2149,337 @@ def b_runner(ctx, base):
               [True, ["case-result.json"], []])
     ctx.equal("stage B names nothing personal under the login ci",
               personal(artifact, [host.folder, base / "home" / "ci", base / "tmp"], "ci"), [])
+    ctx.check("stage B names the runner's checkout {checkout} and never its lease token, which names that checkout "
+              "while the runner still holds the slot (review B11)",
+              (artifact.get("checkout") or {}).get("path") == "{checkout}" and runner.token not in json.dumps(artifact),
+              (artifact.get("checkout") or {}).get("path"))
+
+
+@k00
+def b_slot_lost(ctx, base):
+    """Once the slot is no longer this run's nothing is deleted: a newer generation that takes it during the
+    cold run, from a slot stage B took or from one it joined through its driver's token, leaves every
+    output where it is, recorded for the slot's reclaim, and stage B red (review B1)."""
+    for how in ("taken", "joined"):
+        host = BHost(base, f"b-lost-{how}")
+        lock = Path(host.cfg["lock"])
+        runner = budget.Lease(lock, desktop.OWNER, POLICY, host.cfg) if how == "joined" else None
+        if runner:
+            runner.acquire(timeout=0)
+        # The generation after the one stage B runs in, written while its build runs.
+        newer = generation(lock) + (1 if runner else 2)
+        files = dict(B_FILES, **{"run build": B_FILES["run build"] + [[str(lock / f"lease.{newer}"), 16]]})
+        try:
+            artifact, ran = host.run(plan={"files": files}, flow="linux", token=runner.token if runner else None)
+        finally:
+            if runner:
+                runner.release()
+        found = left(artifact)
+        ctx.check(f"a slot {how} and lost during the cold run deletes no output",
+                  artifact.get("status") == "red" and {"node_modules", "out/main"} <= set(host.outputs()),
+                  {"outputs": host.outputs(), "problems": b_problems(artifact)})
+        ctx.check(f"a slot {how} and lost during the cold run records what it left for the slot's reclaim",
+                  "lost" in str(found.get("node_modules")) and "lost" in str(found.get("out/main")), found)
+        host.clear()
+
+
+@k00
+def b_baselines(ctx, base):
+    """Stage B judges the checkout cold and lists it only once it holds the slot, and compares it with that
+    list before it releases the slot: what an earlier holder left while stage B waited is not stage B's to
+    build on or remove, and what a later holder writes once the slot is released is not stage B's to
+    report (review B2)."""
+    host = BHost(base, "b-baselines")
+    other = budget.Lease(host.cfg["lock"], "core:CORE-061", POLICY, host.cfg)
+    other.acquire(timeout=0)
+    theirs = host.repo / "node_modules/theirs/index.js"
+
+    def leave():
+        time.sleep(1)
+        write(theirs, b"the earlier holder's")
+        other.release()
+    waiting = threading.Thread(target=leave)
+    waiting.start()
+    policy = dict(FAST, hard_limit_bytes=2 ** 40, warning_bytes=2 ** 39, lease=dict(FAST["lease"], wait_seconds=60))
+    try:
+        artifact, ran = host.run(policy=policy, flow="linux")
+    finally:
+        waiting.join()
+    ctx.check("node_modules an earlier holder left while stage B waited for the slot refuses the cold build and stays",
+              artifact.get("status") == desktop.PENDING and ran == [] and theirs.exists()
+              and any("node_modules" in b for b in (artifact.get("gate") or {}).get("blockers", [])),
+              {"status": artifact.get("status"), "ran": ran, "gate": artifact.get("gate")})
+    host.clear()
+    real = budget.Lease.release
+
+    def released(self):
+        real(self)
+        if self.owner == desktop.OWNER:
+            write(host.repo / "next-holder.txt", b"written once the slot was released")
+    with mock.patch.object(budget.Lease, "release", released):
+        artifact, _ = host.run(flow="linux")
+    ctx.equal("what a later holder writes once stage B released the slot is not reported as stage B's",
+              [artifact.get("status"), b_problems(artifact)], ["green", ""])
+    (host.repo / "next-holder.txt").unlink(missing_ok=True)
+
+
+@k00
+def b_links(ctx, base):
+    """Stage B builds and deletes only through real directories of the checkout: a link or junction at out,
+    or any folder between the checkout and an output, refuses the cold build before npm runs, and one a
+    build makes there is never deleted through: what lies behind it stays (review B3)."""
+    host = BHost(base, "b-links")
+    outside = base / "outside"
+    write(outside / "keep/theirs.txt", b"not the checkout's")
+    dir_link(host.repo / "out", outside)
+    artifact, ran = host.run(flow="linux")
+    ctx.check("an out folder that is a link refuses the cold build before npm runs",
+              artifact.get("status") == desktop.PENDING and ran == []
+              and any("out" in b and "link" in b for b in (artifact.get("gate") or {}).get("blockers", [])),
+              {"status": artifact.get("status"), "ran": ran, "gate": artifact.get("gate")})
+    ctx.equal("nothing behind that link is made or removed",
+              sorted(p.relative_to(outside).as_posix() for p in outside.rglob("*")), ["keep", "keep/theirs.txt"])
+    host.clear()
+    write(outside / "main/theirs.txt", b"not the checkout's")
+    artifact, _ = host.run(plan={"links": {"run build": [[str(host.repo / "out"), str(outside)]]}}, flow="linux")
+    found = left(artifact)
+    ctx.check("an out folder the build made a link is never deleted through, and what it left is named",
+              artifact.get("status") == "red" and (outside / "main/theirs.txt").exists()
+              and "link" in str(found.get("out/main")), {"left": found, "problems": b_problems(artifact)})
+    host.clear()
+
+
+@k00
+def b_mounts(ctx, base):
+    """Stage B reads the mount state before it deletes anything: dist, where it makes its images, goes only
+    once no attached image is backed there; the hdiutil probe runs only after the package round is green
+    to its last check; and a mount state that cannot be read turns the run red with its outputs still
+    handled and the artifact written, in the slot (review B4)."""
+    host = BHost(base, "b-mounts")
+    image = host.repo / "dist/desk001-staging.dmg"
+    artifact, _ = host.run(mounted=lambda: [image] if (host.repo / "dist").exists() else [])
+    ctx.check("dist stays while an image backed there is attached, and stage B is red",
+              artifact.get("status") == "red" and (host.repo / "dist").exists() and "attached" in str(left(artifact).get("dist")),
+              {"left": left(artifact), "problems": b_problems(artifact)})
+    ctx.check("the hdiutil probe never runs after the package round turned red at its last check",
+              "dmg" not in run_names(artifact) and not host.tools(), {"runs": run_names(artifact), "tools": host.tools()})
+    host.clear()
+
+    def unreadable():
+        if (host.repo / "node_modules").exists():
+            raise RuntimeError("hdiutil info failed")
+        return []
+    try:
+        artifact, _ = host.run(mounted=unreadable, flow="linux")
+    except Exception as error:  # what stage B must never do: end without its artifact
+        artifact = {"raised": f"{type(error).__name__}: {error}"}
+    ctx.check("a mount state that cannot be read turns stage B red, with its outputs handled and its artifact written",
+              artifact.get("status") == "red" and "hdiutil info failed" in b_problems(artifact) and host.outputs() == [],
+              {"artifact": artifact.get("raised") or b_problems(artifact), "outputs": host.outputs()})
+    host.clear()
+
+
+@k00
+def b_writes(ctx, base):
+    """Every inherited variable that names where a build child writes is routed into the run's own folder
+    or never reaches a child: npm's logs folder is routed beside its cache, Node's compile cache, coverage
+    folder and options are dropped. Each child is judged by every such value it saw, Playwright's browsers
+    and npm's logs included, and the packaging step must record electron-builder's own process (review B5)."""
+    host = BHost(base, "b-writes")
+    outside = base / "outside"
+    inherited = {"npm_config_logs_dir": str(outside / "npm-logs"), "NODE_COMPILE_CACHE": str(outside / "compile"),
+                 "NODE_V8_COVERAGE": str(outside / "coverage"), "NODE_OPTIONS": f"--diagnostic-dir={outside / 'reports'}"}
+    with mock.patch.dict(os.environ, inherited):
+        artifact, _ = host.run(flow="linux")
+    envs = [{key.lower(): value for key, value in c["env"].items()} for c in calls(host.record)]
+    ctx.check("an inherited npm logs folder is routed into the run's own folder",
+              envs and all(inside(env.get("npm_config_logs_dir") or "/", host.cfg["env_root"]) for env in envs),
+              [env.get("npm_config_logs_dir") for env in envs])
+    ctx.check("Node's inherited compile cache, coverage folder and options never reach npm",
+              envs and all("node_compile_cache" not in env and "node_v8_coverage" not in env
+                           and "--diagnostic-dir" not in env.get("node_options", "") for env in envs))
+    ctx.equal("stage B with them routed or dropped is green", [artifact.get("status"), b_problems(artifact)], ["green", ""])
+    cases = {
+        "a build child that keeps Playwright's browsers outside the env root": (
+            dict(B_CHILDREN, **{"run build": [{"program": "electron-vite", "env": {
+                "npm_lifecycle_event": "build", "PLAYWRIGHT_BROWSERS_PATH": str(outside / "browsers")}}]}),
+            "PLAYWRIGHT_BROWSERS_PATH", "linux"),
+        "a postinstall child that keeps npm's logs outside the env root": (
+            dict(B_CHILDREN, ci=[{"program": "patch-package", "env": {"npm_lifecycle_event": "postinstall",
+                                                                      "npm_config_logs_dir": str(outside / "logs")}},
+                                 {"program": "electron-builder", "env": {"npm_lifecycle_event": "postinstall"}}]),
+            "npm_config_logs_dir", "linux"),
+        "a --dir package that never ran electron-builder with the probe": (
+            dict(B_CHILDREN, **{r"exec .* --dir .*": []}), "electron-builder with the probe", "macos")}
+    for name, (children, needle, flow) in cases.items():
+        artifact, _ = host.run(plan={"children": children}, flow=flow)
+        ctx.check(f"{name} turns stage B red", artifact.get("status") == "red" and needle in b_problems(artifact),
+                  b_problems(artifact))
+        ctx.equal(f"{name}: the cleanup still removes every output", host.outputs(), [])
+
+
+@k00
+def b_package_room(ctx, base):
+    """Before the package round K16's precheck asks again, with the host's level then and what the --dir
+    package adds (desktop.PACKAGE_BYTES). Without room the cold and warm results stay, the package round
+    is pending with the precheck's numbers, the cleanup removes the outputs in a K16 stage of its own, and
+    the judge accepts such a stage B (review B6)."""
+    host = BHost(base, "b-package-room")
+    pre = budget.observe_host(host.cfg)
+    allowance = FAST["categories"]["desktop_build"]["soft_guidance_bytes"]
+    line = pre + allowance + (64 << 20)
+    policy = dict(FAST, hard_limit_bytes=line, warning_bytes=line)
+    with mock.patch.object(desktop, "PACKAGE_BYTES", allowance + (128 << 20), create=True):
+        artifact, ran = host.run(policy=policy)
+    packaging, checked = artifact.get("packaging") or {}, (artifact.get("precheck") or [{}])[-1]
+    ctx.equal("without room for the package the cold and warm runs stay green and the package round is pending",
+              [artifact.get("status"), run_names(artifact), [a[:1] for a in ran], packaging.get("status")],
+              ["green", ["cold", "warm"], [["ci"], ["run"], ["run"]], desktop.PENDING])
+    ctx.equal("the package round's refused precheck names what it would add and the level it measured",
+              [rounds(artifact), checked.get("planned_bytes"), isinstance(checked.get("pre_stage"), int)],
+              [[("cold", "pass"), ("package", "fail")], allowance + (128 << 20), True])
+    ctx.equal("the outputs the warm run kept go in a K16 cleanup stage of their own",
+              [host.outputs(), (artifact.get("cleanup") or {}).get("in_k16_stage")], [[], True])
+    ctx.equal("the judge accepts a stage B whose package round had no room", desktop.stage_b_problems(artifact, policy), [])
+
+
+@k00
+def b_observations(ctx, base):
+    """Every host observation stage B makes counts for H, its prechecks' and the hdiutil probe's included,
+    and a package round is measured only with a .app and its size: stage B and its judge hold a record to
+    both (review B7)."""
+    host = BHost(base, "b-observations")
+    artifact, _ = host.run()
+    h = 2 ** 40  # BHost's H
+    policy = dict(FAST, hard_limit_bytes=h, warning_bytes=2 ** 39)
+
+    def over(change):
+        tampered = json.loads(json.dumps(artifact))
+        change(tampered)
+        return any("over H" in p for p in desktop.stage_b_problems(tampered, policy))
+    ctx.check("a precheck's observation over H is refused",
+              over(lambda a: [c.update(pre_stage=h + 1) for c in a.get("precheck") or []]))
+    ctx.check("the hdiutil probe's observation over H, as the packaging record states it, is refused",
+              over(lambda a: a["packaging"]["dmg"].update(pre_stage=h + 1)))
+    tampered = json.loads(json.dumps(artifact))
+    tampered["packaging"]["dir"]["app"] = None
+    ctx.check("a package round recorded as measured without its .app is refused",
+              any(".app" in p for p in desktop.stage_b_problems(tampered, policy)))
+    files = dict(B_FILES, **{r"exec .* --dir .*": [["dist/builder-debug.yml", 64]]})
+    artifact, _ = host.run(plan={"files": files})
+    ctx.check("a --dir package that exits 0 and makes no .app turns stage B red",
+              artifact.get("status") == "red" and (artifact.get("packaging") or {}).get("status") == "red"
+              and ".app" in b_problems(artifact), {"packaging": artifact.get("packaging"), "problems": b_problems(artifact)})
+    ctx.equal("a --dir package without its .app still leaves nothing", host.outputs(), [])
+
+
+@k00
+def b_measured(ctx, base):
+    """Stage B builds only a checkout whose outputs observe_host counts. On a host that registers no Desktop
+    checkout, the snapshot must lie in a measured root, as the runner unpacks it into its controlled root;
+    one outside every root refuses stage B before npm runs (review B8)."""
+    host = BHost(base, "b-measured", registered=False)
+    before = budget.observe_host(host.cfg)
+    write(host.repo / "node_modules/pkg/index.js", b"x" * 65536)
+    after = budget.observe_host(host.cfg)
+    host.clear()
+    ctx.check("the runner's snapshot in the controlled root counts: the host total rises once outputs are added",
+              after - before >= 65536, [before, after])
+    receipt = {"stage_b": {"ready": False, "blockers": desktop.unobserved(host.cfg)["blockers"]}}
+    artifact, _ = host.run(receipt=receipt, flow="linux")
+    ctx.equal("stage B builds a snapshot in a measured root", [artifact.get("status"), b_problems(artifact)], ["green", ""])
+    elsewhere = BHost(base, "b-unmeasured", registered=False, checkout="snapshot")
+    receipt = {"stage_b": {"ready": False, "blockers": desktop.unobserved(elsewhere.cfg)["blockers"]}}
+    artifact, ran = elsewhere.run(receipt=receipt, flow="linux")
+    ctx.check("a snapshot outside every measured root refuses stage B before npm runs",
+              artifact.get("status") == desktop.PENDING and ran == []
+              and any("measure" in b for b in (artifact.get("gate") or {}).get("blockers", [])),
+              {"status": artifact.get("status"), "ran": ran, "gate": artifact.get("gate")})
+
+
+@k00
+def b_flow(ctx, base):
+    """The flow stage B runs and the paths its children use are apart: another platform's flow run on this
+    host judges every child by the paths this host's children use. So the checks that simulate Linux pass
+    on Windows with D:\\ paths, as these, simulating Windows, pass here (review B9)."""
+    host = BHost(base, "b-flow")
+    other = "windows" if budget.platform_name() != "windows" else "linux"
+    artifact, _ = host.run(flow=other)
+    ctx.equal(f"the {other} flow on this host is judged by this host's paths",
+              [artifact.get("status"), b_problems(artifact), (artifact.get("packaging") or {}).get("status")],
+              ["green", "", desktop.NOT_RUN])
+
+
+# The runner and the card of b_groups, each its own process: the runner takes the slot and starts the
+# card through budget.execute with its token, as hjw's runner does; the card runs stage B in that slot
+# and says what is left of the process its build started and of the outputs, as stage B returns and a
+# second later.
+TWO_PROCESS = """import json, os, sys, time
+from pathlib import Path
+spec = json.loads(sys.argv[1])
+sys.path.insert(0, spec["tools"])
+import core_tools
+core_tools.load(Path(spec["folder"]))
+import budget
+cfg = budget.host(spec["roots"], spec["host"], Path(spec["folder"]))
+if spec["role"] == "runner":
+    lease = budget.Lease(cfg["lock"], "desktop:DESK-001", spec["policy"], cfg)
+    lease.acquire(timeout=0)
+    try:
+        card = [sys.executable, "-I", __file__, json.dumps(dict(spec, role="card"))]
+        done = budget.execute(card, env=dict(os.environ, YUKI_V4_LEASE=lease.token), capture_output=True)
+    finally:
+        lease.release()
+    Path(spec["runner_out"]).write_text(json.dumps({"exit": done.returncode, "stderr": done.stderr.decode()[-3000:]}))
+    sys.exit(0)
+import desktop
+repo = Path(spec["repo"])
+artifact = desktop.stage_b("DESK-001", cfg, spec["policy"], desktop.places(spec["folder"], home=spec["home"],
+                           tmp=spec["tmp"]), {"stage_b": {"ready": True, "blockers": []}}, cwd=repo,
+                           token=os.environ["YUKI_V4_LEASE"], env=spec["env"], mounted=lambda: [], flow="linux",
+                           timeouts={"npm run build": 1})
+pid = int(Path(spec["pid"]).read_text()) if Path(spec["pid"]).exists() else None
+
+
+def left():
+    return {"alive": budget.alive(pid), "outputs": [n for n in desktop.OUTPUTS if os.path.lexists(repo / n)]}
+returned = left()
+time.sleep(1)
+Path(spec["card_out"]).write_text(json.dumps({"artifact": artifact, "returned": returned, "later": left(), "pid": pid}))
+"""
+
+
+@k00
+def b_groups(ctx, base):
+    """A run that joined its driver's slot, the runner and the card two processes as on hjw: a step over its
+    timeout is ended with every process its tree started before anything is measured or removed, so no
+    process of it is left writing in the checkout once stage B returns (review B10)."""
+    host = BHost(base, "b-groups", registered=False)
+    carried = base / "carried"
+    for path, data in TOOLS.files.items():
+        write(carried / path, data)
+    script, pid = base / "two-process.py", base / "lingering.pid"
+    script.write_text(TWO_PROCESS, encoding="utf-8")
+    spec = {"role": "runner", "tools": str(ROOT / "build-tools/v41"), "roots": fake_roots("b-groups", ()),
+            "host": "b-groups", "folder": str(host.folder), "home": str(base / "home" / "ci"), "tmp": str(base / "tmp"),
+            "repo": str(host.repo), "policy": FAST, "pid": str(pid), "card_out": str(base / "card.json"),
+            "runner_out": str(base / "runner.json"),
+            "env": npm_env(host.bin, host.record, B_FILES, children=B_CHILDREN, sleep={"run build": 60},
+                           linger={"run build": str(pid)})}
+    subprocess.run([sys.executable, "-I", str(script), json.dumps(spec)], capture_output=True, timeout=300,
+                   env={k: v for k, v in os.environ.items() if k not in TOOL_VARS} | {"YUKI_CORE_TOOLS_DIR": str(carried)})
+    runner = json.loads((base / "runner.json").read_text()) if (base / "runner.json").exists() else {}
+    card = json.loads((base / "card.json").read_text()) if (base / "card.json").exists() else {}
+    artifact = card.get("artifact") or {}
+    step = next((s for run in artifact.get("runs", []) for s in run.get("steps", []) if s.get("step") == "npm run build"), {})
+    ctx.check("the card runs stage B in the slot the runner holds, a process of its own, and the build times out",
+              runner.get("exit") == 0 and (artifact.get("slot") or {}).get("slot") == "inherited"
+              and step.get("timed_out_after") == 1 and isinstance(card.get("pid"), int),
+              {"runner": runner, "slot": artifact.get("slot"), "step": step})
+    ctx.check("every process the timed-out step started has ended once stage B returns",
+              (card.get("returned") or {}).get("alive") is False, card.get("returned"))
+    ctx.equal("no process of the build writes in the checkout after stage B returned",
+              [(card.get("returned") or {}).get("outputs"), (card.get("later") or {}).get("outputs")], [[], []])
 
 
 FAKE_PYTHON = """import json, os, sys
@@ -2492,9 +2927,12 @@ def artifacts(ctx, out, workspace):
                                    [p for run in built.get("runs", []) for p in run.get("problems", [])]],
               ["green", [], []])
     ctx.equal("the judge finds nothing in stage B's record", desktop.stage_b_problems(built, policy), [])
-    ctx.equal("stage B ran the cold and warm build, and on macOS the --dir package",
-              [run.get("run") for run in built.get("runs", [])][:3],
-              ["cold", "warm"] + (["package"] if budget.platform_name() == "macos" else []))
+    refused = {c.get("round") for c in built.get("precheck") or [] if c.get("status") == "fail"}
+    wanted = ["cold", "warm"]
+    if budget.platform_name() == "macos":
+        wanted += [] if "package" in refused else ["package"] + ([] if "dmg" in refused else ["dmg"])
+    ctx.equal("stage B ran the cold and warm build, and on macOS the --dir package and the hdiutil probe, each "
+              "unless K16's precheck found no room for it", [run.get("run") for run in built.get("runs", [])], wanted)
     b_slot = {"slot": built.get("slot") or {}, "cleanup": {"slot_recovery": (built.get("slot") or {}).get("recovery")}}
     problems = slot_problems(b_slot, cfg["lock"], policy, places, token=token)
     ctx.check("stage B built inside the slot generation it recorded, or the one it inherited, and released what "
