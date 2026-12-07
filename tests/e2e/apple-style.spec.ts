@@ -306,7 +306,9 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
       const texts: string[] = []
       const walk = (list: CSSRuleList) => {
         for (const rule of list) {
-          if (rule instanceof CSSStyleRule) texts.push(rule.cssText)
+          // The app's own rules: meniscus-glass's stylesheet sizes its own components.
+          if (rule instanceof CSSStyleRule && !rule.selectorText.includes('.meniscus-glass-'))
+            texts.push(rule.cssText)
           else if ('cssRules' in rule && rule.cssRules) walk(rule.cssRules as CSSRuleList)
         }
       }
