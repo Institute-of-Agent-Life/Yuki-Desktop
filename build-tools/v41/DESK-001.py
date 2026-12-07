@@ -847,7 +847,9 @@ def missing_receipt(ctx, base):
     git(repo, "add", "docs/staged.md")
     blob = git(repo, "rev-parse", ":docs/staged.md")
     (repo / "docs/staged.md").unlink()
-    (repo / ".git/objects" / blob[:2] / blob[2:]).unlink()  # the fixture's own object, made just above
+    lost = repo / ".git/objects" / blob[:2] / blob[2:]  # the fixture's own object, made just above
+    lost.chmod(0o644)  # git writes objects read-only, which Windows will not unlink
+    lost.unlink()
     plan = desktop.plan(cfg, "macos", desktop.places(folder, home=folder / "home", tmp=folder / "tmp"), facts())
     entry = entry_at(plan, repo / "dist/loose.sparseimage", desktop.places(folder, home=folder / "home",
                                                                           tmp=folder / "tmp"))
@@ -3649,7 +3651,9 @@ def evidence_masked(ctx, base):
     writer = globals().get("evidence")
     path = f"{ROOT}/runs/{token}/x"
     value = {"path": path, "path_hex": os.fsencode(path).hex(), "members": [token, "b"],
-             "members_hex": [os.fsencode(token).hex(), None], str(Path.home() / "k"): [f"{base}/ws/y"]}
+             # Each place as the platform writes it, then a "/": marks() masks a place written natively or
+             # in POSIX form, not one with mixed separators inside it.
+             "members_hex": [os.fsencode(token).hex(), None], f"{Path.home()}/k": [f"{base / 'ws'}/y"]}
     with mock.patch.dict(os.environ, {"YUKI_V4_LEASE": token}):
         written = writer(value, base / "ws") if writer else b""
     text = written.decode("utf-8", "replace")
