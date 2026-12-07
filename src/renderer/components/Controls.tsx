@@ -1,6 +1,12 @@
-import { emerge, reducedMotion, sampleSpring, springs, withdraw } from 'meniscus-glass'
-import { usePress } from 'meniscus-glass/react'
-import { useGlass } from '../materials/glass'
+import {
+  emerge,
+  installGlassFilters,
+  reducedMotion,
+  sampleSpring,
+  springs,
+  withdraw,
+} from 'meniscus-glass'
+import { Button as GlassButton, useGlass, usePress } from 'meniscus-glass/react'
 import { useSessionActive } from '../state/workspace'
 import {
   useEffect,
@@ -21,6 +27,10 @@ import { Snowflake } from 'lucide-react'
 import styles from './Controls.module.css'
 import { useTranslation } from '../i18n'
 
+// The seal and the Dock's colour for glass with no filter of its own (selects, a segmented
+// control's thumb at rest) are on the page from the start, as the stylesheets name them.
+installGlassFilters()
+
 export type Status = 'running' | 'waiting' | 'done' | 'failed' | 'unknown' | 'offline'
 const statusStyle = (status: Status) => ({ '--status': `var(--status-${status})` }) as CSSProperties
 
@@ -28,24 +38,27 @@ export function Spinner() {
   const { t } = useTranslation(['common'])
   return <span className={styles.spinner} aria-label={t('common:loading')} role="status" />
 }
+/**
+ * The package's glass button (meniscus-glass: Button, the `control` role, drawn on any glass it
+ * lies on), with what the app adds: a primary or destructive tint, AppKit's sizes (regular 24,
+ * large 28 and extra large 36) and a busy spinner.
+ */
 export function Button({
   variant = 'secondary',
   size = 'regular',
   loading = false,
   children,
   className = '',
+  'aria-label': label,
+  'aria-pressed': pressed,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'role'> & {
   variant?: 'primary' | 'secondary' | 'plain' | 'destructive'
-  /** AppKit's sizes: regular 24 (a rounded rectangle), large 28 and extra large 36 (capsules). */
+  /** AppKit's sizes: regular 24, large 28 and extra large 36. */
   size?: 'regular' | 'large' | 'xl'
   loading?: boolean
 }) {
   const { t } = useTranslation(['common'])
-  const press = usePress<HTMLButtonElement>()
-  // Every button is a small piece of the Dock's glass (glass.ts), tinted where it is primary or
-  // destructive.
-  const glass = useGlass<HTMLButtonElement>('control')
   const [visible, setVisible] = useState(false)
   const busy = useRef<HTMLSpanElement>(null),
     shown = useRef(false)
@@ -75,14 +88,10 @@ export function Button({
     )
   }, [visible])
   return (
-    <button
+    <GlassButton
       {...props}
-      ref={(node) => {
-        press.current = node
-        glass.ref.current = node
-      }}
-      data-press="button"
-      data-glass="control"
+      label={label}
+      selected={pressed === undefined ? undefined : pressed === true || pressed === 'true'}
       disabled={props.disabled || loading}
       aria-busy={loading}
       className={`${styles.button} ${styles[variant]} ${size === 'regular' ? '' : styles[size]} ${className}`}
@@ -96,7 +105,7 @@ export function Button({
         />
       </span>
       {children}
-    </button>
+    </GlassButton>
   )
 }
 /**
@@ -198,7 +207,7 @@ export function Capsule({
   /** Named, the capsule is a toolbar of its own. */
   label?: string
 }) {
-  const glass = useGlass<HTMLDivElement>('toolbar')
+  const glass = useGlass<HTMLDivElement>({ role: 'bar' })
   return (
     <div
       ref={glass.ref}
@@ -271,7 +280,7 @@ export function Sheet({
       if (dialog.open) withdraw(dialog)
     }
   }, [])
-  const glass = useGlass<HTMLDialogElement>('sheet')
+  const glass = useGlass<HTMLDialogElement>({ role: 'sheet' })
   // A closing sheet keeps what it showed until it has withdrawn, so its glass shrinks from the
   // size it had, not from what its owner shows once it is closed.
   const shown = useRef({ title, children, actions })

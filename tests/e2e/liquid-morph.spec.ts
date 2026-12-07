@@ -348,8 +348,12 @@ test('a busy button opens room for its spinner on a liquid spring and keeps even
   const layout = await busy.evaluate((button) => {
     const box = button.getBoundingClientRect()
     const spin = button.querySelector('[role="status"]')!.getBoundingClientRect()
+    // The label: the button's last text (the spinner has none).
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+    let label: Node | null = null
+    while (walker.nextNode()) label = walker.currentNode
     const range = document.createRange()
-    range.selectNodeContents(button.lastChild!)
+    range.selectNodeContents(label!)
     const text = range.getBoundingClientRect()
     return {
       leftPad: spin.left - box.left,

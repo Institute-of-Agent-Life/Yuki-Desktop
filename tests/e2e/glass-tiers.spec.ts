@@ -69,15 +69,20 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
   tiers.sheet!.menu = await filter(menu)
   evidence.tiers = tiers
 
-  // 2: one filter per tier, each ending in the seal while the frost is on. A regular pane that
-  // carries text is blurred by its size (Apple's clear glass: the composer's about 11pt), a
-  // control by the Dock's 2pt: the same chain, its blur aside.
+  // 2: one filter per tier, each ending in the seal while the frost is on, its blur its role's
+  // material's (meniscus-glass: materials.ts, macos.ts). A pane that carries text is blurred by
+  // its size (Apple's clear glass: the composer's about 11pt), a control by the Dock's 2pt, a
+  // menu and the palette (Spotlight) by 12pt, a dialog by the sheet tier's 32pt (its page's text
+  // is not to be read through it): the same chain, its blur aside.
   expect(tiers.regular!.composer).toMatch(/^blur\((?:9|1\d)(?:\.5)?px\)/)
   expect(tiers.regular!.toolbar).toMatch(/^blur\(2px\)/)
+  expect(tiers.sheet!.dialog).toMatch(/^blur\(32px\)/)
+  expect(tiers.sheet!.palette).toMatch(/^blur\(12px\)/)
+  expect(tiers.sheet!.menu).toMatch(/^blur\(12px\)/)
   for (const [tier, panes] of Object.entries(tiers)) {
     const filters = new Set(
       Object.values(panes).map((value) =>
-        tier === 'regular' ? value.replace(/^blur\([\d.]+px\)/, 'blur()') : value,
+        tier === 'lens' ? value : value.replace(/^blur\([\d.]+px\)/, 'blur()'),
       ),
     )
     expect([...filters], tier).toHaveLength(1)

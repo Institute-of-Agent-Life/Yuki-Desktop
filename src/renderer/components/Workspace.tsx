@@ -33,7 +33,7 @@ import { useCommands } from '../state/commands'
 import { requestNavigation } from '../state/navigation'
 import { useWorkspaceMotion } from '../motion/workspace'
 import { ApplicationMenu } from './ApplicationMenu'
-import { useGlass } from '../materials/glass'
+import { useGlass } from 'meniscus-glass/react'
 import { EdgeFade, useScrolledUnder } from './EdgeFade'
 import { useTranslation } from '../i18n'
 
@@ -141,8 +141,7 @@ export function Workspace(props: Props) {
   const right = focusMode ? 0 : layout.inspector
   // On macOS the sidebar floats as the Dock's glass (beside the page it is flush, and opaque).
   const sidebarRef = useGlass<HTMLElement>(
-    'sidebar',
-    false,
+    { role: 'sidebar' },
     !layout.overlaySidebar && document.documentElement.dataset.platform === 'darwin',
   ).ref
   const inspectorRef = useRef<HTMLElement>(null)
@@ -505,7 +504,7 @@ export function useBackdrop() {
 /** The toolbar's title: over a picture of one's own it sits on a capsule of the Dock's glass. */
 function ToolbarTitle({ children }: { children: ReactNode }) {
   const custom = useBackdrop() === 'custom'
-  const glass = useGlass<HTMLSpanElement>('toolbar', false, custom)
+  const glass = useGlass<HTMLSpanElement>({ role: 'bar' }, custom)
   return (
     <span
       ref={glass.ref}

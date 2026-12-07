@@ -1,4 +1,4 @@
-import { useGlass } from '../../src/renderer/materials/glass'
+import { useGlass } from 'meniscus-glass/react'
 import { useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -786,7 +786,7 @@ window.yuki = {
   onOpenTarget: () => () => {},
 }
 function LensPreview() {
-  const glass = useGlass<HTMLSpanElement>('toolbar'),
+  const glass = useGlass<HTMLSpanElement>({ role: 'bar' }),
     [enabled, setEnabled] = useState(true)
   useLayoutEffect(() => {
     glass.setStrength(enabled ? 1 : 0)

@@ -123,7 +123,7 @@ test('the new-messages pill is a lens and notices over the conversation are fros
 // coat: its own filter (blur, lens, rim), no fill of its own.
 test('secondary buttons are small glass, not a white coat (Q2)', async ({ page }) => {
   await page.goto('http://127.0.0.1:4178/components.html')
-  const secondary = page.locator('button[data-press="button"]:not([class*="_primary_"])').first()
+  const secondary = page.locator('button.meniscus-glass-button:not([class*="_primary_"])').first()
   await expect(secondary).toBeVisible()
   const look = await secondary.evaluate((element) => ({
     glass: element.dataset.glass ?? null,

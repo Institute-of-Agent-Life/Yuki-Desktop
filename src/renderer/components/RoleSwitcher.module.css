@@ -42,9 +42,10 @@
   color: var(--text-primary);
   padding: 6px;
   border-radius: var(--r-container-l);
-  background: var(--mat-sheet-glass);
-  backdrop-filter: var(--glass-sheet);
-  box-shadow: var(--shadow-pane);
+  /* The `menu` role's glass: its blur, tone, hairline and shadow are its material's (a fill of
+     the theme without transparency). */
+  background: var(--mat-pane);
+  backdrop-filter: var(--glass-regular);
   max-height: min(400px, calc(100vh - 130px));
   overflow: auto;
 }

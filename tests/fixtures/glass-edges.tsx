@@ -1,6 +1,7 @@
 import { useLayoutEffect, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
-import { useGlass, type GlassKind } from '../../src/renderer/materials/glass'
+import type { Role } from 'meniscus-glass'
+import { useGlass } from 'meniscus-glass/react'
 import '../../src/renderer/tokens.css'
 import '../../src/renderer/materials/materials.css'
 
@@ -15,7 +16,7 @@ const theme = query.get('theme') === 'dark' ? 'dark' : 'light'
 document.documentElement.dataset.theme = theme
 
 interface Item {
-  kind: GlassKind
+  kind: 'toolbar' | 'composer' | 'card' | 'sheet' | 'toggle' | 'segment' | 'slider'
   name: string
   x: number
   y: number
@@ -74,7 +75,7 @@ const set: Item[] = [
     width: 360,
     height: 200,
     radius: 22,
-    tint: 'var(--mat-sheet-glass)',
+    tint: 'var(--mat-pane)',
   },
   {
     kind: 'toggle',
@@ -118,18 +119,24 @@ const set: Item[] = [
   },
 ]
 
+// The role the app gives each part (meniscus-glass: roles.ts).
+const roles: Record<Item['kind'], Role> = {
+  toolbar: 'bar',
+  composer: 'field',
+  card: 'card',
+  sheet: 'sheet',
+  toggle: 'thumb',
+  segment: 'thumb',
+  slider: 'thumb.slider',
+}
+
 function Glass({ item }: { item: Item }) {
   const dynamic = item.kind === 'toggle' || item.kind === 'segment' || item.kind === 'slider'
-  const glass = useGlass<HTMLDivElement>(item.kind, dynamic)
+  const glass = useGlass<HTMLDivElement>({ role: roles[item.kind], dynamic })
   useLayoutEffect(() => {
     if (dynamic) glass.setStrength(1)
   })
-  const filter =
-    item.kind === 'sheet'
-      ? 'var(--glass-sheet)'
-      : dynamic
-        ? 'var(--glass-lens)'
-        : 'var(--glass-regular)'
+  const filter = dynamic ? 'var(--glass-lens)' : 'var(--glass-regular)'
   const style: CSSProperties = {
     position: 'absolute',
     left: item.x,
@@ -139,8 +146,6 @@ function Glass({ item }: { item: Item }) {
     borderRadius: item.radius,
     background: item.tint,
     backdropFilter: query.get('filter') ?? filter,
-    // A sheet's shadow; the Dock's glass carries none.
-    boxShadow: item.kind === 'sheet' ? 'var(--shadow-pane)' : undefined,
   }
   return <div ref={glass.ref} data-glass={item.kind} data-name={item.name} style={style} />
 }
@@ -195,7 +200,7 @@ function App() {
     scene === 'frame'
       ? [
           {
-            kind: (query.get('kind') ?? 'toggle') as GlassKind,
+            kind: (query.get('kind') ?? 'toggle') as Item['kind'],
             name: 'frame',
             x: Number(query.get('x')),
             y: Number(query.get('y')),

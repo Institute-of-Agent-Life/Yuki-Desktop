@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 
 /*
- * What a glass's filter is made of (materials/glass.ts, the macOS Dock's glass): its blur, its
+ * What a glass's filter is made of (meniscus-glass: materials.ts, the macOS Dock's glass): its blur, its
  * bends, its colour, and its rim's added levels, read off the map (held in alpha as 128 + levels)
  * at the top's outermost pixel and 3pt in.
  */
@@ -96,7 +96,7 @@ export function rimAt(pane: Locator, points: [number, number][]): Promise<number
 }
 
 /**
- * The blur of a pane that carries text (materials/glass.ts: the sidebar and the composer): Apple's
+ * The blur of a pane that carries text (meniscus-glass: materials.ts, `macos.pane`: the sidebar and the composer): Apple's
  * clear glass at its size, min(20, 0.24 × its short side) pt, to the half
  * point. Small controls keep the Dock's 2pt.
  */

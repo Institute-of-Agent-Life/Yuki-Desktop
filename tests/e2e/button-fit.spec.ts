@@ -63,7 +63,9 @@ async function measure(page: Page, view: string) {
     // Buttons with a label: the shared Button, tabs and segments. A list row that is a button
     // (a Works row) truncates its own title by design and is not a label.
     const buttons = [
-      ...scope.querySelectorAll('[data-press="button"], [role="tab"], [role="radio"]'),
+      ...scope.querySelectorAll(
+        '.meniscus-glass-button, [data-press="button"], [role="tab"], [role="radio"]',
+      ),
     ].filter(shown) as HTMLElement[]
     for (const button of buttons) {
       const text = label(button)

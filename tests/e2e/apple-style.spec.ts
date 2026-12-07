@@ -306,9 +306,7 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
       const texts: string[] = []
       const walk = (list: CSSRuleList) => {
         for (const rule of list) {
-          // The app's own rules: meniscus-glass's stylesheet sizes its own components.
-          if (rule instanceof CSSStyleRule && !rule.selectorText.includes('.meniscus-glass-'))
-            texts.push(rule.cssText)
+          if (rule instanceof CSSStyleRule) texts.push(rule.cssText)
           else if ('cssRules' in rule && rule.cssRules) walk(rule.cssRules as CSSRuleList)
         }
       }
@@ -319,6 +317,10 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
       for (const text of texts) {
         for (const match of text.matchAll(/[{;]\s*(--[\w-]+)\s*:/g)) defined.add(match[1]!)
         for (const match of text.matchAll(/var\((--[\w-]+)/g)) used.add(match[1]!)
+        // meniscus-glass's own rules (its classes and none of the app's, whose CSS-module
+        // classes begin with an underscore) size its own components.
+        const selector = text.slice(0, text.indexOf('{'))
+        if (selector.includes('.meniscus-glass-') && !selector.includes('._')) continue
         for (const match of text.matchAll(
           /(?:^|[{;\s])(border(?:-[a-z]+)*-radius)\s*:\s*([^;}]+)/g,
         ))

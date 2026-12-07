@@ -13,11 +13,27 @@ test.afterAll(async () => {
   )
 })
 
-// The macOS Dock's glass (glass.ts, dock.ts): it bends once, its rim adds 76 (dark) or 65 (light)
-// levels at the top's outermost pixel and 7 or 7.5 at 3pt, and a pane takes the Dock's colour (a
-// held control stays clear).
-async function expectLiquidGlass(name: string, pane: Locator, docked = true) {
-  const theme = await pane.evaluate(() => document.documentElement.dataset.theme)
+// Each pane's glass is its role's material (meniscus-glass: roles.ts, materials.ts, macos.ts):
+//   dock: the macOS Dock's (a control, a toolbar, the composer): it bends once, its rim adds 76
+//     (dark) or 65 (light) levels at the top's outermost pixel and 7 or 7.5 at 3pt, and it takes
+//     the Dock's colour;
+//   held: a control held under the finger, the same rim, clear (no colour of its own);
+//   wide: a sheet (`macos.pane`) past 200pt across, read as a sheet of glass the window floats:
+//     no rim, the Dock's colour;
+//   spotlight: the command palette (`macos.spotlight`, a menu's glass): its rim a table whose
+//     top's outermost pixel adds 75.5 (dark) or 68.3 (light), its colour raised 1.86 times.
+const looks = {
+  dock: { edge: { dark: 76, light: 65 }, gain: { dark: 1.08, light: 1.2 }, slack: 0 },
+  held: { edge: { dark: 76, light: 65 }, gain: { dark: 1, light: 1 }, slack: 2 },
+  wide: { edge: { dark: 0, light: 0 }, gain: { dark: 1.08, light: 1.2 }, slack: 0 },
+  spotlight: { edge: { dark: 75.5, light: 68.3 }, gain: { dark: 1.86, light: 1.86 }, slack: 0 },
+} as const
+async function expectLiquidGlass(name: string, pane: Locator, look: keyof typeof looks = 'dock') {
+  const theme =
+    (await pane.evaluate(() => document.documentElement.dataset.theme)) === 'dark'
+      ? 'dark'
+      : 'light'
+  const { edge, gain, slack } = looks[look]
   // 1: refracting glass.
   await expect(pane).toHaveAttribute('data-refracting', 'true', { timeout: 5000 })
   // A pane growing out of a button is read once it has its own corners.
@@ -29,11 +45,10 @@ async function expectLiquidGlass(name: string, pane: Locator, docked = true) {
   expect(glass.rim?.added).toBe(true)
   // A held control is small: the middle of its top lies between device pixels, a degree or two
   // off the vertical, where the rim falls 28 levels in 15° (dock.ts), so it reads a few under.
-  const slack = docked ? 0 : 2
-  expect(Math.abs(glass.rim!.edge - (theme === 'dark' ? 76 : 65))).toBeLessThanOrEqual(2 + slack)
+  expect(Math.abs(glass.rim!.edge - edge[theme])).toBeLessThanOrEqual(2 + slack)
   // Its tail, pressed thinner than the Dock's (dock.ts), adds nothing 3pt in (the Dock's 7–7.5).
   expect(Math.abs(glass.rim!.inside)).toBeLessThanOrEqual(1 + slack / 2)
-  expect(glass.gain).toBe(docked ? (theme === 'dark' ? 1.08 : 1.2) : 1)
+  expect(glass.gain).toBeCloseTo(gain[theme], 2)
 }
 
 // 2: transparency off turns every pane into solid material.
@@ -124,7 +139,7 @@ test('dialogs, the command palette and controls share the glass without long tas
   })
   await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expectLiquidGlass('dialog', dialog)
+  await expectLiquidGlass('dialog', dialog, 'wide')
   // 8: opening the pane builds its lens without a long task.
   const long = await page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks)
   evidence.dialogLongTasks = long
@@ -143,7 +158,7 @@ test('dialogs, the command palette and controls share the glass without long tas
     const box = (await control.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
-    await expectLiquidGlass(kind, page.locator(`[data-glass="${kind}"]`).first(), false)
+    await expectLiquidGlass(kind, page.locator(`[data-glass="${kind}"]`).first(), 'held')
     await page.mouse.up()
   }
   // The slider's held thumb bends too, but draws its own rim (slider-v2.md), none in the map.
@@ -161,7 +176,7 @@ test('dialogs, the command palette and controls share the glass without long tas
 
   await page.goto(`${regressions}?case=palette`)
   const palette = page.locator('dialog[data-glass="sheet"]')
-  await expectLiquidGlass('palette', palette)
+  await expectLiquidGlass('palette', palette, 'spotlight')
   await page.screenshot({ path: test.info().outputPath('palette.png') })
   await expectSolid(page, palette)
 

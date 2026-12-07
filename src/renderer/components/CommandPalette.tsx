@@ -12,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { File, MessageCircle, BriefcaseBusiness, Command } from 'lucide-react'
 import { loadedItems, type LoadedItem } from '../state/loaded'
 import styles from './CommandPalette.module.css'
-import { useGlass } from '../materials/glass'
+import { useGlass } from 'meniscus-glass/react'
 import { emerge, withdraw } from 'meniscus-glass'
 import { useTranslation } from '../i18n'
 
@@ -147,7 +147,7 @@ export function CommandPalette({
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
     }
   }, [])
-  const glass = useGlass<HTMLDialogElement>('sheet')
+  const glass = useGlass<HTMLDialogElement>({ role: 'palette' })
   useEffect(() => {
     if (active >= 0)
       document.getElementById(`${prefix}-${active}`)?.scrollIntoView({ block: 'nearest' })

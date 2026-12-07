@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { ArrowUp, Mic, Plus } from 'lucide-react'
-import { useGlass } from '../materials/glass'
+import { useGlass } from 'meniscus-glass/react'
 import { IconButton } from './Controls'
 import styles from '../App.module.css'
 import { normalizeMessageText } from '../../shared/message'
@@ -42,7 +42,7 @@ export function Composer({
   children?: ReactNode
 }) {
   const { t } = useTranslation(['conversation'])
-  const glass = useGlass<HTMLDivElement>('composer')
+  const glass = useGlass<HTMLDivElement>({ role: 'field' })
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const feedbackId = useId()
@@ -172,7 +172,9 @@ export function Composer({
  * the keyboard; this follows its place, its press and whether there is something to send.
  */
 function SendGlass({ composer }: { composer: RefObject<HTMLDivElement | null> }) {
-  const glass = useGlass<HTMLSpanElement>('send')
+  // A control, drawn with the Dock's own rim width rather than a control's thinner one: it reads
+  // as natural on the send button (the owner's choice).
+  const glass = useGlass<HTMLSpanElement>({ role: 'control', material: 'macos.dock' })
   useLayoutEffect(() => {
     const host = composer.current,
       circle = glass.ref.current

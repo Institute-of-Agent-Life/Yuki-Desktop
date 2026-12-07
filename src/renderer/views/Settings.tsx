@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { useGlass } from '../materials/glass'
+import { useGlass } from 'meniscus-glass/react'
 import { backdropUrl, blurBackdrop, importBackdrop, keepBackdrop } from '../materials/backdrop'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -158,8 +158,7 @@ export function Settings({
   const [notice, setNotice] = useState('')
   // The categories float as the workspace's sidebar does (macOS).
   const categoriesGlass = useGlass<HTMLElement>(
-    'sidebar',
-    false,
+    { role: 'sidebar' },
     document.documentElement.dataset.platform === 'darwin',
   )
   const [busy, setBusy] = useState(false)

@@ -166,7 +166,7 @@ test('a floating pane lets the backdrop through', async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme })
     await openConversation(page)
     // Bars broad enough to outlast the composer's blur (Apple's clear glass at its size, about
-    // 11pt: materials/glass.ts) and the body light in its middle.
+    // 11pt: meniscus-glass: materials.ts) and the body light in its middle.
     await page.evaluate((theme) => {
       document.documentElement.dataset.theme = theme
       document.documentElement.dataset.backdrop = 'grid'

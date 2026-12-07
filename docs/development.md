@@ -32,7 +32,7 @@ npm run check:package
 
 ## 液態玻璃
 
-玻璃材質、Dock 色調與邊光、透鏡貼圖、顯示器色彩空間校正、指標光、彈簧、面板長出與收回、氣泡液滴入場，以及開關、分段控制與滑塊，都來自獨立的 [`meniscus-glass`](https://github.com/YuanYeYouTao/meniscus-glass) 套件（AGPL-3.0-only），依賴釘在它的 Git 標籤上。本倉庫只保留應用自己的部分：`src/renderer/materials/glass.ts` 把側欄、工具列、輸入框、送出按鈕等角色對應到套件的透鏡選項；`materials.css` 管自訂背景上的頁面與內容霜面；`backdrop.ts` 管自訂背景圖片，霜面副本由套件的 `frostPicture` 產生。
+玻璃材質、Dock 色調與邊光、透鏡貼圖、顯示器色彩空間校正、指標光、彈簧、面板長出與收回、氣泡液滴入場，以及開關、分段控制與滑塊，都來自獨立的 [`meniscus-glass`](https://github.com/YuanYeYouTao/meniscus-glass) 套件（AGPL-3.0-only），依賴釘在它的 Git 標籤上。按鈕也是套件的 `Button`（`Controls.tsx` 只加上強調色與危險色、AppKit 的三種尺寸和忙碌轉圈）。每塊玻璃以套件的 `useGlass({ role })` 按角色取材質（側欄 `sidebar`、工具列 `bar`、輸入框 `field`、sheet `sheet`、命令面板 `palette`、Yuki 選單 `menu`、按鈕 `control`），平台是套件預設的 macOS；例外有兩處：送出按鈕用 Dock 的邊光寬度（`macos.dock`，owner 的選擇）；對話框在材質上另加色調，並用套件 sheet 層的 32pt 模糊而不是材質的 20pt，蓋在文字頁上時底下的字不能讀出（`platforms.spec.ts`：只用材質時深色透出 18 階，超過 16）。本倉庫只保留應用自己的部分：`materials.css` 管自訂背景上的頁面與內容霜面；`backdrop.ts` 管自訂背景圖片，霜面副本由套件的 `frostPicture` 產生。
 
 改玻璃本身要在 `meniscus-glass` 倉庫改並跑它的 E2E，打新標籤後再把這裡的依賴升到該標籤。本機聯調時在套件目錄 `npm pack`，再在這裡 `npm install <tarball 路徑>`；Vite 的 fixture 伺服器只允許讀取 `node_modules`，所以不要用 `npm link`。
 

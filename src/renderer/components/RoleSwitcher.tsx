@@ -16,9 +16,8 @@ import { characterPresence } from '../../shared/presence'
 import { unwrap } from '../queries/client'
 import { useSessionActive } from '../state/workspace'
 import { CharacterAvatar, CharacterVisuals } from './CharacterAvatar'
-import { usePress } from 'meniscus-glass/react'
+import { useGlass, usePress } from 'meniscus-glass/react'
 import { emerge, withdraw } from 'meniscus-glass'
-import { useGlass } from '../materials/glass'
 import styles from './RoleSwitcher.module.css'
 
 // The menu is glass that grows out of the switcher and shrinks back into it. The motion comes
@@ -33,7 +32,7 @@ function GlassMenu(props: HTMLAttributes<HTMLDivElement>) {
     emerge(menu)
     return () => withdraw(menu)
   }, [])
-  const glass = useGlass<HTMLDivElement>('card')
+  const glass = useGlass<HTMLDivElement>({ role: 'menu' })
   return (
     <div
       ref={(node) => {

@@ -6,7 +6,7 @@ import glassStyles from '../materials/ConversationGlass.module.css'
 import { reducedMotion, sampleSpring, springs } from 'meniscus-glass'
 import { animateBubble, releaseDraft } from '../motion/bubble'
 import { glide, gliding, movedByApp, movedByOther, place } from '../motion/glide'
-import { useGlass } from '../materials/glass'
+import { useGlass } from 'meniscus-glass/react'
 import { importBackdrop } from '../materials/backdrop'
 import {
   Fragment,
@@ -99,7 +99,7 @@ function useDraft() {
 type Draft = ReturnType<typeof useDraft>
 // The way back to the newest message floats over the conversation as a lens.
 function NewMessagesPill(props: ButtonHTMLAttributes<HTMLButtonElement>) {
-  const glass = useGlass<HTMLButtonElement>('toolbar')
+  const glass = useGlass<HTMLButtonElement>({ role: 'control' })
   return <button ref={glass.ref} type="button" data-glass="toolbar" {...props} />
 }
 function DraftField({ draft, children }: { draft: Draft; children(text: string): ReactNode }) {
@@ -223,7 +223,7 @@ export function Conversation({
   })
   // Each sent request remembers where its words were typed, the start of its bubble.
   const sentMessages = useRef(new Map<string, DOMRect | undefined>())
-  const readonlyGlass = useGlass<HTMLDivElement>('composer')
+  const readonlyGlass = useGlass<HTMLDivElement>({ role: 'field' })
   const liveMessage = useRef<Home['main']>(undefined)
   const home = useQuery({ queryKey: [id, 'home'], queryFn: () => read<Home>(id, { kind: 'home' }) })
   const me = useMe(id)
