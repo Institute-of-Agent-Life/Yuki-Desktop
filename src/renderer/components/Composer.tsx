@@ -116,8 +116,8 @@ export function Composer({
               title={t('conversation:composer.send')}
               className={styles.send}
               data-send=""
-              aria-busy={sending}
-              disabled={sending || blocked || (!normalizeMessageText(draft) && !hasContent)}
+              loading={sending}
+              disabled={blocked || (!normalizeMessageText(draft) && !hasContent)}
               onClick={() => void submit()}
             >
               <ArrowUp size={18} />
@@ -176,7 +176,7 @@ export function Composer({
           }
         }}
       />
-      <SendGlass />
+      <SendGlass busy={sending} />
     </div>
   )
 }
@@ -187,9 +187,9 @@ export function Composer({
  * what lies within the nearest glass around it, and inside the field's that is nothing (the
  * field's own glass is its backdrop, not its content). The button beneath takes the pointer and
  * the keyboard; this follows its place in the composer, its press and whether there is something
- * to send.
+ * to send, and draws its arrow, or while sending the button's spinner.
  */
-function SendGlass() {
+function SendGlass({ busy }: { busy: boolean }) {
   // A control, drawn with the Dock's own rim width rather than a control's thinner one: it reads
   // as natural on the send button (the owner's choice).
   const glass = useGlass<HTMLSpanElement>({ role: 'control', material: 'macos.dock' })
@@ -229,7 +229,7 @@ function SendGlass() {
   })
   return (
     <span ref={glass.ref} data-glass="send" className={styles.sendGlass} aria-hidden="true">
-      <ArrowUp size={18} />
+      {busy ? <span className="meniscus-glass-spinner" /> : <ArrowUp size={18} />}
     </span>
   )
 }

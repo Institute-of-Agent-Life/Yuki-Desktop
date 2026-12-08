@@ -1872,6 +1872,7 @@ export const Message = memo(function Message({
         {event && (
           <div className={styles.messageActions} data-message-actions>
             <IconButton
+              variant="borderless"
               label={t('conversation:copyMessage')}
               onClick={(click) => {
                 click.stopPropagation()
@@ -1881,6 +1882,7 @@ export const Message = memo(function Message({
               <Copy size={15} />
             </IconButton>
             <IconButton
+              variant="borderless"
               label={t('conversation:quoteReply')}
               onClick={(click) => {
                 click.stopPropagation()

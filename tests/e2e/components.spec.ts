@@ -101,6 +101,46 @@ test('Linux native frame keeps a 52px app toolbar without reserving absent overl
   }
 })
 
+test('the sidebar is glass on the Mac and flat on Linux, beside the content or floating over it', async ({
+  page,
+}) => {
+  const sidebar = page.locator('[data-region="sidebar"]'),
+    toggle = page.getByRole('button', { name: '側邊欄', exact: true })
+  const look = () =>
+    sidebar.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return {
+        filter: style.backdropFilter,
+        line: Number.parseFloat(style.borderInlineEndWidth),
+        background: style.backgroundColor,
+      }
+    })
+  // The root names the system as Electron does (process.platform); meniscus-glass draws no glass
+  // sidebar on Linux and Windows, which have none: flush with a hairline, floating an opaque pane.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('http://127.0.0.1:4178/components.html')
+  await expect(page.locator('html')).toHaveAttribute('data-platform', 'linux')
+  await expect(sidebar).not.toHaveAttribute('data-overlay')
+  const flush = await look()
+  expect(flush.filter, JSON.stringify(flush)).toBe('none')
+  expect(flush.line, JSON.stringify(flush)).toBeGreaterThan(0)
+  await page.screenshot({ path: test.info().outputPath('linux-sidebar.png') })
+  await page.setViewportSize({ width: 960, height: 640 })
+  await expect(sidebar).toHaveAttribute('data-overlay')
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const floating = await look()
+  expect(floating.filter, JSON.stringify(floating)).toBe('none')
+  expect(floating.background, JSON.stringify(floating)).toMatch(/^rgb\(/)
+  await page.screenshot({ path: test.info().outputPath('linux-sidebar-floating.png') })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('http://127.0.0.1:4178/components.html?platform=darwin')
+  await expect(page.locator('html')).toHaveAttribute('data-platform', 'darwin')
+  await expect(sidebar).not.toHaveAttribute('data-overlay')
+  const glass = await look()
+  expect(glass.filter, JSON.stringify(glass)).not.toBe('none')
+})
+
 test('Linux menu entry remains keyboard reachable and reports an unavailable native menu', async ({
   page,
 }) => {

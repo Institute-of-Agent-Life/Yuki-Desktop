@@ -66,19 +66,22 @@ export function useRefreshing() {
 /**
  * A button that shows only an icon, named: a toolbar's, with no glass of its own (on a capsule it
  * is drawn on the capsule's; on frost or a page, it is the icon alone), in the quieter ink.
+ * `borderless` is AppKit's inline button, as a message's actions are.
  */
 export function IconButton({
   label,
+  variant = 'plain',
   className = '',
   ...props
 }: Omit<ComponentProps<typeof Button>, 'kind' | 'variant' | 'aria-label' | 'title'> & {
   label: string
+  variant?: 'plain' | 'borderless'
 }) {
   return (
     <Button
       {...props}
       kind="toolbar"
-      variant="plain"
+      variant={variant}
       className={`${styles.icon} ${className}`}
       aria-label={label}
       title={label}

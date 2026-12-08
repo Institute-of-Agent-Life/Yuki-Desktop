@@ -75,7 +75,14 @@ test('connector settings prepare a managed runtime, explicitly connect the curre
   await page.goto('http://127.0.0.1:4178/components.html?connector=missing')
   const connect = page.getByRole('button', { name: '連接這台電腦', exact: true })
   await expect(connect).toBeDisabled()
-  await page.getByRole('textbox', { name: '電腦名稱', exact: true }).fill('My work computer')
+  const name = page.getByRole('textbox', { name: '電腦名稱', exact: true })
+  // The field is as wide as a computer's name usually is, not the bare width of its placeholder.
+  expect(
+    await name.evaluate(
+      (node) => node.closest('.meniscus-glass-field')!.getBoundingClientRect().width,
+    ),
+  ).toBe(260)
+  await name.fill('My work computer')
   await page.getByRole('checkbox', { name: '我允許這個 Yuki 連接這台電腦', exact: true }).check()
   await connect.click()
   await installationDetails(page)

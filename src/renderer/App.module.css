@@ -295,8 +295,8 @@
 .sendGlass[data-active='true'] {
   background: color-mix(in srgb, var(--tinted) 38%, transparent);
 }
-/* The button under it: the place and the press, its arrow drawn by the glass above. */
-.send svg {
+/* The button under it: the place and the press, its arrow and spinner drawn by the glass above. */
+.send > :global(.meniscus-glass-content) {
   visibility: hidden;
 }
 .shortcut {

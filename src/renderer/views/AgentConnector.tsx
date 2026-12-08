@@ -473,6 +473,7 @@ export function AgentConnector({
           >
             <SettingsRow label={t('connector:computerName')}>
               <TextField
+                className={styles.nameField}
                 aria-label={t('connector:computerNameLabel')}
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
