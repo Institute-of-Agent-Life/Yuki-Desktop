@@ -100,8 +100,12 @@ test('palette searches only actual loaded entries and exact-event verification n
     await page.keyboard.press('Enter')
     await expect(palette.dialog.getByRole('alert')).toHaveText('引用的訊息無法讀取')
     await expect(original).toHaveCount(0)
-    await page.keyboard.press('Enter')
-    await expect(palette.dialog.getByRole('alert')).toHaveText('所選項目已更新，請重新選擇。')
+    // The palette is meniscus-glass's Palette: a chosen result that is gone gives way to the first
+    // one, shown as chosen (filled, ↩ at its end; docs/controls.md); Desktop's own notice for a
+    // stale choice went with its own palette. The next event is chosen in sight, not opened.
+    await expect(
+      palette.dialog.locator(`[data-id="message/${source.conversation_id}/${next.event_id}"]`),
+    ).toHaveAttribute('aria-selected', 'true')
     expect(
       proxy.calls.some(
         (call) =>
