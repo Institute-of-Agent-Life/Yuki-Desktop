@@ -184,10 +184,6 @@
 :global([data-platform='darwin']) .sidebar:not([data-overlay]) {
   border-radius: var(--r-pane);
 }
-/* Under the floating sidebar the page goes on to the window's edge. */
-:global([data-platform='darwin']) .shell {
-  background: var(--surface-page);
-}
 .toolbar {
   position: absolute;
   inset: 0 0 auto;

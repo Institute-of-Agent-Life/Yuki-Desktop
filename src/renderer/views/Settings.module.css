@@ -5,7 +5,6 @@
   min-height: 0;
   position: relative;
   isolation: isolate;
-  background: var(--surface-page);
   /* The panes run up under the header, as every page does under its toolbar. */
   --toolbar-inset: 52px;
 }
@@ -43,17 +42,13 @@
   flex: 1;
   min-height: 0;
 }
-/* Under the floating category sidebar the page goes on to the window's edge (as the workspace). */
-:global([data-platform='darwin']) .layout {
-  background: var(--surface-page);
-}
 :global([data-opaque='true']) .headerScrolled {
   background: var(--surface-page);
   box-shadow: 0 var(--line) 0 var(--separator);
 }
 /* The categories are the same sidebar as the workspace's (App.module.css): meniscus-glass's
-   `sidebar` glass, inset, its corner concentric with the window's on macOS. The selection is a
-   neutral fill (Finder). */
+   `sidebar` glass, inset, its corner concentric with the window's on macOS. On Windows and Linux
+   the selection is a neutral fill; on the Mac it is the package's, the accent under white. */
 .categories {
   --fill-selected: var(--fill-pressed);
   z-index: 1;
@@ -105,7 +100,10 @@
   max-width: calc(100vw - 32px);
   max-height: min(400px, calc(100vh - 280px));
 }
+/* The page's wash lies under the pane alone, as under the workspace's content (App.module.css: .main):
+   the categories' sidebar lies on the window itself. */
 .pane {
+  background: var(--surface-page);
   padding: var(--space-4) var(--space-9) var(--space-9);
   padding-top: calc(var(--space-4) + var(--toolbar-inset));
   overflow: auto;

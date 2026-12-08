@@ -117,12 +117,25 @@ test('the frost shows through every page in light and dark, and only where the s
 }) => {
   test.setTimeout(120000)
   await open(page)
+  // Kept as measured, so a failing run leaves its numbers too.
   const seen: Record<string, unknown> = {}
+  evidence.surfaces = seen
   const check = async (where: string) => {
     for (const theme of ['light', 'dark']) {
       const frosted = await measure(page, theme, 'vibrancy')
       seen[`${where}-${theme}`] = frosted
       for (const [surface, { ratio, onGrey }] of Object.entries(frosted)) {
+        if (surface === 'sidebar' || surface === 'settingsCategories') {
+          // The workspace's sidebar and the settings' categories, one sidebar: meniscus-glass
+          // 0.2.0's as macOS 27 draws a window's sidebar (NavigationSplitView, scripts/native-ab:
+          // macos.sidebar), all but opaque, the wallpaper through it at 0.348 light
+          // (153.5 + 0.348·Y, 198 over grey 128) and 0.442 dark (25.4 + 0.442·Y, 82).
+          const [gain, grey] = theme === 'light' ? [0.348, 198] : [0.442, 82]
+          const name = `${where} ${surface} ${theme}`
+          expect(Math.abs(ratio - gain), `${name}: ${ratio}`).toBeLessThanOrEqual(0.02)
+          expect(Math.abs(onGrey - grey), `${name} over grey: ${onGrey}`).toBeLessThanOrEqual(3)
+          continue
+        }
         // 1: the wallpaper comes through; 2: a wash of the page's own colour stays over it.
         expect(ratio, `${where} ${surface} ${theme}`).toBeGreaterThanOrEqual(0.4)
         expect(ratio, `${where} ${surface} ${theme}`).toBeLessThanOrEqual(0.9)
@@ -153,7 +166,6 @@ test('the frost shows through every page in light and dark, and only where the s
   await go(page, '設定')
   await check('設定')
   await page.screenshot({ path: test.info().outputPath('frost-settings.png') })
-  evidence.surfaces = seen
 })
 
 test('conversation backdrops lay only their pattern over the frost', async ({ page }) => {
