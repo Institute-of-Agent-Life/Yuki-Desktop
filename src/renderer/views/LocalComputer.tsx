@@ -50,14 +50,14 @@ export function LocalComputer({
   const supervision = available?.supervision
   if (state.isPending)
     return (
-      <EmptyState title={t('connector:local.title')}>
+      <EmptyState heading={t('connector:local.title')}>
         <Spinner />
       </EmptyState>
     )
   if (!available?.deviceId)
     return (
       <EmptyState
-        title={
+        heading={
           state.isError
             ? t('connector:local.unknownState')
             : t('connector:local.notConnected', { name: connection.name })

@@ -480,7 +480,7 @@ function Memories({
         </article>
       ))}
       {!facts.isPending && !facts.error && !rows.length && (
-        <EmptyState title={t('about:noMemories')}>{t('about:noMemoriesDescription')}</EmptyState>
+        <EmptyState heading={t('about:noMemories')}>{t('about:noMemoriesDescription')}</EmptyState>
       )}
       {facts.hasNextPage && (
         <Button loading={facts.isFetchingNextPage} onClick={() => void facts.fetchNextPage()}>
@@ -648,7 +648,7 @@ function Arrangements({ id, run, busy }: { id: string; run: Run; busy: boolean }
         !items.isPending &&
         !items.error &&
         !items.data?.items.length && (
-          <EmptyState title={t('about:noArrangements')}>
+          <EmptyState heading={t('about:noArrangements')}>
             {t('about:noArrangementsDescription')}
           </EmptyState>
         )}

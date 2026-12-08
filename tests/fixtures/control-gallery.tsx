@@ -79,10 +79,10 @@ function Gallery() {
         </Shot>
       ))}
       <Shot name="button-sizes">
+        <Button size="small">小</Button>
         <Button>一般</Button>
-        <Button size="large">大</Button>
-        <Button size="xl" variant="primary">
-          特大
+        <Button size="large" variant="primary">
+          大
         </Button>
       </Shot>
       <Shot name="button-loading">

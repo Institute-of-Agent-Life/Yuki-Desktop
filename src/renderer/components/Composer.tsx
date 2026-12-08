@@ -142,7 +142,7 @@ export function Composer({
         </small>
         <IconButton
           label={t('conversation:composer.send')}
-          variant="send"
+          className={styles.send}
           data-send=""
           aria-busy={sending}
           disabled={sending || blocked || (!normalizeMessageText(draft) && !hasContent)}

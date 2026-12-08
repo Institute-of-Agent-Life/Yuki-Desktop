@@ -210,7 +210,7 @@ export function Files({
           </Button>
         )}
         {!page.isPending && !page.error && !items.length && (
-          <EmptyState title={t('files:empty')}>{t('files:emptyDescription')}</EmptyState>
+          <EmptyState heading={t('files:empty')}>{t('files:emptyDescription')}</EmptyState>
         )}
       </section>
       <section className={styles.stage} aria-label={t('files:preview')} data-frost-children>
@@ -224,7 +224,7 @@ export function Files({
           </Banner>
         )}
         {!selected && (
-          <EmptyState title={t('files:selectOne')}>{t('files:selectDescription')}</EmptyState>
+          <EmptyState heading={t('files:selectOne')}>{t('files:selectDescription')}</EmptyState>
         )}
         {selected && content.isPending && <p role="status">{t('files:reading')}</p>}
         {selected && data && (
@@ -481,7 +481,7 @@ function Content({ id, content, open }: { id: string; content: CachedContent; op
       </>
     )
   return (
-    <EmptyState title={t('files:openElsewhere')}>
+    <EmptyState heading={t('files:openElsewhere')}>
       {open && (
         <Button onClick={open}>
           <ArrowUpRight size={16} />

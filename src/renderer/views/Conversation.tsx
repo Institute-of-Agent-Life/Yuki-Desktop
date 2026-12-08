@@ -1301,7 +1301,7 @@ export function Conversation({
               />
             )
           ) : (
-            <EmptyState title={name}>{profile.error?.message ?? t('common:reading')}</EmptyState>
+            <EmptyState heading={name}>{profile.error?.message ?? t('common:reading')}</EmptyState>
           )
         ) : (
           <div

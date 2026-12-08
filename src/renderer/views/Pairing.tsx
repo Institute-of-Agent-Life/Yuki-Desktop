@@ -253,11 +253,11 @@ export function Pairing({
         {step === 'welcome' ? (
           <>
             <div className={styles.entryChoices}>
-              <Button variant="primary" size="xl" onClick={() => setStep('connect')}>
+              <Button variant="primary" size="large" onClick={() => setStep('connect')}>
                 {t('pairing:connectExisting')}
               </Button>
               {onDeploy && (
-                <Button size="large" onClick={onDeploy}>
+                <Button onClick={onDeploy}>
                   {t('pairing:deployLocal')}
                 </Button>
               )}

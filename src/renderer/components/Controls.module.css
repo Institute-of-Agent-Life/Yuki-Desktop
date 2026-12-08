@@ -1,83 +1,4 @@
-/*
- * The package's button (Controls.tsx: meniscus-glass's Button, its glass, press, disabled ink and
- * quiet fill on other glass), sized as AppKit's: regular 24, large 28 (a page's actions) and extra
- * large 36 (its one main action). A label is never cut or spilled: a button keeps its own width
- * beside others, is never wider than where it sits, and a label longer than that wraps inside it,
- * centred and balanced, the button as tall as its label (not stretched to a taller neighbour).
- * The package's rules come later in the page: these name both classes to win.
- */
-.button:global(.meniscus-glass-button) {
-  --button-height: var(--h-regular);
-  flex-shrink: 0;
-  max-width: 100%;
-  height: fit-content;
-  min-height: var(--button-height);
-  padding-block: 3px;
-  line-height: 18px;
-  text-align: center;
-  text-wrap: balance;
-}
-.large:global(.meniscus-glass-button),
-.dialogFooter .button:global(.meniscus-glass-button) {
-  --button-height: var(--h-large);
-  --button-padding: var(--space-6);
-}
-.button.xl:global(.meniscus-glass-button) {
-  --button-height: var(--h-xl);
-  --button-padding: var(--space-7);
-  font-size: 14px;
-  line-height: 20px;
-  min-width: 80px;
-}
-/* Tinted glass, as the send button is with something to send (App.module.css): the tint laid
-   through the glass at 38%, so what lies behind, its lens and its rim still show, on other glass
-   too; its ink the theme's. Primary in the accent, destructive in the danger colour. */
-.button.primary:global(.meniscus-glass-button),
-.button.destructive:global(.meniscus-glass-button) {
-  background: color-mix(in srgb, var(--tinted) 38%, transparent);
-}
-/* Disabled, its glass stays and only its content fades (the package's), not the whole button as
-   the app's other buttons do (tokens.css). */
-.button:disabled {
-  opacity: 1;
-}
-.primary {
-  font-weight: 600;
-}
-.destructive {
-  --tinted: var(--status-failed);
-}
-.primary:global(.meniscus-glass-button),
-.secondary:global(.meniscus-glass-button),
-.destructive:global(.meniscus-glass-button) {
-  /* A two-character label still reads as a button, not a chip. */
-  min-width: 64px;
-}
-.plain:global(.meniscus-glass-button) {
-  --button-padding: var(--space-4);
-  color: var(--accent);
-}
-:global([data-opaque='true']) .secondary {
-  background: var(--control);
-  box-shadow: 0 0 0 var(--line) var(--control-edge);
-}
-.icon {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  color: var(--text-secondary);
-}
-.field {
-  width: 100%;
-}
-.field[aria-invalid='true'] {
-  border-color: var(--status-failed);
-}
+/* The app's own pieces beside meniscus-glass's controls (Controls.tsx). */
 .avatar {
   display: inline-flex;
   align-items: center;
@@ -136,119 +57,16 @@
   background: currentColor;
   border-radius: 50%;
 }
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 20px;
-  flex-shrink: 0;
-  border-radius: var(--r-container-m);
-  color: var(--status);
-  background: color-mix(in srgb, var(--status) 12%, var(--surface-page));
-  font-size: 12px;
-}
-.dialog {
-  width: min(480px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  border: 0;
-  border-radius: var(--r-container-l);
-  padding: 0;
-  color: var(--text-primary);
-  /* The `sheet` role's glass (Controls.tsx), toned and lit as its material is. Over it, unlike the
-     package's sheet, a tint and the package's sheet tier's 32pt blur rather than the material's
-     20pt: a dialog opens over a page of text, which must not be readable through it
-     (platforms.spec.ts; the material alone lets 18 levels through in dark, past 16). */
-  background: var(--mat-sheet-glass);
-  backdrop-filter: var(--glass-sheet);
-}
-/* The scrim only dims: a blurred window under the sheet's own glass is recomputed every frame. */
-.dialog::backdrop {
-  background: var(--scrim);
-}
-.dialogInner {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 32px);
-}
-.dialogHeader {
-  padding: 24px 24px 8px;
-  flex-shrink: 0;
-}
-.dialogBody {
-  /* Room for a focus ring at either end: the body scrolls, and so cuts what reaches past it. */
-  padding: 4px 24px;
-  overflow: auto;
-  min-height: 0;
-}
-.dialogBody .banner {
-  height: auto;
-  min-height: 32px;
-  margin-top: 12px;
-  padding: 8px 12px;
-  line-height: 16px;
-  overflow-wrap: anywhere;
-}
-.dialogFooter {
-  display: flex;
-  flex-shrink: 0;
-  /* A button that does not fit moves to the next line instead of squeezing the others. */
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-4);
-  padding: var(--space-7) var(--space-8) var(--space-8);
-}
-/* A sheet's own buttons are large (above), the main one last (HIG Sheets). */
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 12px;
-  color: var(--text-secondary);
-  padding: 40px 24px;
-  margin: auto;
-  max-width: 480px;
-}
-.empty h3 {
-  color: var(--text-primary);
-}
-.empty p {
-  font-size: 12px;
-  line-height: 18px;
-}
-.spinner {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 :global([data-theme='dark']) .avatar {
   background: var(--avatar-accent-dark, var(--accent));
 }
-
-/* The send button: its glass is a circle laid over it (App.module.css, Composer.tsx). */
-.send {
-  width: 30px;
-  height: 30px;
+/* A sheet is as wide as a page's form unless named (Controls.tsx); under it the window dims. */
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  color: var(--text-primary);
 }
-.send:disabled {
-  opacity: 1;
-}
-.send > svg {
-  visibility: hidden;
-}
-.primary {
-  --tinted: oklch(from var(--accent) min(l, 0.52) calc(c * 1.35) h);
+.dialog::backdrop {
+  background: var(--scrim);
 }
 .dialog[open]::backdrop {
   animation: scrim-enter 160ms var(--ease-standard);
@@ -261,69 +79,13 @@
     opacity: 1;
   }
 }
-
-.button[data-held='true'],
-.icon[data-held='true'] {
-  background: var(--press-background, var(--fill-pressed));
-}
-.primary,
-.destructive {
-  --press-background: color-mix(in srgb, var(--tinted) 52%, transparent);
-}
-
-:global([data-contrast='true']) .icon[aria-pressed='true'] {
-  color: var(--accent-on);
-  background: var(--accent);
-}
-
-/*
- * The busy slot opens a place for the spinner beside the label: --busy runs from 0 to 1 on a
- * spring, widening the button from both edges and cancelling the flex gap while closed.
- */
-@property --busy {
-  syntax: '<number>';
-  inherits: false;
-  initial-value: 0;
-}
-.busy {
-  --busy: 0;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  overflow: visible;
-  width: calc(var(--busy) * 12px);
-  margin-inline-end: calc(var(--busy) * 6px - 6px);
-  opacity: clamp(0, var(--busy), 1);
-  scale: clamp(0, var(--busy), 1.2);
-}
-.busy[data-shown='true'] {
-  --busy: 1;
-}
-.busy > .spinner {
-  flex-shrink: 0;
-  width: 12px;
-  height: 12px;
-}
-.busy:not([data-shown='true']) > .spinner {
-  animation-play-state: paused;
-}
-/* Toolbar controls in clear glass, a lone one or a few together, as in macOS 26. */
+/* A toolbar's capsule keeps the window from being dragged by its gaps. */
 .capsule {
   position: relative;
-  display: flex;
-  align-items: center;
   flex-shrink: 0;
-  /* macOS 26's toolbar glass: 36pt tall, its buttons side by side within (a lone one a circle). */
-  height: 36px;
-  padding: 4px;
-  border-radius: var(--r-capsule);
-  background: var(--mat-glass);
-  backdrop-filter: var(--glass-regular);
   -webkit-app-region: no-drag;
 }
-
-/* Over a picture of one's own a banner is frost tinted by its status (materials.css), and an empty
-   page's note a block of it. */
+/* Over a picture of one's own a banner is frost tinted by its tone (materials.css). */
 .banner {
-  --frost-fill: color-mix(in srgb, var(--status) 14%, transparent);
+  --frost-fill: color-mix(in srgb, var(--banner-tone) 14%, transparent);
 }

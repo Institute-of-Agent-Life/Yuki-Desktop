@@ -140,17 +140,17 @@ export function Computer({
   }
   if (me.data?.is_superuser === false)
     return (
-      <EmptyState title={t('computer:computerOf', { name })}>{t('computer:adminOnly')}</EmptyState>
+      <EmptyState heading={t('computer:computerOf', { name })}>{t('computer:adminOnly')}</EmptyState>
     )
   if (query.isPending || me.isPending)
     return (
-      <EmptyState title={t('computer:reading')}>
+      <EmptyState heading={t('computer:reading')}>
         <Spinner />
       </EmptyState>
     )
   if (!state || !administrator)
     return (
-      <EmptyState title={t('computer:computerOf', { name })}>
+      <EmptyState heading={t('computer:computerOf', { name })}>
         <Banner status="failed">{query.error?.message}</Banner>
         <Button onClick={() => void query.refetch()}>{t('common:action.reload')}</Button>
       </EmptyState>

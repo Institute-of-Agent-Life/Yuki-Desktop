@@ -389,7 +389,7 @@ export function WorkList({
         !failed &&
         !activeWorks.length &&
         !endedWorks.length && (
-          <EmptyState title={t('works:empty')}>{t('works:emptyDescription')}</EmptyState>
+          <EmptyState heading={t('works:empty')}>{t('works:emptyDescription')}</EmptyState>
         )}
       <CancelWorkSheet id={id} work={cancel} close={() => setCancel(null)} />
     </div>

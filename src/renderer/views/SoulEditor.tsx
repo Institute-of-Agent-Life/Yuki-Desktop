@@ -385,7 +385,7 @@ export function SoulEditor({
   if (!draft)
     return (
       <EmptyState
-        title="SOUL.md"
+        heading="SOUL.md"
         action={<Button onClick={() => void load(true)}>{t('common:action.reload')}</Button>}
       >
         {error || t('common:reading')}

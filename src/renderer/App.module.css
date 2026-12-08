@@ -329,6 +329,16 @@
 .sendGlass[data-active='true'] {
   background: color-mix(in srgb, var(--tinted) 38%, transparent);
 }
+/* The button under it: the place and the press, its arrow drawn by the glass above. */
+.send:global(.meniscus-glass-button) {
+  --button-height: 30px;
+}
+.send:disabled > :global(.meniscus-glass-content) {
+  opacity: 1;
+}
+.send svg {
+  visibility: hidden;
+}
 @media (forced-colors: active) {
   .composer {
     background: Canvas;
