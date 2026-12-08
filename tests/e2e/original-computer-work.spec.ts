@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import type { ArtifactPage, Home, Work } from '../../src/shared/api'
 import { pairUI, yukiFixture } from '../fixtures/backend'
 import { captureWorkspace, contentSize } from '../fixtures/visual'
+import { category } from '../fixtures/navigation'
 
 interface Facts {
   phase: number | null
@@ -85,7 +86,7 @@ test(
       )
       await contentSize(app, page, 1440, 900)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page.getByRole('switch', { name: '增加對比', exact: true }).click()
       await page.getByRole('button', { name: '返回', exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-contrast', 'false')
@@ -125,7 +126,7 @@ test(
       )
       await contentSize(app, page, 1440, 900)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page.getByRole('switch', { name: '增加對比', exact: true }).click()
       await page.getByRole('button', { name: '返回', exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-contrast', 'false')

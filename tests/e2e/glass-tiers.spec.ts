@@ -31,7 +31,7 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
   await page.goto(`${regressions}?case=conversation-glass`)
   await expect(page.getByText('幫我整理一下這週的訪談筆記。', { exact: true })).toBeVisible()
   await frost(page)
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   await expect(composer).toHaveAttribute('data-refracting', 'true')
   tiers.regular!.composer = await filter(composer)
   tiers.regular!.toolbar = await filter(
@@ -57,7 +57,7 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
 
   await page.goto(`${regressions}?case=palette`)
   await frost(page)
-  const palette = page.locator('dialog[data-glass="sheet"]')
+  const palette = page.locator('dialog[data-glass="palette"]')
   await expect(palette).toHaveAttribute('data-refracting', 'true')
   tiers.sheet!.palette = await filter(palette)
 
@@ -72,11 +72,11 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
   // 2: one filter per tier, each ending in the seal while the frost is on, its blur its role's
   // material's (meniscus-glass: materials.ts, macos.ts). A pane that carries text is blurred by
   // its size (Apple's clear glass: the composer's about 11pt), a control by the Dock's 2pt, a
-  // menu and the palette (Spotlight) by 12pt, a dialog by the sheet tier's 32pt (its page's text
-  // is not to be read through it): the same chain, its blur aside.
+  // menu and the palette (Spotlight) by 12pt, a dialog (the `sheet` role, a pane) by its size too:
+  // the same chain, its blur aside.
   expect(tiers.regular!.composer).toMatch(/^blur\((?:9|1\d)(?:\.5)?px\)/)
   expect(tiers.regular!.toolbar).toMatch(/^blur\(2px\)/)
-  expect(tiers.sheet!.dialog).toMatch(/^blur\(32px\)/)
+  expect(tiers.sheet!.dialog).toMatch(/^blur\(20px\)/)
   expect(tiers.sheet!.palette).toMatch(/^blur\(12px\)/)
   expect(tiers.sheet!.menu).toMatch(/^blur\(12px\)/)
   for (const [tier, panes] of Object.entries(tiers)) {

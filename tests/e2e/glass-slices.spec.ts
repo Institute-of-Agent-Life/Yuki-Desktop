@@ -71,7 +71,7 @@ test('the same glass lights and bends its corners and edges alike at any size', 
 }) => {
   await page.goto(`${regressions}?case=conversation-glass`)
   await expect(page.getByText('幫我整理一下這週的訪談筆記。', { exact: true })).toBeVisible()
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   // The pieces its bend and rim are put together from, where they are laid.
   const maps = async (width: number) => {
     await page.setViewportSize({ width, height: 760 })
@@ -141,7 +141,7 @@ test('opening panes and resizing glass stay within their map budget', async ({ p
   // The command palette.
   await page.goto(`${regressions}?case=palette`)
   long = await longTasks(page)
-  await expect(page.locator('dialog[data-glass="sheet"]')).toHaveAttribute(
+  await expect(page.locator('dialog[data-glass="palette"]')).toHaveAttribute(
     'data-refracting',
     'true',
   )
@@ -168,7 +168,7 @@ test('opening panes and resizing glass stay within their map budget', async ({ p
   // The composer, as the window narrows a pixel at a time.
   await page.setViewportSize({ width: 720, height: 760 })
   await page.goto(`${regressions}?case=conversation-glass`)
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   await expect(composer).toHaveAttribute('data-refracting', 'true')
   const steps: number[] = [],
     widths = new Set<number>()

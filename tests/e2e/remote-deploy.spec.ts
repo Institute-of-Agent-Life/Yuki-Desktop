@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { isolatedDesktop } from '../fixtures/isolated-desktop'
 import { currentConnection } from '../fixtures/backend'
 import { fillSsh } from '../fixtures/ssh-host'
+import { category } from '../fixtures/navigation'
 
 // "Deploy to my server" on a real, disposable Linux server: the shipped install.sh and deployment
 // package, the real Yuki image, its sandbox and owner pairing, then chat through the SSH tunnel.
@@ -113,7 +114,7 @@ test('deploy to my server, chat through SSH, upgrade, and connect a second deskt
     expect(deployments).toBe('1')
 
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '連線', exact: true }).click()
+    await category(page, '連線').click()
     await shot(page, '09-connection-settings.png')
     await page.getByRole('button', { name: '升級伺服器上的 Yuki', exact: true }).click()
     await expect(page.getByText('伺服器上的 Yuki 已升級', { exact: false })).toBeVisible({

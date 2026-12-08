@@ -10,7 +10,7 @@ import {
   waitForWorkState,
   yukiFixture,
 } from '../fixtures/backend'
-import { navigate } from '../fixtures/navigation'
+import { navigate, category } from '../fixtures/navigation'
 import { captureViewport, contentSize, workspaceSizes } from '../fixtures/visual'
 
 test('step rows retain a static running symbol, full accessible label and readable time with long input', async ({
@@ -91,7 +91,7 @@ test('the actual work keeps its source filters, cancellation and folded usage at
     await pairUI(page, rig.base, await rig.code())
     const connection = await currentConnection(page)
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const reducedMotion = page.getByRole('switch', { name: '減少動態', exact: true })
     if ((await reducedMotion.getAttribute('aria-checked')) !== 'true') await reducedMotion.click()
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')

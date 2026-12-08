@@ -103,4 +103,4 @@ export function rimAt(pane: Locator, points: [number, number][]): Promise<number
 export const paneBlur = (width: number, height: number) =>
   `${Math.round(2 * Math.min(20, 0.24 * Math.min(width, height))) / 2}px`
 /** The glass that is blurred by its size (`data-glass`). */
-export const sizedGlass = ['sidebar', 'composer']
+export const sizedGlass = ['sidebar', 'field', 'sheet']

@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { paneBlur, sizedGlass } from '../fixtures/dock-glass'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -173,7 +174,7 @@ test.describe('at 1x', () => {
     test(`every pane is the final glass in the ${theme} theme`, async ({ page }) => {
       await page.setViewportSize({ width: 1100, height: 760 })
       await openConversation(page, theme)
-      const composer = page.locator('[data-region="composer"]'),
+      const composer = page.locator('[data-region="composer"] > [data-glass="field"]'),
         toolbar = page.locator('[data-region="toolbar"] [data-glass="bar"]').first()
       await expect(composer).toHaveAttribute('data-refracting', 'true')
       await expect(toolbar).toHaveAttribute('data-refracting', 'true')
@@ -188,10 +189,7 @@ test.describe('at 1x', () => {
       await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
       const dialog = page.getByRole('dialog')
       await expect(dialog).toHaveAttribute('data-refracting', 'true')
-      evidence[`sheet-${theme}`] = await expectFinalGlass(page, dialog, theme, true, {
-        blur: '32px',
-        tint: theme === 'light' ? 0.5 : 0.74,
-      })
+      evidence[`sheet-${theme}`] = await expectFinalGlass(page, dialog, theme, true)
     })
 })
 
@@ -231,7 +229,7 @@ async function scrolling(page: Page, mode: 'none' | 'fallback' | 'final') {
     document.documentElement.dataset.backdrop = 'aurora'
     if (mode === 'none') document.documentElement.dataset.opaque = 'true'
   }, mode)
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   if (mode === 'none') await expect(composer).toHaveCSS('backdrop-filter', 'none')
   else await expect(composer).toHaveAttribute('data-refracting', 'true')
   await page.waitForTimeout(600)
@@ -470,7 +468,7 @@ test('the settings, chat and connection pages in final glass', async () => {
       .evaluate((log) => (log.scrollTop -= 90))
     await shoot('chat')
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     await shoot('settings')
     success = true
   } finally {

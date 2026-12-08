@@ -8,6 +8,7 @@ import {
   yukiFixture,
   waitForAcceptedMessage,
 } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 async function send(page: Page, text: string) {
   await page.keyboard.press('ControlOrMeta+N')
@@ -47,7 +48,7 @@ test('two equally named real roles send to their own original Main and recover s
     await pairUI(page, first.base, await first.code())
     await send(page, '第一個角色的原始訊息')
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '所有 Yuki', exact: true }).click()
+    await category(page, '所有 Yuki').click()
     await page.getByRole('button', { name: '連接…', exact: true }).click()
     await pairUI(page, second.base, await second.code())
     await expect(

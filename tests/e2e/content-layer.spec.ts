@@ -29,7 +29,8 @@ const survey = (page: Page) =>
     ]
       .filter(visible)
       .map((element) => {
-        const style = getComputedStyle(element)
+        // A field is drawn by the glass around it (meniscus-glass's TextField, TextArea).
+        const style = getComputedStyle(element.closest('.meniscus-glass-field') ?? element)
         return {
           name: `${element.tagName.toLowerCase()} ${name(element)}`,
           radius: style.borderTopLeftRadius,
@@ -53,8 +54,7 @@ const survey = (page: Page) =>
       .map((element) => ({
         name: name(element),
         marker: getComputedStyle(element).listStyleType,
-        drawn: getComputedStyle(element, '::before').content,
-        row: !!element.closest('[data-disclosure="row"]'),
+        drawn: !!element.querySelector(':scope > svg'),
       }))
     const overflowing = [...document.querySelectorAll<HTMLElement>('button')]
       .filter(visible)
@@ -80,7 +80,9 @@ test('settings draw every field, check box and disclosure one way', async () => 
     const page = await app.firstWindow()
     await pairUI(page, rig.base, await rig.code())
     await page.keyboard.press('ControlOrMeta+,')
-    const tabs = page.getByRole('tablist', { name: '設定分類', exact: true }).getByRole('tab')
+    const tabs = page
+      .getByRole('navigation', { name: '設定分類', exact: true })
+      .locator('button:not([aria-haspopup])')
     // Settings open on the shortcut's round trip through Main; read its tabs once they are there,
     // or a fast reader surveys none of them (seen on the macOS CI runner).
     await expect(tabs.first()).toBeVisible()
@@ -115,7 +117,7 @@ test('settings draw every field, check box and disclosure one way', async () => 
     const add = page.getByRole('button', { name: '新增連接', exact: true })
     expect(
       await add.evaluate(
-        (button) => button.closest('[data-settings-row]')?.textContent?.trim().length ?? 0,
+        (button) => button.closest('[role="group"]')?.textContent?.trim().length ?? 0,
       ),
     ).toBeGreaterThan('新增連接'.length)
 
@@ -141,12 +143,13 @@ test('settings draw every field, check box and disclosure one way', async () => 
     expect(fields.filter((field) => field.clipped)).toEqual([])
     // C2: check boxes are drawn by the app, one way, never the browser's own square.
     const boxes = all.flatMap(([, page]) => page.boxes)
-    for (const box of boxes) expect(`${box.drawn} | ${box.radius}`, box.name).toBe('none | 5px')
-    // C3: every disclosure is opened by the same drawn arrow, never the browser's own marker.
-    const summaries = all.flatMap(([, page]) => page.summaries).filter((summary) => !summary.row)
+    for (const box of boxes) expect(`${box.drawn} | ${box.radius}`, box.name).toBe('none | 4px')
+    // C3: every disclosure is opened by the same drawn chevron, never the browser's own marker.
+    const summaries = all.flatMap(([, page]) => page.summaries)
     expect(summaries.length).toBeGreaterThan(2)
-    expect(new Set(summaries.map((summary) => `${summary.marker} | ${summary.drawn}`)).size).toBe(1)
-    expect(summaries[0]!.marker).toBe('none')
+    expect(new Set(summaries.map((summary) => `${summary.marker} | ${summary.drawn}`))).toEqual(
+      new Set(['none | true']),
+    )
     // C4: no button's words run past its edge.
     expect(
       all.flatMap(([where, page]) => page.overflowing.map((name) => `${where}: ${name}`)),

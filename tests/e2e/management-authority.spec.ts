@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Me, Profile } from '../../src/shared/api'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
 import { activeCharacterName } from '../fixtures/active-character'
-import { navigate } from '../fixtures/navigation'
+import { navigate, category } from '../fixtures/navigation'
 
 test('a paired ordinary person keeps personal tools while shared management is read only', async () => {
   test.setTimeout(120000)
@@ -58,7 +58,7 @@ test('a paired ordinary person keeps personal tools while shared management is r
     await navigate(page, '這台電腦')
     await expect(page.getByRole('button', { name: '前往設定', exact: true })).toBeVisible()
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '這台電腦', exact: true }).click()
+    await category(page, '這台電腦').click()
     await expect(page.getByText(/讓 .* 使用這台電腦的命令、檔案與已安裝程式/)).toBeVisible()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await navigate(page, '桌面對話')

@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 
@@ -53,7 +54,7 @@ test('controls are quiet at rest and turn to glass only while held', async ({ pa
       .count(),
   }
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=settings')
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   await page.waitForTimeout(500)
   Object.assign(counts, { settings: await resting(page) })
   evidence.resting = counts

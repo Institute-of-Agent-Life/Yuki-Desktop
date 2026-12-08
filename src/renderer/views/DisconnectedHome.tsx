@@ -68,12 +68,8 @@ export function DisconnectedHome({
           <Button variant="primary" size="large" onClick={connect}>
             {t('home:connect')}
           </Button>
-          <Button onClick={deploy}>
-            {t('home:deploy')}
-          </Button>
-          <Button onClick={deployRemote}>
-            {t('remoteDeploy:deploy')}
-          </Button>
+          <Button onClick={deploy}>{t('home:deploy')}</Button>
+          <Button onClick={deployRemote}>{t('remoteDeploy:deploy')}</Button>
         </div>
         <p className={styles.hint}>{t('home:hint')}</p>
         <Button variant="plain" onClick={help}>

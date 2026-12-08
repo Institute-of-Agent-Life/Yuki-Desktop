@@ -79,6 +79,11 @@
     opacity: 1;
   }
 }
+/* An icon button is a symbol in the quieter ink, as a toolbar's are, not the accent of a plain
+   button's label. The package's rules come later in the page: this names both to win. */
+.icon:global(.meniscus-glass-button[data-variant]) {
+  color: var(--text-secondary);
+}
 /* A toolbar's capsule keeps the window from being dragged by its gaps. */
 .capsule {
   position: relative;

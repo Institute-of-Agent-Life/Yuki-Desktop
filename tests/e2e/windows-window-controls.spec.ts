@@ -7,6 +7,7 @@ import { pairUI } from '../fixtures/backend'
 import { launchShell } from '../fixtures/shell-app'
 import { windowsFileDialogOwner } from '../fixtures/windows-file-dialog'
 import { nativeWindowsControls, captionContrast } from '../fixtures/windows-window-controls'
+import { category } from '../fixtures/navigation'
 
 test('Windows native caption stays legible through Settings themes and actual maximize and restore buttons', async () => {
   test.skip(process.platform !== 'win32', 'Requires an actual Windows interactive desktop')
@@ -37,7 +38,7 @@ test('Windows native caption stays legible through Settings themes and actual ma
       20000,
     )
     await page.keyboard.press('Control+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const owner = await windowsFileDialogOwner(app)
     expect(owner.processId).toBe(pid)
     expect(owner.executable).toBe(process.env.YUKI_ELECTRON_EXECUTABLE)

@@ -26,7 +26,7 @@ test('long original Agent names, paths and grouped controls wrap within wide and
     expect(
       await page.locator('main').evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1)
-    const rows = await page.locator('[class*="rowValue"]').evaluateAll((nodes) =>
+    const rows = await page.locator('.meniscus-glass-settings-control').evaluateAll((nodes) =>
       nodes.map((node) => {
         const controls = node.getBoundingClientRect()
         const label = node.previousElementSibling! as HTMLElement

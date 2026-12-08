@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { pairUI, systemOpaque, yukiFixture } from '../fixtures/backend'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 // The SSH entry, "Deploy to my server" and the connection-method dialog are the same welcome
 // card, form fields, settings rows and dialog as deploying on this computer. Screenshots in light
@@ -15,7 +16,7 @@ const looks = [
 
 async function look(page: Page, value: (typeof looks)[number]) {
   await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   await page
     .getByRole('radio', { name: value.theme === 'dark' ? '深色' : '淺色', exact: true })
     .click()
@@ -74,7 +75,7 @@ for (const value of looks) {
       await page.getByRole('button', { name: '返回', exact: true }).click()
       await pairUI(page, rig.base, await rig.code())
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '連線', exact: true }).click()
+      await category(page, '連線').click()
       const row = page.getByRole('button', { name: '更改…', exact: true })
       await row.scrollIntoViewIfNeeded()
       await shot(page, '4-settings')

@@ -14,3 +14,10 @@ export async function sidebar(page: Page) {
 export async function navigate(page: Page, name: string | RegExp) {
   await (await sidebar(page)).getByRole('button', { name, exact: true }).click()
 }
+
+/** A category of the settings' sidebar (a row of the navigation named 設定分類), by its name. */
+export function category(page: Page, name: string | RegExp) {
+  return page
+    .getByRole('navigation', { name: /^(設定分類|设置分类|Settings Categories)$/ })
+    .getByRole('button', { name, exact: typeof name === 'string' })
+}

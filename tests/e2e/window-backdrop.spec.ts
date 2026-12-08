@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
 import { dockGlass } from '../fixtures/dock-glass'
 import { contentSize } from '../fixtures/visual'
+import { category, sidebar } from '../fixtures/navigation'
 import { throughGlass } from '../fixtures/frost'
 import { picture, type Picture } from '../fixtures/pictures'
 
@@ -40,21 +41,14 @@ test.afterAll(async () => {
 const frostSelector =
   '[data-frost], [data-frost-children] > :not([data-frost-children], [data-glass], dialog, [popover])'
 
-/** Opens the sidebar where a small screen has folded it away over the page. */
-async function sidebarShown(page: Page) {
-  const toggle = page.locator('[data-region="toolbar"] [data-toggle="sidebar"]')
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
-  await expect(page.locator('[data-region="sidebar"]')).toHaveAttribute('data-pane-open', 'true')
-}
 async function nav(page: Page, label: string) {
   if (await page.locator('#settings-panel').count())
     await page.getByRole('button', { name: '返回', exact: true }).click()
-  await sidebarShown(page)
-  await page.locator('[data-region="sidebar"]').getByText(label, { exact: true }).first().click()
+  await (await sidebar(page)).getByText(label, { exact: true }).first().click()
 }
 async function settings(page: Page, tab: string) {
   if (!(await page.locator('#settings-panel').count())) await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: tab, exact: true }).click()
+  await category(page, tab).click()
 }
 
 /** Until nothing scrolls or animates. */
@@ -367,16 +361,12 @@ function difference(
 async function glassDraws(page: Page) {
   const pieces = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('[data-glass]')]
-      .filter((node) => ['sidebar', 'toolbar', 'composer', 'send'].includes(node.dataset.glass!))
+      // The sidebar, the toolbar's capsules (bar), the composer's field and its send button.
+      .filter((node) => ['sidebar', 'bar', 'field', 'send'].includes(node.dataset.glass!))
       // Glass (a flush sidebar off macOS is a fill).
       .filter((node) => getComputedStyle(node).backdropFilter !== 'none')
       // Shown: not a sidebar folded away over the page.
-      .filter(
-        (node) =>
-          node.checkVisibility() &&
-          !node.closest('[inert], [data-pane-open="false"]') &&
-          node.dataset.paneOpen !== 'false',
-      )
+      .filter((node) => node.checkVisibility() && !node.closest('[inert], [data-open="false"]'))
       .map((node) => {
         const r = node.getBoundingClientRect()
         return {
@@ -633,7 +623,9 @@ for (const [scale, kind, theme] of [
         record.gap = strip
         expect.soft(strip, 'the gap around the sidebar is the picture').toBeLessThan(3)
         const sidebar = await dockGlass(page.locator('[data-glass="sidebar"]').first()),
-          composer = await dockGlass(page.locator('[data-glass="composer"]').first())
+          composer = await dockGlass(
+            page.locator('[data-region="composer"] [data-glass="field"]').first(),
+          )
         record.rims = { sidebar: sidebar.rim, composer: composer.rim }
         expect.soft(sidebar.rim?.edge ?? 0, 'a huge pane draws no rim').toBe(0)
         expect.soft(composer.rim?.edge ?? 0, 'the composer draws its rim').toBeGreaterThan(0)

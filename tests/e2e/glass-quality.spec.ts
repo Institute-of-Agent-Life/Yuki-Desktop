@@ -44,7 +44,7 @@ test('resting bubbles are shaped by their radius, and lit glass has its light at
   expect(shape.surface).toBe(shape.bubble)
   // 2, as revised by the 液态玻璃组件统一 task book: the rim's map is drawn at the display's own
   // pixels, so the rim stays smooth on Retina screens at any size.
-  const lit = page.locator('[data-region="composer"]')
+  const lit = page.locator('[data-region="composer"] > [data-glass="field"]')
   await expect(lit).toHaveAttribute('data-refracting', 'true')
   const resolution = await lit.evaluate(async (element) => {
     const id = getComputedStyle(element).backdropFilter.match(
@@ -102,7 +102,7 @@ test('resting bubbles are shaped by their radius, and lit glass has its light at
 
 test('floating panes blur before they bend, never disperse, and draw no ring', async ({ page }) => {
   await openConversation(page)
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   await expect(composer).toHaveAttribute('data-refracting', 'true')
   // 4, as revised by the final glass: the blur comes first, so its soft shapes melt in the bend.
   const filter = await composer.evaluate((element) => getComputedStyle(element).backdropFilter)
@@ -176,24 +176,26 @@ test('a floating pane lets the backdrop through', async ({ page }) => {
       )
     }, theme)
     await page.mouse.move(10, 700)
-    await expect(page.locator('[data-region="composer"]')).toHaveAttribute(
+    await expect(page.locator('[data-region="composer"] > [data-glass="field"]')).toHaveAttribute(
       'data-refracting',
       'true',
     )
     // The glass bends in as it appears; it is measured once it has fully.
     await expect
       .poll(() =>
-        page.locator('[data-region="composer"]').evaluate(async (element) => {
-          const id = getComputedStyle(element).backdropFilter.match(/#(meniscus-glass-\d+)/)![1]!
-          const scale = () =>
-            document.getElementById(id)!.querySelector('feDisplacementMap')!.getAttribute('scale')
-          const first = scale()
-          await new Promise((resolve) => setTimeout(resolve, 100))
-          return first === scale()
-        }),
+        page
+          .locator('[data-region="composer"] > [data-glass="field"]')
+          .evaluate(async (element) => {
+            const id = getComputedStyle(element).backdropFilter.match(/#(meniscus-glass-\d+)/)![1]!
+            const scale = () =>
+              document.getElementById(id)!.querySelector('feDisplacementMap')!.getAttribute('scale')
+            const first = scale()
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            return first === scale()
+          }),
       )
       .toBe(true)
-    const seen = await through(page, '[data-region="composer"]')
+    const seen = await through(page, '[data-region="composer"] > [data-glass="field"]')
     evidence[`composer-${theme}`] = seen
     // 8: the grid behind still shows through the clear middle.
     expect(seen.contrast).toBeGreaterThanOrEqual(least)
@@ -231,7 +233,7 @@ test('dark glass does not darken what lies behind it', async ({ page }) => {
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
     }, shot.toString('base64'))
   }
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   // Over the page itself, which the Dock's dark tone (20 + 0.67·B) lifts; over a bright backdrop
   // it darkens it, as the Dock's does (meniscus-glass: dock.ts).
   for (const backdrop of ['plain']) {
@@ -271,7 +273,7 @@ for (const scale of [1, 2])
         root.dataset.material = 'vibrancy'
       })
       await page.mouse.move(5, 5)
-      const composer = page.locator('[data-region="composer"]')
+      const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
       await expect(composer).toHaveAttribute('data-refracting', 'true')
       await page.waitForTimeout(500)
       const box = (await composer.boundingBox())!

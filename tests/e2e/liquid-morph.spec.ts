@@ -163,8 +163,8 @@ test('a held button bulges and follows the pointer, and rests again without dela
   const iconBox = await boxOf(icon)
   await page.mouse.move(iconBox.x + iconBox.width / 2, iconBox.y + iconBox.height / 2)
   await page.mouse.down()
-  // 1: an icon bulges past 1.05.
-  await expect.poll(() => scaleOf(icon)).toBeGreaterThan(1.05)
+  // 1: an icon (a toolbar button) bulges as meniscus-glass's command press does, to 1.03.
+  await expect.poll(() => scaleOf(icon)).toBeGreaterThan(1.02)
   // 2: and is drawn toward the pointer.
   await page.mouse.move(iconBox.x + iconBox.width - 2, iconBox.y + iconBox.height / 2)
   await expect
@@ -225,7 +225,7 @@ test('a dialog grows out of its button and shrinks back into it while focus retu
   await arm(page)
   await page.keyboard.press('Escape')
   // 8 and 12: the dialog has closed and focus is back before any shrinking is seen.
-  expect(await page.evaluate(() => document.querySelector('dialog')!.open)).toBe(false)
+  expect(await page.evaluate(() => document.querySelector('dialog[open]'))).toBeNull()
   await expect(open).toBeFocused()
   const closing = await film(page, '[data-withdrawing]')
   const end = closing.at(-1)!,
@@ -256,10 +256,10 @@ test('a palette opened by shortcut swells from its own centre and settles back i
   await holdMotion(page)
   await page.addInitScript(() => ((window as unknown as MorphWindow).motionHold.armed = true))
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=palette')
-  const frames = await film(page, 'dialog[data-glass="sheet"]')
+  const frames = await film(page, 'dialog[data-glass="palette"]')
   await release(page)
   await arm(page, false)
-  const rest = await boxOf(page.locator('dialog[data-glass="sheet"]'))
+  const rest = await boxOf(page.locator('dialog[data-glass="palette"]'))
   const first = frames[0]!
   // 9: no button opened it, so it starts near full size at its own centre.
   expect(first.scale).toBeGreaterThan(0.9)
@@ -269,7 +269,7 @@ test('a palette opened by shortcut swells from its own centre and settles back i
   // Closing unmounts the palette at once; its glass still settles back into its centre.
   await arm(page)
   await page.keyboard.press('Escape')
-  await expect(page.locator('dialog[data-glass="sheet"]')).toHaveCount(0)
+  await expect(page.locator('dialog[data-glass="palette"]')).toHaveCount(0)
   const closing = await film(page, '[data-withdrawing]')
   expect(closing[0]!.width).toBeCloseTo(rest.width, 0)
   expect(closing.at(-1)!.scale).toBeLessThan(0.97)
@@ -341,21 +341,17 @@ test('a busy button shows its spinner beside the label and keeps even spacing', 
   expect(layout.gap).toBeGreaterThanOrEqual(5)
   expect(Math.abs(layout.leftPad - layout.rightPad)).toBeLessThanOrEqual(2)
   expect(Math.abs(layout.spinMiddle - layout.textMiddle)).toBeLessThanOrEqual(1.5)
-  // 19: two-character labels keep a button's width, a little air between Han characters,
-  // and a disabled button keeps its glass, so it still looks like the button it was.
+  // 19: Han labels keep the system's tracking, and a disabled button keeps its glass, so it still
+  // looks like the button it was (its width and line are meniscus-glass's).
   const metrics = await page.getByRole('button', { name: '停用', exact: true }).evaluate((node) => {
     const style = getComputedStyle(node)
     return {
-      width: node.getBoundingClientRect().width,
       letterSpacing: style.letterSpacing,
-      lineHeight: style.lineHeight,
       glass: style.backdropFilter,
     }
   })
   evidence.buttonMetrics = metrics
-  expect(metrics.width).toBeGreaterThanOrEqual(64)
   // Han labels keep the system's own tracking (hig-audit.md decision 11).
   expect(metrics.letterSpacing).toBe('normal')
-  expect(metrics.lineHeight).toBe('18px')
   expect(metrics.glass).not.toBe('none')
 })

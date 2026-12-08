@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { randomUUID } from 'node:crypto'
 import { paneBlur } from '../fixtures/dock-glass'
 import { expect, test } from '@playwright/test'
@@ -49,7 +50,7 @@ test('frosted workspace keeps its paper, floating controls, real receipts and dr
     const link = await fetch(base + '/__test/link-code', { method: 'POST' })
     expect(link.ok).toBe(true)
     await pairUI(page, base, ((await link.json()) as { code: string }).code, '霜面桌面驗證', 20000)
-    const composer = page.locator('[data-region="composer"]:visible'),
+    const composer = page.locator('[data-region="composer"]:visible > [data-glass="field"]'),
       input = composer.getByRole('textbox')
     const marker = randomUUID()
     const text =
@@ -85,7 +86,7 @@ test('frosted workspace keeps its paper, floating controls, real receipts and dr
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await contentSize(app, page, sizes[0]![0]!, sizes[0]![1]!)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()
@@ -145,8 +146,8 @@ test('frosted workspace keeps its paper, floating controls, real receipts and dr
         expect(geometry.bottom).toBeCloseTo(14, 0)
         expect(geometry.toolbarPosition).toBe('absolute')
         expect(geometry.toolbarHeight).toBe(52)
-        // macOS 26's toolbar glass: 36pt.
-        expect(geometry.capsuleHeight).toBe(36)
+        // A toolbar's capsule: meniscus-glass's group, 32pt on the Mac.
+        expect(geometry.capsuleHeight).toBe(32)
         expect(geometry.logPadding).toBeGreaterThanOrEqual(geometry.footerHeight + 26)
         expect(geometry.htmlWidth).toBe(geometry.viewport)
         if (geometry.opaque === 'true') expect(geometry.filter).toBe('none')

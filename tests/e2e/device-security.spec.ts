@@ -13,9 +13,10 @@ import { forwardProxy } from '../fixtures/forward-proxy'
 import type { Me } from '../../src/shared/api'
 import type { components } from '../../src/shared/contract.gen'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 async function security(page: Page) {
   await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: '裝置', exact: true }).click()
+  await category(page, '裝置').click()
   await expect(page.getByRole('button', { name: '產生綁定碼', exact: true })).toBeEnabled()
   await expect(page.getByRole('heading', { name: '登入的裝置', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '重新讀取裝置', exact: true })).toHaveCount(0)
@@ -592,7 +593,7 @@ test('device and one-time-code sheets keep actual controls reachable in four the
     await security(page)
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await contentSize(app, page, 1440, 900)
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()
@@ -604,7 +605,7 @@ test('device and one-time-code sheets keep actual controls reachable in four the
         const toggle = page.getByRole('switch', { name: label, exact: true })
         if ((await toggle.getAttribute('aria-checked')) !== String(value)) await toggle.click()
       }
-      await page.getByRole('tab', { name: '裝置', exact: true }).click()
+      await category(page, '裝置').click()
       for (const [width, height] of [
         [1440, 900],
         [1100, 760],

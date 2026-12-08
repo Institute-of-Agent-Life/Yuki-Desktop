@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -412,7 +413,7 @@ test('glass edges in the real app', async () => {
     // The theme is chosen in Appearance, as a person would: the page does not hear a preference
     // written behind its back once it has saved its own.
     const appearance = async (theme: 'light' | 'dark') => {
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radiogroup', { name: '主題', exact: true })
         .getByRole('radio', { name: theme === 'dark' ? '深色' : '淺色', exact: true })
@@ -430,7 +431,7 @@ test('glass edges in the real app', async () => {
         }
         await shoot(
           page,
-          page.locator('[data-region="composer"]'),
+          page.locator('[data-region="composer"] > [data-glass="field"]'),
           `composer-${background}-${theme}`,
         )
         await shoot(
@@ -460,7 +461,7 @@ test('glass edges in the real app', async () => {
       await shoot(page, thumb, `slider-held-${theme}`)
       await page.mouse.up()
       await page.waitForTimeout(600)
-      await page.getByRole('tab', { name: '連線', exact: true }).click()
+      await category(page, '連線').click()
       await page.getByRole('button', { name: '登出…', exact: true }).click()
       const dialog = page.getByRole('dialog')
       if (opaque) await expect(dialog).toBeVisible()
@@ -476,7 +477,7 @@ test('glass edges in the real app', async () => {
       await expect(dialog).toBeHidden()
     }
 
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const lineart = join(test.info().outputPath(), 'lineart.png')
     await writeFile(lineart, await picture(page, 'lineart'))
     await answerWith(app, lineart)

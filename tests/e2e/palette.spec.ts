@@ -1,4 +1,4 @@
-import { navigate } from '../fixtures/navigation'
+import { navigate, category } from '../fixtures/navigation'
 import { activeCharacterName } from '../fixtures/active-character'
 import { crashElectron } from '../fixtures/electron-process'
 import { captureViewport, contentSize } from '../fixtures/visual'
@@ -91,7 +91,7 @@ test('palette searches only actual loaded entries and exact-event verification n
     await navigate(page, '桌面對話')
     palette = await open(page, 'QQ 原入口')
     const original = palette.dialog.locator(
-      `[data-item-id="message/${source.conversation_id}/${source.event_id}"]`,
+      `[data-id="message/${source.conversation_id}/${source.event_id}"]`,
     )
     await original.hover()
     await expect(original).toHaveAttribute('aria-selected', 'true')
@@ -151,9 +151,9 @@ test(
       await page.keyboard.press('ControlOrMeta+2')
       await expect(page.getByRole('button', { name: /原工作整合測試/ }).first()).toBeVisible()
       let palette = await open(page, '原工作整合測試')
-      const work = palette.dialog.locator('[role="option"][data-item-id^="work/"]')
+      const work = palette.dialog.locator('[role="option"][data-id^="work/"]')
       await expect(work).toHaveCount(1)
-      await expect(work).toHaveAttribute('data-item-id', `work/${receipt.work.work_id}`)
+      await expect(work).toHaveAttribute('data-id', `work/${receipt.work.work_id}`)
       await work.hover()
       await page.keyboard.press('ControlOrMeta+Enter')
       await expect(
@@ -168,11 +168,9 @@ test(
       await page.keyboard.press('ControlOrMeta+4')
       await expect(page.getByRole('button', { name: /same\s*\.md/ }).first()).toBeVisible()
       palette = await open(page, 'same.md')
-      let files = palette.dialog.locator('[role="option"][data-item-id^="file/"]')
+      let files = palette.dialog.locator('[role="option"][data-id^="file/"]')
       await expect(files).toHaveCount(2)
-      const ids = await files.evaluateAll((rows) =>
-        rows.map((row) => row.getAttribute('data-item-id')),
-      )
+      const ids = await files.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-id')))
       expect(new Set(ids).size).toBe(2)
       await files.first().hover()
       await page.keyboard.press('Enter')
@@ -181,7 +179,7 @@ test(
         page.getByText(/Original immutable content|Different immutable content/).first(),
       ).toBeVisible()
       palette = await open(page, 'same.md')
-      files = palette.dialog.locator('[role="option"][data-item-id^="file/"]')
+      files = palette.dialog.locator('[role="option"][data-id^="file/"]')
       await files.first().hover()
       await page.keyboard.press('ArrowDown')
       await page.keyboard.press('ControlOrMeta+Enter')
@@ -256,7 +254,7 @@ test('palette navigation preserves the original unsaved prompt guard', async () 
     await open(page, '開啟設定')
     await page.keyboard.press('Enter')
     await guard.getByRole('button', { name: '不儲存', exact: true }).click()
-    await expect(page.getByRole('tab', { name: '一般', exact: true })).toBeVisible()
+    await expect(category(page, '一般')).toBeVisible()
     success = true
   } finally {
     await crashElectron(app).catch(() => {})
@@ -281,7 +279,7 @@ test('palette geometry, keyboard focus and footer remain usable across themes, s
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await contentSize(app, page, 1440, 900)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()
@@ -307,7 +305,8 @@ test('palette geometry, keyboard focus and footer remain usable across themes, s
         const palette = await open(page)
         await expect(palette.dialog).toHaveCSS('width', '640px')
         await expect(palette.dialog).toHaveCSS('top', height < 600 ? '16px' : '120px')
-        await expect(palette.input).toHaveCSS('height', '44px')
+        // The search field is the palette's row of 52pt (meniscus-glass's Spotlight).
+        await expect(palette.input.locator('..')).toHaveCSS('height', '52px')
         await expect(
           palette.dialog.getByText('只搜尋這台電腦已載入的內容', { exact: true }),
         ).toBeInViewport()

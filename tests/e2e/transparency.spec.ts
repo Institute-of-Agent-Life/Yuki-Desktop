@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -52,7 +53,7 @@ const variable = (page: Page) =>
 async function openAppearance(page: Page) {
   await page.setViewportSize({ width: 1100, height: 760 })
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=settings')
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   return page.getByRole('slider', { name: '透明度', exact: true })
 }
 
@@ -131,7 +132,7 @@ test('keys move the transparency by steps and save each one', async ({ page }) =
   const slider = await openAppearance(page)
   const thumb = slider.locator('[data-glass="slider"]')
   // 8: reached by the keyboard, it shows the ring.
-  await page.getByRole('tab', { name: '外觀', exact: true }).focus()
+  await category(page, '外觀').focus()
   for (
     let tab = 0;
     tab < 12 && !(await slider.evaluate((e) => e === document.activeElement));
@@ -243,7 +244,7 @@ test('an earlier opaque choice is kept, and the window turns its material off on
     // 11, 12: chosen where a person chooses it, in Appearance.
     await expect(page.getByRole('button', { name: '連接已有 Yuki', exact: true })).toBeVisible()
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     for (const value of [0, 35, 0, 100]) {
       await chooseTransparency(page, value)
       await expect

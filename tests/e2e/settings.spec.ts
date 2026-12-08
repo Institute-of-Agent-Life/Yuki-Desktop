@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 test('actual settings paths retain native preferences, timezone, notifications and private diagnostic export', async () => {
   test.setTimeout(120000)
@@ -73,10 +74,7 @@ test('actual settings paths retain native preferences, timezone, notifications a
     )
     await expect(time).toHaveText(expectedTaipei)
     await page.keyboard.press('ControlOrMeta+,')
-    await expect(page.getByRole('tab', { name: '一般', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
+    await expect(category(page, '一般')).toHaveAttribute('aria-current', 'page')
     await expect(page.getByText(trayLabel)).toBeVisible()
     await expect(page.getByRole('switch', { name: trayLabel, exact: true })).toHaveAttribute(
       'aria-checked',
@@ -105,11 +103,15 @@ test('actual settings paths retain native preferences, timezone, notifications a
         ),
       ).toEqual([true, false])
     } else await expect(login).toBeDisabled()
-    await page.getByLabel('時間顯示', { exact: true }).selectOption('system')
-    await page.getByRole('tab', { name: '一般', exact: true }).focus()
+    await page.getByRole('combobox', { name: '時間顯示', exact: true }).selectOption('system')
+    await category(page, '一般').focus()
+    // Arrow keys move along the categories; Enter opens the focused one.
     await page.keyboard.press('ArrowDown')
-    await expect(page.getByRole('tab', { name: '外觀', exact: true })).toBeFocused()
-    await expect(page.getByLabel('時間顯示', { exact: true })).toHaveCount(0)
+    await expect(category(page, '外觀')).toBeFocused()
+    await expect(category(page, '一般')).toHaveAttribute('aria-current', 'page')
+    await page.keyboard.press('Enter')
+    await expect(category(page, '外觀')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('combobox', { name: '時間顯示', exact: true })).toHaveCount(0)
     await page.getByRole('radio', { name: '深色', exact: true }).click()
     // The conversation backdrop is chosen here and shown behind the glass at once.
     const backdrops = page.getByRole('radiogroup', { name: '對話背景', exact: true })
@@ -133,9 +135,9 @@ test('actual settings paths retain native preferences, timezone, notifications a
     await expect(page.locator('html')).toHaveAttribute('data-backdrop', 'aurora')
     await chooseTransparency(page, 0)
     await page.getByRole('switch', { name: '減少動態', exact: true }).click()
-    await page.getByRole('tab', { name: '通知', exact: true }).click()
+    await category(page, '通知').click()
     await page.getByRole('switch', { name: 'Yuki 主動傳來的訊息', exact: true }).click()
-    await page.getByRole('tab', { name: '更新', exact: true }).click()
+    await category(page, '更新').click()
     await expect(page.getByRole('heading', { name: '更新', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     const expectedSystem = await page.evaluate(
@@ -147,7 +149,7 @@ test('actual settings paths retain native preferences, timezone, notifications a
     expect(await time.getAttribute('datetime')).toBe(originalTimestamp)
     await expect(page.getByText(modifierHint, { exact: true })).toBeVisible()
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '進階', exact: true }).click()
+    await category(page, '進階').click()
     await page.getByRole('button', { name: '匯出…', exact: true }).click()
     await expect(page.getByText('診斷記錄已匯出。', { exact: true })).toBeVisible()
     const raw = await readFile(exportPath, 'utf8'),
@@ -230,7 +232,7 @@ test('actual settings paths retain native preferences, timezone, notifications a
     })
     await expect(page.locator('html')).toHaveAttribute('data-backdrop', 'plain')
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     await expect(
       page
         .getByRole('radiogroup', { name: '對話背景', exact: true })
@@ -254,7 +256,7 @@ test('settings categories remain keyboard reachable in all four themes and small
     await page.keyboard.press('ControlOrMeta+,')
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await contentSize(app, page, 1440, 900)
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()
@@ -276,16 +278,16 @@ test('settings categories remain keyboard reachable in all four themes and small
           await expect
             .poll(() => page.evaluate(() => [innerWidth, innerHeight]))
             .toEqual([width, height])
-        for (const category of ['一般', '外觀', '通知', '更新', '所有 Yuki', '進階']) {
-          await page.getByRole('tab', { name: category, exact: true }).click()
-          await expect(page.getByRole('heading', { name: category, exact: true })).toBeVisible()
+        for (const name of ['一般', '外觀', '通知', '更新', '所有 Yuki', '進階']) {
+          await category(page, name).click()
+          await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
           await captureViewport(
             app,
             page,
             test
               .info()
               .outputPath(
-                `${process.platform}-${mode}-settings-${category}-${width}x${height}${viewportMethod === 'electron-device-emulation' ? '-emulated' : ''}.png`,
+                `${process.platform}-${mode}-settings-${name}-${width}x${height}${viewportMethod === 'electron-device-emulation' ? '-emulated' : ''}.png`,
               ),
           )
         }
@@ -417,7 +419,7 @@ test('full-window settings hide the workspace and restore its draft, reader posi
     await page.keyboard.press('ControlOrMeta+,')
     await expect(sidebar).toBeHidden()
     await expect(inspector).toBeHidden()
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
     await expect(page.locator('section[aria-label="設定"] > header > strong')).toHaveText('設定')
     await expect(page.getByRole('button', { name: '側邊欄', exact: true })).toHaveCount(0)
     await captureViewport(app, page, test.info().outputPath('settings-single-navigation.png'))
@@ -435,14 +437,14 @@ test('full-window settings hide the workspace and restore its draft, reader posi
     await expect(page.getByRole('button', { name: '還原版面', exact: true })).toBeVisible()
     await page.keyboard.press('ControlOrMeta+,')
     await expect(sidebar).toBeHidden()
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await expect(page.getByRole('button', { name: '還原版面', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '還原版面', exact: true }).click()
     await page.keyboard.press('ControlOrMeta+,')
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
     await page.keyboard.press('ControlOrMeta+2')
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toHaveCount(0)
     await expect(page.getByRole('tablist', { name: '工作來源', exact: true })).toBeVisible()
     await page.keyboard.press('ControlOrMeta+1')
     await expect(composer).toHaveValue(draft)
@@ -450,7 +452,7 @@ test('full-window settings hide the workspace and restore its draft, reader posi
     const method = await contentSize(app, page, 960, 492)
     await expect(sidebar).toBeHidden()
     await expect(page.getByRole('button', { name: '側邊欄', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('tab', { name: '一般', exact: true })).toBeVisible()
+    await expect(category(page, '一般')).toBeVisible()
     await captureViewport(app, page, test.info().outputPath('settings-small-' + method + '.png'))
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await expect(inspector).toBeVisible()

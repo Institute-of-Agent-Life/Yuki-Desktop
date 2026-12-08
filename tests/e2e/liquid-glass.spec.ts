@@ -96,7 +96,7 @@ test('every floating conversation pane is lit liquid glass', async ({ page }) =>
       window as unknown as { regression: { connection(state: 'online'): void } }
     ).regression.connection('online'),
   )
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   await expectLiquidGlass('composer', composer)
   // Q1 of the 液态玻璃组件统一 task book: bubbles and work cards are content, with no lens: only
   // frosted, by the backdrop blurred once (frosted-bubbles), not a filter of their own.
@@ -175,7 +175,7 @@ test('dialogs, the command palette and controls share the glass without long tas
   await page.mouse.up()
 
   await page.goto(`${regressions}?case=palette`)
-  const palette = page.locator('dialog[data-glass="sheet"]')
+  const palette = page.locator('dialog[data-glass="palette"]')
   await expectLiquidGlass('palette', palette, 'spotlight')
   await page.screenshot({ path: test.info().outputPath('palette.png') })
   await expectSolid(page, palette)
@@ -190,7 +190,7 @@ test('dialogs, the command palette and controls share the glass without long tas
   await page.screenshot({ path: test.info().outputPath('pairing.png') })
 })
 
-test("the floating macOS sidebar is the Dock's glass, untinted; a flush one is not glass", async ({
+test("the floating macOS sidebar is a pane's glass, untinted; a flush one is not glass", async ({
   page,
 }) => {
   await page.goto(`${regressions}?case=settings-transition`)
@@ -202,9 +202,10 @@ test("the floating macOS sidebar is the Dock's glass, untinted; a flush one is n
       const style = getComputedStyle(element)
       return { filter: style.backdropFilter, fill: style.backgroundColor, shadow: style.boxShadow }
     }, platform)
-  // 9: on macOS it floats as the Dock's glass (a little blur, no tint, no shadow).
+  // 9: on macOS it floats as the `sidebar` role's glass (a pane's, blurred by its size: 20pt at a
+  // sidebar's), no tint, no shadow.
   const floating = await glass('darwin')
-  expect(floating.filter).toMatch(/^blur\(2px\)/)
+  expect(floating.filter).toMatch(/^blur\(20px\)/)
   expect(floating.fill).toBe('rgba(0, 0, 0, 0)')
   expect(floating.shadow).toBe('none')
   // On Windows and Linux the sidebar lies flush with the window, divided by a hairline.
@@ -216,7 +217,7 @@ test('no pane disperses, and blue buttons are tinted glass lit like the rest', a
   await page.goto(`${regressions}?case=conversation-glass`)
   await expect(page.getByText('幫我整理一下這週的訪談筆記。', { exact: true })).toBeVisible()
   // Dispersion cost a red and a blue bend on every frame; the Dock parts no colours (measured).
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   await expect(composer).toHaveAttribute('data-refracting', 'true')
   const bubble = page.locator('article[data-event-id="34"] [data-surface="bubble"]')
   const glass = await dockGlass(composer)

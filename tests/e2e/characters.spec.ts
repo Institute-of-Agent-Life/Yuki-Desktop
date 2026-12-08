@@ -1,4 +1,4 @@
-import { navigate, sidebar } from '../fixtures/navigation'
+import { navigate, sidebar, category } from '../fixtures/navigation'
 import { activeCharacterName } from '../fixtures/active-character'
 import { captureViewport, contentSize } from '../fixtures/visual'
 import { expect, test, type Page } from '@playwright/test'
@@ -32,7 +32,7 @@ test('two real roles retain their own drafts, layout, editor and avatar dialogs 
     await pairUI(page, first.base, await first.code())
     const firstName = await activeCharacterName(page)
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     await page.getByRole('radio', { name: '淺色', exact: true }).click()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await contentSize(app, page, 1440, 900)
@@ -253,7 +253,7 @@ test('two real roles retain their own drafts, layout, editor and avatar dialogs 
     await page.getByRole('button', { name: '關閉詳情', exact: true }).click()
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()

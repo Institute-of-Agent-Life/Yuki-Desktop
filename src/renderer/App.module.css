@@ -253,10 +253,28 @@
   width: min(712px, calc(100% - 40px));
 }
 /* On the field's glass (Composer.tsx) what is drafted lies on a line of its own above the text,
-   and an error on one under it. */
-.composer > .field {
+   and an error on one under it. Sized as the composer always was, larger than a form's text area:
+   14pt text on 22pt lines, 7pt around a row of 30pt, in a large rounded rectangle. The package's
+   rules come later in the page: these name both classes to win. */
+.composer > .field:global(.meniscus-glass-field) {
+  --field-line: 22px;
+  align-items: center;
   flex-wrap: wrap;
   row-gap: 0;
+  column-gap: 3px;
+  padding: 7px;
+  border-radius: var(--r-container-l);
+  font-size: 14px;
+}
+.field > textarea {
+  padding-inline: 5px;
+}
+.field > textarea::placeholder {
+  color: var(--text-secondary);
+}
+/* Attach and record: icons alone, in the quieter ink, as toolbar symbols are. */
+.tool:global(.meniscus-glass-button[data-variant]) {
+  color: var(--text-secondary);
 }
 .composerExtras {
   flex-basis: 100%;
@@ -289,11 +307,15 @@
   background: color-mix(in srgb, var(--tinted) 38%, transparent);
 }
 /* The button under it: the place and the press, its arrow drawn by the glass above. */
+.send:global(.meniscus-glass-button) {
+  --button-height: 30px;
+}
 .send svg {
   visibility: hidden;
 }
 .shortcut {
   max-width: 27%;
+  margin-right: 4px;
   color: var(--text-secondary);
   line-height: 28px;
   overflow: hidden;

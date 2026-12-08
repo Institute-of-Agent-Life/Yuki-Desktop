@@ -13,6 +13,7 @@ import {
   yukiFixture,
 } from '../fixtures/backend'
 import { captureWorkspace, contentSize } from '../fixtures/visual'
+import { category } from '../fixtures/navigation'
 
 const detail = (page: Page) => page.getByRole('complementary', { name: '詳情', exact: true })
 const card = (page: Page, id?: string) =>
@@ -109,12 +110,16 @@ test('inline answers and supplements retain distinct multiline drafts, survive a
       name: '補充給：原工作整合測試',
       exact: true,
     })
+    // One line high, a capsule: the glass of meniscus-glass's TextArea around the text.
     expect(
-      await supplement.evaluate((element) => ({
-        height: element.getBoundingClientRect().height,
-        radius: getComputedStyle(element).borderRadius,
-      })),
-    ).toEqual({ height: 28, radius: '18px' })
+      await supplement.evaluate((element) => {
+        const field = element.closest('.meniscus-glass-field')!
+        return {
+          height: field.getBoundingClientRect().height,
+          radius: getComputedStyle(field).borderRadius,
+        }
+      }),
+    ).toEqual({ height: 28, radius: '14px' })
     await supplement.fill('另外保留的補充草稿')
     await supplement.press('Shift+Enter')
     await page.keyboard.insertText('第二行沒有被壓平')
@@ -339,7 +344,7 @@ test('two real roles keep both inline draft scopes separate through actual role 
     await inputs.answer.fill('只有第一角色的原問題草稿')
     await inputs.supplement.fill('只有第一角色的補充')
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '所有 Yuki', exact: true }).click()
+    await category(page, '所有 Yuki').click()
     await page.getByRole('button', { name: '連接…', exact: true }).click()
     await pairUI(page, second.base, await second.code())
     const secondWork = await create(page, second.base)

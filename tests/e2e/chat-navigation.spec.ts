@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
-import { navigate, sidebar } from '../fixtures/navigation'
+import { navigate, sidebar, category } from '../fixtures/navigation'
 
 test('the main chat entry, shortcut and palette return from another actual ingress without losing the desktop draft', async () => {
   test.setTimeout(120000)
@@ -44,9 +44,9 @@ test('the main chat entry, shortcut and palette return from another actual ingre
         await expect(palette).toBeHidden()
       } else {
         await page.keyboard.press('ControlOrMeta+,')
-        await expect(page.getByRole('tab', { name: '一般', exact: true })).toBeVisible()
+        await expect(category(page, '一般')).toBeVisible()
         await page.keyboard.press('ControlOrMeta+1')
-        await expect(page.getByRole('tab', { name: '一般', exact: true })).toBeHidden()
+        await expect(category(page, '一般')).toBeHidden()
       }
       await expect(composer).toBeVisible()
       await expect(composer).toHaveValue(draft)
@@ -56,10 +56,10 @@ test('the main chat entry, shortcut and palette return from another actual ingre
       expect(await currentConnection(page)).toEqual(original)
     }
     await page.keyboard.press('ControlOrMeta+,')
-    await expect(page.getByRole('tab', { name: '一般', exact: true })).toBeVisible()
+    await expect(category(page, '一般')).toBeVisible()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await navigate(page, /^QQ 私聊 ·/)
-    await expect(page.getByRole('tab', { name: '一般', exact: true })).toBeHidden()
+    await expect(category(page, '一般')).toBeHidden()
     await expect(page.locator(`article[data-event-id="${source.event_id}"]`)).toBeVisible()
     await expect(composer).toHaveCount(0)
     await navigate(page, '桌面對話')

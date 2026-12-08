@@ -58,7 +58,7 @@ test('opening full-window settings ends real recording and retains its unsent at
         })
         .toBeGreaterThanOrEqual(1)
       await page.keyboard.press('ControlOrMeta+,')
-      await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+      await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
       await expect(page.getByRole('navigation', { name: '主要導覽', exact: true })).toBeHidden()
       await probe.evaluate((value) => value.ended)
       await page.getByRole('button', { name: '返回', exact: true }).click()

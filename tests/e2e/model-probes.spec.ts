@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 test('draft model listing and probes use the real upstream without saving or counting usage', async () => {
   test.setTimeout(120000)
@@ -23,7 +24,7 @@ test('draft model listing and probes use the real upstream without saving or cou
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     await page.getByRole('button', { name: '新增連接', exact: true }).click()
     await page.getByRole('button', { name: '自訂（OpenAI 相容）', exact: true }).click()
     const sheet = page.getByRole('dialog', { name: '新增連接' }),

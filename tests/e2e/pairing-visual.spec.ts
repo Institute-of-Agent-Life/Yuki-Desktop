@@ -62,14 +62,14 @@ test('first-use artwork, pairing geometry and keyboard flow remain visible at na
     await captureWorkspace(app, page, 'state-onboarding-code', prepare, {
       verify: async () => {
         const input = page.getByLabel('配對連結、綁定碼或完整回覆', { exact: true })
-        await expect(input).toHaveCSS('height', '36px')
+        // Fields and buttons are meniscus-glass's regular size on the Mac: 28pt.
+        await expect(input).toHaveCSS('height', '28px')
         await expect(input).toHaveCSS('font-size', '13px')
-        // A field's own button is a regular control (24pt); the page's actions are large (28pt).
         await expect(page.getByRole('button', { name: '貼上', exact: true })).toHaveCSS(
           'height',
-          '24px',
+          '28px',
         )
-        await expect(page.getByLabel('這台裝置的名稱')).toHaveCSS('height', '36px')
+        await expect(page.getByLabel('這台裝置的名稱')).toHaveCSS('height', '28px')
         await input.press('Tab')
         await expect(page.getByRole('button', { name: '貼上', exact: true })).toBeFocused()
         await page.keyboard.press('Tab')

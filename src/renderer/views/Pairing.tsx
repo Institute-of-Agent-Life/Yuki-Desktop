@@ -256,11 +256,7 @@ export function Pairing({
               <Button variant="primary" size="large" onClick={() => setStep('connect')}>
                 {t('pairing:connectExisting')}
               </Button>
-              {onDeploy && (
-                <Button onClick={onDeploy}>
-                  {t('pairing:deployLocal')}
-                </Button>
-              )}
+              {onDeploy && <Button onClick={onDeploy}>{t('pairing:deployLocal')}</Button>}
               {onSkip && (
                 <Button variant="plain" onClick={onSkip}>
                   {t('pairing:skip')}

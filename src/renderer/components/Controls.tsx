@@ -63,12 +63,27 @@ export function useRefreshing() {
   }
   return [refreshing, refresh] as const
 }
-/** A button that shows only an icon: a toolbar's (on a capsule's glass, drawn on it), named. */
+/**
+ * A button that shows only an icon, named: a toolbar's, with no glass of its own (on a capsule it
+ * is drawn on the capsule's; on frost or a page, it is the icon alone), in the quieter ink.
+ */
 export function IconButton({
   label,
+  className = '',
   ...props
-}: Omit<ComponentProps<typeof Button>, 'kind' | 'aria-label' | 'title'> & { label: string }) {
-  return <Button {...props} kind="toolbar" aria-label={label} title={label} />
+}: Omit<ComponentProps<typeof Button>, 'kind' | 'variant' | 'aria-label' | 'title'> & {
+  label: string
+}) {
+  return (
+    <Button
+      {...props}
+      kind="toolbar"
+      variant="plain"
+      className={`${styles.icon} ${className}`}
+      aria-label={label}
+      title={label}
+    />
+  )
 }
 export function Avatar({
   name,

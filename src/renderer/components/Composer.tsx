@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useId, useLayoutEffect, useState, type ReactNode } from 'react'
 import { ArrowUp, Mic, Plus } from 'lucide-react'
 import { useGlass } from 'meniscus-glass/react'
 import { Button, TextArea } from './Controls'
@@ -46,7 +46,6 @@ export function Composer({
   children?: ReactNode
 }) {
   const { t } = useTranslation(['conversation'])
-  const composer = useRef<HTMLDivElement>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const feedbackId = useId()
@@ -73,7 +72,7 @@ export function Composer({
     }
   }
   return (
-    <div ref={composer} className={styles.composer} data-region="composer">
+    <div className={styles.composer} data-region="composer">
       <TextArea
         className={styles.field}
         start={
@@ -81,6 +80,8 @@ export function Composer({
             <div className={styles.composerExtras}>{children}</div>
             <Button
               kind="round"
+              variant="plain"
+              className={styles.tool}
               aria-label={t('conversation:composer.attach')}
               title={t('conversation:composer.attach')}
               disabled={!onAttach}
@@ -90,6 +91,8 @@ export function Composer({
             </Button>
             <Button
               kind="round"
+              variant="plain"
+              className={styles.tool}
               aria-label={t('conversation:composer.voice')}
               title={t('conversation:composer.voice')}
               disabled={!onRecord}
@@ -106,6 +109,7 @@ export function Composer({
             </small>
             <Button
               kind="round"
+              variant="plain"
               aria-label={t('conversation:composer.send')}
               title={t('conversation:composer.send')}
               className={styles.send}
@@ -170,7 +174,7 @@ export function Composer({
           }
         }}
       />
-      <SendGlass composer={composer} />
+      <SendGlass />
     </div>
   )
 }
@@ -183,13 +187,13 @@ export function Composer({
  * the keyboard; this follows its place in the composer, its press and whether there is something
  * to send.
  */
-function SendGlass({ composer }: { composer: RefObject<HTMLDivElement | null> }) {
+function SendGlass() {
   // A control, drawn with the Dock's own rim width rather than a control's thinner one: it reads
   // as natural on the send button (the owner's choice).
   const glass = useGlass<HTMLSpanElement>({ role: 'control', material: 'macos.dock' })
   useLayoutEffect(() => {
-    const host = composer.current!,
-      circle = glass.ref.current!
+    const circle = glass.ref.current!,
+      host = circle.parentElement!
     const button = host.querySelector<HTMLElement>('[data-send]')!
     const place = () => {
       let left = 0,

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { isolatedDesktop } from '../fixtures/isolated-desktop'
-import { sidebar } from '../fixtures/navigation'
+import { sidebar, category } from '../fixtures/navigation'
 import { chooseTransparency } from '../fixtures/transparency'
 
 // 全局透明磨砂与统一顶部淡出任务书 (2026-11-12), failure cases 1, 5 and 12–14, in a real window:
@@ -78,7 +78,7 @@ test('the real window frosts what lies behind it, and its glass hides what lies 
       )
     const appearance = async (theme: string, material: '透明磨砂' | '不透明') => {
       await page.keyboard.press('Meta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radiogroup', { name: '主題', exact: true })
         .getByRole('radio', { name: theme, exact: true })

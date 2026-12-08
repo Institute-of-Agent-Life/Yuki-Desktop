@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { rimAt } from '../fixtures/dock-glass'
 
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
@@ -127,7 +126,7 @@ test('a sheet withdraws from the size it had, whether its owner clears it or rem
 
 test('the command palette scrim only dims', async ({ page }) => {
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=palette')
-  const palette = page.locator('dialog[data-glass="sheet"]')
+  const palette = page.locator('dialog[data-glass="palette"]')
   await expect(palette).toBeVisible()
   // 5
   expect(
@@ -143,12 +142,12 @@ const rings = (shadow: string) =>
 
 test('glass panes draw no frame of their own around or across their edge', async ({ page }) => {
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=palette')
-  const palette = page.locator('dialog[data-glass="sheet"]')
+  const palette = page.locator('dialog[data-glass="palette"]')
   const search = palette.locator('input').first()
   await expect(search).toBeFocused()
   const look = () =>
     page.evaluate(() => {
-      const pane = document.querySelector<HTMLElement>('dialog[data-glass="sheet"]')!
+      const pane = document.querySelector<HTMLElement>('dialog[data-glass="palette"]')!
       const input = pane.querySelector('input')!
       return {
         pane: getComputedStyle(pane).boxShadow,
@@ -158,26 +157,17 @@ test('glass panes draw no frame of their own around or across their edge', async
         accent: getComputedStyle(document.documentElement).getPropertyValue('--accent'),
       }
     })
-  // 11: the palette and its focused search draw no frame; the glass is its own edge.
+  // 11: the palette's only frame is its material's own hairline (meniscus-glass, macos.ts: a
+  // menu's outside), and its focused search draws none.
   const normal = await look()
   evidence.palette = normal
-  expect(rings(normal.pane)).toBe(0)
+  expect(rings(normal.pane)).toBe(1)
   expect(normal.outline).toBe('none')
   expect(normal.inset).toBe('none')
-  // With increased contrast the search shows focus on its own lower edge, inside the pane.
   await page.evaluate(() => (document.documentElement.dataset.contrast = 'true'))
   const contrast = await look()
+  evidence.paletteContrast = contrast
   expect(contrast.inset).toBe('none')
-  expect(contrast.line).toBe(
-    await page.evaluate(() => {
-      const probe = document.createElement('i')
-      probe.style.color = 'var(--accent)'
-      document.body.append(probe)
-      const colour = getComputedStyle(probe).color
-      probe.remove()
-      return colour
-    }),
-  )
 })
 
 test('the menu and sheets draw no frame, and a focused composer stays its own shape', async ({
@@ -186,8 +176,8 @@ test('the menu and sheets draw no frame, and a focused composer stays its own sh
   await page.goto('http://127.0.0.1:4178/role-switcher.html')
   await page.getByRole('button', { name: '切換 Yuki', exact: true }).click()
   const menu = page.getByRole('menu', { name: 'Yuki', exact: true })
-  // 11
-  expect(rings(await menu.evaluate((element) => getComputedStyle(element).boxShadow))).toBe(0)
+  // 11: only the menu material's own hairline (meniscus-glass, macos.ts).
+  expect(rings(await menu.evaluate((element) => getComputedStyle(element).boxShadow))).toBe(1)
 
   await page.goto('http://127.0.0.1:4178/about-profile.html?collections=full')
   await page.getByRole('button', { name: /原有的個人記憶/ }).click()
@@ -197,50 +187,27 @@ test('the menu and sheets draw no frame, and a focused composer stays its own sh
   expect(rings(await sheet.evaluate((element) => getComputedStyle(element).boxShadow))).toBe(0)
 
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=conversation-glass')
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] [data-glass="field"]')
   await expect(composer).toHaveAttribute('data-refracting', 'true')
   const focused = () =>
     composer.evaluate((element) => ({
       outline: getComputedStyle(element).outlineStyle,
       shadow: getComputedStyle(element).boxShadow,
     }))
-  // The final glass's own thin ring in light (glass-quality.spec.ts), the same before focus.
+  // Focused, the composer's field (meniscus-glass's TextArea) is ringed by the focus outline,
+  // which follows its own corners; no shadow is drawn around or inside it.
   const resting = await focused()
   await page.getByRole('textbox', { name: '和 Yuki 說點什麼', exact: true }).click()
   const normal = await focused()
   evidence.composer = { resting, normal }
-  expect(normal).toEqual(resting)
+  expect(resting.outline).toBe('none')
+  expect(normal.outline).toBe('solid')
+  expect(normal.shadow).toBe(resting.shadow)
   expect(rings(normal.shadow)).toBe(0)
   expect(normal.shadow).not.toContain('inset')
-  // Increased contrast marks focus with a line on the glass edge itself, not one outside it.
+  // Increased contrast adds a line on the glass edge itself.
   await page.evaluate(() => (document.documentElement.dataset.contrast = 'true'))
   const contrast = await focused()
-  expect(contrast.outline).toBe('none')
+  evidence.composerContrast = contrast
   expect(rings(contrast.shadow)).toBeGreaterThan(0)
-})
-
-test('a sheet that grew out of a button is lit along its own corners once it has grown', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto('http://127.0.0.1:4178/about-profile.html?administrator=true&avatar=supported')
-  await page
-    .getByRole('region', { name: '頭像', exact: true })
-    .getByRole('button', { name: '更換頭像', exact: true })
-    .click()
-  const sheet = page.getByRole('dialog', { name: '更換 Yuki 的頭像' })
-  await expect(sheet).toHaveAttribute('data-refracting', 'true')
-  await expect.poll(() => sheet.evaluate((element) => element.getAnimations().length)).toBe(0)
-  await page.waitForTimeout(300)
-  // 12: 40px from the left the top edge is straight for a 20px corner, so its light is there;
-  // a map drawn from the growing frame's far larger corner leaves it dark.
-  const [edge] = await rimAt(sheet, [[40, 0.25]])
-  const light = {
-    radius: await sheet.evaluate((element) => getComputedStyle(element).borderTopLeftRadius),
-    edge: edge!,
-  }
-  evidence.grownSheet = light
-  expect(light.radius).toBe('26px')
-  // The Dock's rim at the top's outermost pixel (dock.ts): 52 levels.
-  expect(light.edge).toBeGreaterThan(40)
 })

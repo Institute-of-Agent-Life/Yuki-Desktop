@@ -1,4 +1,4 @@
-import { navigate, sidebar } from '../fixtures/navigation'
+import { navigate, sidebar, category } from '../fixtures/navigation'
 import { activeCharacterName } from '../fixtures/active-character'
 import { contentSize } from '../fixtures/visual'
 import { expect, test, type Page } from '@playwright/test'
@@ -89,7 +89,7 @@ test('Windows native roles keep original chats, prompt and avatar drafts and col
     await pairUI(page, first.base, await first.code(), 'Windows 原角色一', 20000)
     const firstName = await activeCharacterName(page)
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     await page.getByRole('radio', { name: '淺色', exact: true }).click()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     const singleYuki = page.getByRole('button', { name: '切換 Yuki', exact: true })
@@ -350,7 +350,7 @@ test('Windows native roles keep original chats, prompt and avatar drafts and col
     await save()
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()

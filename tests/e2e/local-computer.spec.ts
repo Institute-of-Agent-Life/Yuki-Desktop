@@ -4,6 +4,7 @@ import type { ConnectorTarget } from '../../src/shared/connector'
 import { activeCharacterName } from '../fixtures/active-character'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
 import { captureViewport, contentSize, workspaceSizes } from '../fixtures/visual'
+import { category } from '../fixtures/navigation'
 
 async function settledTabs(tabs: Locator) {
   await expect
@@ -49,11 +50,8 @@ test('a real paired Desktop opens local computer settings without authorizing or
       })
     }
     await page.getByRole('button', { name: '前往設定', exact: true }).click()
-    await expect(page.getByRole('tab', { name: '這台電腦', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+    await expect(category(page, '這台電腦')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
     await expect(page.getByRole('navigation', { name: '主要導覽', exact: true })).toBeHidden()
     expect(await currentConnection(page)).toMatchObject({
       characterId: connection.characterId,

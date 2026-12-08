@@ -10,6 +10,7 @@ import { captureViewport, contentSize } from '../fixtures/visual'
 import { windowsFileDialogOwner } from '../fixtures/windows-file-dialog'
 import { nativeWindowsControls } from '../fixtures/windows-window-controls'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 test('native work list and inspector preserve step layout, keyboard focus and original work continuation across appearances', async () => {
   test.setTimeout(240000)
@@ -100,7 +101,7 @@ test('native work list and inspector preserve step layout, keyboard focus and or
     for (const mode of ['light', 'dark', 'opaque', 'contrast']) {
       await contentSize(app, page, sizes[0]![0]!, sizes[0]![1]!)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()

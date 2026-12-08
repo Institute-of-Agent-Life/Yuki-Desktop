@@ -11,6 +11,7 @@ import {
   yukiFixture,
 } from '../fixtures/backend'
 import { resources } from '../../src/shared/locales'
+import { category } from '../fixtures/navigation'
 
 /*
  * Desktop in three languages (task book 2026-11-13 §3.4), failure cases written before the code:
@@ -79,8 +80,8 @@ const menuLabels = (app: ElectronApplication) =>
   app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.map((item) => item.label))
 
 async function chooseLanguage(page: Page, label: string, value: string) {
-  await page.getByRole('tab', { name: /^(一般|General)$/ }).click()
-  await page.getByLabel(label, { exact: true }).selectOption(value)
+  await category(page, /^(一般|General)$/).click()
+  await page.getByRole('combobox', { name: label, exact: true }).selectOption(value)
 }
 
 test('switching language relocalizes the running app and keeps time zone, receipts and file names', async () => {
@@ -146,11 +147,10 @@ test('switching language relocalizes the running app and keeps time zone, receip
     // English, live.
     await chooseLanguage(page, '介面語言', 'en')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(page.getByRole('tab', { name: 'General', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-    await expect(page.getByLabel('Interface Language', { exact: true })).toHaveValue('en')
+    await expect(category(page, 'General')).toHaveAttribute('aria-current', 'page')
+    await expect(
+      page.getByRole('combobox', { name: 'Interface Language', exact: true }),
+    ).toHaveValue('en')
     expect(await menuLabels(app)).toEqual(
       darwin
         ? ['Yuki', 'File', 'Edit', 'View', 'Window', 'Help']
@@ -197,7 +197,7 @@ test('switching language relocalizes the running app and keeps time zone, receip
     await page.keyboard.press('ControlOrMeta+,')
     await chooseLanguage(page, 'Interface Language', 'zh-Hans')
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
-    await expect(page.getByRole('tab', { name: '通用', exact: true })).toBeVisible()
+    await expect(category(page, '通用')).toBeVisible()
     expect(await menuLabels(app)).toEqual(
       darwin
         ? ['Yuki', '文件', '编辑', '显示', '窗口', '帮助']

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { isolatedDesktop } from '../fixtures/isolated-desktop'
 import { currentConnection, yukiFixture } from '../fixtures/backend'
 import { fillSsh, sshHost } from '../fixtures/ssh-host'
+import { category } from '../fixtures/navigation'
 
 // Failure cases 22, 23 and 25 and the 3.3 environment steps of the usability task book, against a
 // scripted server: what each step does on failure and on retry. The real installer, images and
@@ -261,7 +262,7 @@ test('deploy to my server: Docker install, image pull and installer failures eac
 
     // Running the deployment again keeps the same owner and the same single connection.
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '連線', exact: true }).click()
+    await category(page, '連線').click()
     await page.getByRole('button', { name: '升級伺服器上的 Yuki', exact: true }).click()
     await expect(page.getByText('伺服器上的 Yuki 已升級', { exact: false })).toBeVisible({
       timeout: 60000,

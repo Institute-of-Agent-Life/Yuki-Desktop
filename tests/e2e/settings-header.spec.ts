@@ -44,7 +44,8 @@ test('the settings title clears the category divider in every language', async (
           }
         ).windowControlsOverlay
         const titlebar = overlay?.visible ? box(overlay.getTitlebarAreaRect()) : null
-        const tabs = document.querySelector('[role="tablist"][aria-orientation="vertical"]')!
+        // The categories' sidebar, beside the pane under the header.
+        const tabs = header.parentElement!.querySelector('nav')!
         return {
           back: box(header.querySelector('button')!),
           title: box(header.querySelector('strong')!),

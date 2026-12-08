@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
 import { captureViewport, contentSize } from '../fixtures/visual'
 import { centerColumnMinimum } from '../../src/main/geometry'
+import { category } from '../fixtures/navigation'
 
 const sidebar = (page: Page) => page.getByRole('separator', { name: '調整側邊欄', exact: true })
 const inspector = (page: Page) => page.getByRole('separator', { name: '調整詳情寬度', exact: true })
@@ -200,7 +201,7 @@ test('small emulated viewport survives capture and keeps actual settings control
       'electron-device-emulation',
     )
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const frame = await captureViewport(
       app,
       page,

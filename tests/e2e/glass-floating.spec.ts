@@ -70,7 +70,7 @@ test('floating pieces are frost or lenses, what lies in the conversation is cont
   // Q3: the lone toolbar controls each sit in a lens capsule.
   const sidebar = page.getByRole('button', { name: '側邊欄', exact: true })
   expect(await sidebar.evaluate((button) => button.parentElement!.getAttribute('data-glass'))).toBe(
-    'toolbar',
+    'bar',
   )
   // 1: a message's actions are frost while shown and draw nothing at rest; a code block's copy
   // button is content, a fill.
@@ -123,7 +123,9 @@ test('the new-messages pill is a lens and notices over the conversation are fros
 // coat: its own filter (blur, lens, rim), no fill of its own.
 test('secondary buttons are small glass, not a white coat (Q2)', async ({ page }) => {
   await page.goto('http://127.0.0.1:4178/components.html')
-  const secondary = page.locator('button.meniscus-glass-button:not([class*="_primary_"])').first()
+  const secondary = page
+    .locator('button.meniscus-glass-button[data-variant="secondary"]:not([data-on-glass])')
+    .first()
   await expect(secondary).toBeVisible()
   const look = await secondary.evaluate((element) => ({
     glass: element.dataset.glass ?? null,

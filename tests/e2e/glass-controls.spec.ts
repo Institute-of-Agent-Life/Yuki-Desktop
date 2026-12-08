@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
@@ -166,7 +167,7 @@ async function coats(page: Page, name: string) {
 async function nav(page: Page, label: string | RegExp) {
   if (await page.locator('#settings-panel').count())
     await page.getByRole('button', { name: '返回', exact: true }).click()
-  const toggle = page.locator('[data-region="toolbar"] [data-toggle="sidebar"]')
+  const toggle = page.locator('[data-region="toolbar"] [aria-controls]')
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
   await page
     .locator('[data-region="sidebar"]')
@@ -176,7 +177,7 @@ async function nav(page: Page, label: string | RegExp) {
 }
 async function settings(page: Page, tab: string) {
   if (!(await page.locator('#settings-panel').count())) await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: tab, exact: true }).click()
+  await category(page, tab).click()
 }
 
 async function choose(app: ElectronApplication, page: Page) {

@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
 import { forwardProxy } from '../fixtures/forward-proxy'
 import { captureViewport, contentSize } from '../fixtures/visual'
+import { category } from '../fixtures/navigation'
 
 const guideFor = (page: Page) => page.locator('details[aria-label="Tailscale 連接說明"]')
 
@@ -115,7 +116,7 @@ test('static Tailscale guidance keeps original pairing, connection errors and th
     const draft = '接入說明往返後仍保留的草稿'
     await composer.fill(draft)
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '連線', exact: true }).click()
+    await category(page, '連線').click()
     // One entry for the address and the way to reach it; the guide lives on its direct side,
     // folded until asked for.
     await expect(page.getByRole('button', { name: '更改…', exact: true })).toHaveCount(1)
