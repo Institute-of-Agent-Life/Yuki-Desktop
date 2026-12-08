@@ -43,7 +43,6 @@ export {
   Toggle,
   Tooltip,
 } from 'meniscus-glass/react'
-export { SelectionPill } from './InteractiveControls'
 
 export type Status = 'running' | 'waiting' | 'done' | 'failed' | 'unknown' | 'offline'
 const statusStyle = (status: Status) => ({ '--status': `var(--status-${status})` }) as CSSProperties

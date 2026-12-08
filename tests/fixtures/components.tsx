@@ -805,7 +805,7 @@ function LensPreview() {
       >
         <span
           ref={glass.ref}
-          data-glass="toolbar"
+          data-glass="bar"
           style={{
             position: 'absolute',
             left: 24,

@@ -96,7 +96,7 @@ test('every glass in the real window bends what lies behind it', async () => {
     effects.capsule = await effect(
       app,
       page,
-      page.locator('[data-region="toolbar"] [data-glass="toolbar"]').first(),
+      page.locator('[data-region="toolbar"] [data-glass="bar"]').first(),
       'capsule',
     )
     // Probes: at body level, in the conversation's content (declared to scroll, not scrolling),

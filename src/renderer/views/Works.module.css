@@ -162,13 +162,6 @@
 .inlineField {
   flex: 1;
   min-width: 0;
-  max-height: 132px;
-  font: 13px/20px var(--font-ui);
-  resize: none;
-}
-.retained .inlineField {
-  width: 100%;
-  min-height: 60px;
 }
 .reply {
   min-width: 0;

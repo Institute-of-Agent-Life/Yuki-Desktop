@@ -108,7 +108,7 @@ test('frosted workspace keeps its paper, floating controls, real receipts and dr
             footer = node.getBoundingClientRect()
           const paper = getComputedStyle(main),
             toolbar = main.querySelector<HTMLElement>('[data-region="toolbar"]')!
-          const glass = toolbar.querySelector<HTMLElement>('[data-glass="toolbar"]')!
+          const glass = toolbar.querySelector<HTMLElement>('[data-glass="bar"]')!
           const log = main.querySelector<HTMLElement>('[role="log"]')!,
             styles = getComputedStyle(node)
           return {

@@ -6,10 +6,6 @@
   font-size: 13px;
   line-height: 20px;
 }
-.guide summary {
-  cursor: pointer;
-  font-weight: 500;
-}
 .body {
   display: flex;
   flex-direction: column;

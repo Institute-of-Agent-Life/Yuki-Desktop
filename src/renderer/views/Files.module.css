@@ -19,11 +19,6 @@
 .inspector details {
   font-size: 12px;
 }
-.inspector summary {
-  cursor: pointer;
-  font-weight: 500;
-  margin-bottom: 8px;
-}
 .list {
   overflow: auto;
   min-height: 0;
@@ -133,10 +128,6 @@
 }
 .info details:first-child {
   margin-top: 0;
-}
-.info summary {
-  cursor: pointer;
-  font-weight: 500;
 }
 .actions {
   display: flex;

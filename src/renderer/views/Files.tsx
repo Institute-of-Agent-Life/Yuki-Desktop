@@ -3,7 +3,14 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Download, FolderOpen, Copy, ArrowUpRight, X } from 'lucide-react'
 import type { DiffRow } from '../../shared/diff'
 import type { ArtifactPage, ArtifactSource, CachedContent, Home } from '../../shared/api'
-import { Banner, Button, EmptyState, IconButton, Segmented } from '../components/Controls'
+import {
+  Banner,
+  Button,
+  Disclosure,
+  EmptyState,
+  IconButton,
+  Segmented,
+} from '../components/Controls'
 import { FileName, FileRow } from '../components/Content'
 import { unwrap } from '../queries/client'
 import { renderCode } from '../text/markdown'
@@ -271,8 +278,7 @@ export function Files({
                 )}
               </div>
               <section className={styles.info} aria-label={t('files:info')}>
-                <details>
-                  <summary>{t('files:details')}</summary>
+                <Disclosure summary={t('files:details')}>
                   <p>
                     <span>{t('files:artifactId')}</span> <code>{selected.artifactId}</code>
                   </p>
@@ -286,7 +292,7 @@ export function Files({
                       ? (item.published_path ?? t('files:notProvided'))
                       : t('files:publishNotRead')}
                   </p>
-                </details>
+                </Disclosure>
                 <div className={styles.actions}>
                   <Button
                     variant="plain"
@@ -313,8 +319,7 @@ export function Files({
                   </IconButton>
                 </div>
                 {!!item?.references.length && (
-                  <details>
-                    <summary>{t('files:sentMessages')}</summary>
+                  <Disclosure summary={t('files:sentMessages')}>
                     {item.references.map((ref) => (
                       <button
                         key={`${ref.ref.event_id}/${ref.ref.part_index}`}
@@ -324,10 +329,9 @@ export function Files({
                         {date(ref.created_at)} · {label(ref)}
                       </button>
                     ))}
-                  </details>
+                  </Disclosure>
                 )}
-                <details>
-                  <summary>{t('files:compareOther')}</summary>
+                <Disclosure summary={t('files:compareOther')}>
                   <p>{t('files:compareNote')}</p>
                   {items
                     .filter(
@@ -355,7 +359,7 @@ export function Files({
                       {t('files:earlier')}
                     </Button>
                   )}
-                </details>
+                </Disclosure>
               </section>
             </div>
           </>
@@ -409,12 +413,11 @@ export function ArtifactInspector({
             content={data}
             open={() => void act(window.yuki.client.openArtifact(id, source).then(unwrap))}
           />
-          <details>
-            <summary>{t('files:details')}</summary>
+          <Disclosure summary={t('files:details')}>
             <code title={source.version}>
               {source.artifactId} · {shortVersion(source.version)}
             </code>
-          </details>
+          </Disclosure>
         </>
       )}
     </div>

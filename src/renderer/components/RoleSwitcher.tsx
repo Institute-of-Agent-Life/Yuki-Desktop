@@ -1,50 +1,14 @@
 import { useTranslation } from '../i18n'
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type HTMLAttributes,
-  type ReactNode,
-} from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { ChevronsUpDown } from 'lucide-react'
 import type { CharacterStatus, Connection, Profile } from '../../shared/api'
 import { characterPresence } from '../../shared/presence'
 import { unwrap } from '../queries/client'
 import { useSessionActive } from '../state/workspace'
 import { CharacterAvatar, CharacterVisuals } from './CharacterAvatar'
-import { useGlass, usePress } from 'meniscus-glass/react'
-import { emerge, withdraw } from 'meniscus-glass'
+import { Menu, MenuItem, MenuSeparator, usePress } from 'meniscus-glass/react'
 import styles from './RoleSwitcher.module.css'
-
-// The menu is glass that grows out of the switcher and shrinks back into it. The motion comes
-// before the glass, so closing copies the glass before the glass is taken down. It lies in the
-// top layer, anchored to the switcher: drawn inside the sidebar, a real window showed nothing of
-// its blur.
-function GlassMenu(props: HTMLAttributes<HTMLDivElement>) {
-  const pane = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const menu = pane.current!
-    menu.showPopover()
-    emerge(menu)
-    return () => withdraw(menu)
-  }, [])
-  const glass = useGlass<HTMLDivElement>({ role: 'menu' })
-  return (
-    <div
-      ref={(node) => {
-        pane.current = node
-        glass.ref.current = node
-      }}
-      data-glass="card"
-      popover="manual"
-      {...props}
-    />
-  )
-}
 
 function Role({
   connection,
@@ -77,27 +41,22 @@ function Role({
   )
   return (
     <CharacterVisuals.Provider value={{ id, name, profile: profile.data }}>
-      <button
-        role="menuitemradio"
-        aria-checked={selected}
-        tabIndex={selected ? 0 : -1}
-        onClick={choose}
+      <MenuItem
+        type="radio"
+        checked={selected}
+        icon={<CharacterAvatar size={32} />}
+        detail={
+          connection.needsPairing
+            ? text('workspace:switcher.needsPairing')
+            : connection.logout
+              ? text('workspace:switcher.logoutPending')
+              : presence.text
+        }
         title={connection.baseUrl}
-        className={styles.role}
+        onSelect={choose}
       >
-        <CharacterAvatar size={32} />
-        <span>
-          <strong>{name}</strong>
-          <small>
-            {connection.needsPairing
-              ? text('workspace:switcher.needsPairing')
-              : connection.logout
-                ? text('workspace:switcher.logoutPending')
-                : presence.text}
-          </small>
-        </span>
-        {selected && <Check size={16} aria-hidden="true" />}
-      </button>
+        {name}
+      </MenuItem>
     </CharacterVisuals.Provider>
   )
 }
@@ -120,40 +79,15 @@ export function RoleSwitcher({
 }) {
   const { t } = useTranslation(['workspace'])
   const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
   const press = usePress<HTMLButtonElement>()
   const description = useId()
-  const anchor = {
-    '--switcher-anchor': `--switcher-${description.replace(/\W/g, '')}`,
-  } as CSSProperties
   const active = useSessionActive()
   const connection = connections.find((item) => item.characterId === selected)
-  const close = () => {
-    setOpen(false)
-    root.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus()
-  }
   useEffect(() => {
     if (!active) setOpen(false)
   }, [active])
-  useEffect(() => {
-    if (!open || !active) return
-    const focusTarget =
-      root.current?.querySelector<HTMLElement>('[aria-checked="true"]') ??
-      root.current?.querySelector<HTMLElement>('[role="menuitemradio"],[role="menuitem"]')
-    focusTarget?.focus()
-    const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [open, active])
   return (
-    <div
-      ref={root}
-      className={styles.switcher}
-      style={anchor}
-      onClick={(event) => event.stopPropagation()}
-    >
+    <div className={styles.switcher} onClick={(event) => event.stopPropagation()}>
       <button
         ref={press}
         type="button"
@@ -171,89 +105,24 @@ export function RoleSwitcher({
         <ChevronsUpDown size={14} aria-hidden="true" />
       </button>
       {open && active && (
-        <GlassMenu
-          role="menu"
-          aria-label="Yuki"
-          className={styles.menu}
-          onBlur={(event) => {
-            // Focus moving to the switcher's own button is that button closing the menu.
-            if (!root.current?.contains(event.relatedTarget)) setOpen(false)
-          }}
-          onKeyDown={(event) => {
-            const buttons = [
-              ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                '[role="menuitemradio"],[role="menuitem"]',
-              ),
-            ]
-            const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              close()
-            }
-            if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-              event.preventDefault()
-              const next =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? buttons.length - 1
-                    : (at + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
-              buttons[next]?.focus()
-            }
-          }}
-        >
+        <Menu label="Yuki" onClose={() => setOpen(false)}>
           {connections.map((connection) => (
             <Role
               key={connection.characterId}
               connection={connection}
               selected={selected === connection.characterId}
-              choose={() => {
-                close()
-                select(connection)
-              }}
+              choose={() => select(connection)}
             />
           ))}
-          {connections.length > 0 && <div role="separator" className={styles.separator} />}
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className={styles.action}
-            onClick={() => {
-              close()
-              onAdd()
-            }}
-          >
-            {t('workspace:switcher.add')}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className={styles.action}
-            onClick={() => {
-              close()
-              onDeploy()
-            }}
-          >
-            {t('workspace:switcher.deploy')}
-          </button>
+          {connections.length > 0 && <MenuSeparator />}
+          <MenuItem onSelect={onAdd}>{t('workspace:switcher.add')}</MenuItem>
+          <MenuItem onSelect={onDeploy}>{t('workspace:switcher.deploy')}</MenuItem>
           {onAbout && connection && (
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className={styles.action}
-              onClick={() => {
-                close()
-                onAbout()
-              }}
-            >
+            <MenuItem onSelect={onAbout}>
               {t('workspace:aboutOf', { name: connection.name })}
-            </button>
+            </MenuItem>
           )}
-        </GlassMenu>
+        </Menu>
       )}
     </div>
   )

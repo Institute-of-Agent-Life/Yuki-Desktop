@@ -1,6 +1,6 @@
 import { ArrowUpRight, Copy } from 'lucide-react'
 import type { ApiReply } from '../../shared/api'
-import { Button } from '../components/Controls'
+import { Button, Disclosure } from '../components/Controls'
 import { unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
 import styles from './TailscaleGuide.module.css'
@@ -16,8 +16,11 @@ export function TailscaleGuide({ onError }: { onError(message: string): void }) 
     void request.then(unwrap).catch((failure: Error) => onError(failure.message))
   }
   return (
-    <details className={styles.guide} aria-label={t('pairing:tailscale.label')}>
-      <summary>{t('pairing:tailscale.summary')}</summary>
+    <Disclosure
+      className={styles.guide}
+      aria-label={t('pairing:tailscale.label')}
+      summary={t('pairing:tailscale.summary')}
+    >
       <div className={styles.body}>
         <p>{t('pairing:tailscale.intro')}</p>
         <ol>
@@ -59,6 +62,6 @@ export function TailscaleGuide({ onError }: { onError(message: string): void }) 
         </ol>
         <p>{t('pairing:tailscale.skip')}</p>
       </div>
-    </details>
+    </Disclosure>
   )
 }

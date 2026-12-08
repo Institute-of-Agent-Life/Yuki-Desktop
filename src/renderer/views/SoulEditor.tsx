@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { diffLines } from 'diff'
 import { ArrowLeft, Info } from 'lucide-react'
 import type { SoulCommand, SoulCommandItem, SoulDocument, SoulDraft } from '../../shared/api'
-import { Banner, Button, EmptyState, Sheet } from '../components/Controls'
+import { Banner, Button, EmptyState, Sheet, Tooltip } from '../components/Controls'
 import { SoulCode } from '../components/SoulCode'
 import { unwrap, ClientProblem, problemText } from '../queries/client'
 import { guardNavigation, requestNavigation, type NavigationAttempt } from '../state/navigation'
@@ -33,8 +33,6 @@ export function SoulEditor({
   const { timeLabel, locale } = useDisplayTime()
   const { t } = useTranslation(['soul', 'common'])
   const active = useSessionActive()
-  const hintId = useId()
-  const [hintDismissed, setHintDismissed] = useState(false)
   const [drafts, setDrafts] = useState<SoulDraft[]>([])
   const current = useRef(drafts)
   const versions = useRef(0)
@@ -333,30 +331,12 @@ export function SoulEditor({
             ? t('soul:savedAt', { time: timeLabel(savedAt) })
             : ''}
       </span>
-      <div
-        className={styles.compactHint}
-        data-dismissed={hintDismissed}
-        onMouseEnter={() => setHintDismissed(false)}
-      >
-        <Button
-          variant="plain"
-          className={styles.infoButton}
-          aria-label={t('soul:effectInfo')}
-          aria-describedby={hintId}
-          onFocus={() => setHintDismissed(false)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setHintDismissed(true)
-            }
-          }}
-        >
-          <Info size={16} aria-hidden="true" />
-        </Button>
-        <span id={hintId} role="tooltip" className={styles.hintText}>
-          {effectExplanation} {cacheExplanation}
-        </span>
+      <div className={styles.compactHint}>
+        <Tooltip text={`${effectExplanation} ${cacheExplanation}`}>
+          <Button variant="plain" className={styles.infoButton} aria-label={t('soul:effectInfo')}>
+            <Info size={16} aria-hidden="true" />
+          </Button>
+        </Tooltip>
       </div>
       <Button
         disabled={!changed || readOnly}

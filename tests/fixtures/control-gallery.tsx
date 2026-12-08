@@ -2,14 +2,22 @@ import { useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Plus, Search, Share } from 'lucide-react'
 import {
+  Banner,
   Button,
   Capsule,
+  Checkbox,
+  Disclosure,
+  EmptyState,
   IconButton,
   Segmented,
+  Select,
+  SettingsGroup,
+  SettingsRow,
   Sheet,
   Slider,
   TextField,
   Toggle,
+  Tooltip,
 } from '../../src/renderer/components/Controls'
 import { Composer } from '../../src/renderer/components/Composer'
 import '../../src/renderer/tokens.css'
@@ -115,13 +123,55 @@ function Gallery() {
         </div>
       </Shot>
       <Shot name="select">
-        <select aria-label="選擇">
+        <Select aria-label="選擇">
           <option>自動</option>
           <option>淺色</option>
-        </select>
-        <select aria-label="停用選擇" disabled>
+        </Select>
+        <Select aria-label="停用選擇" disabled>
           <option>停用</option>
-        </select>
+        </Select>
+      </Shot>
+      <Shot name="checkbox">
+        <Checkbox defaultChecked>已勾選</Checkbox>
+        <Checkbox>未勾選</Checkbox>
+        <Checkbox disabled>停用</Checkbox>
+      </Shot>
+      <Shot name="disclosure">
+        <Disclosure summary="進階" open>
+          展開的內容
+        </Disclosure>
+      </Shot>
+      <Shot name="banner">
+        <div style={{ display: 'grid', gap: 8, width: 300 }}>
+          <Banner status="waiting">等待配對碼</Banner>
+          <Banner status="failed">無法連線</Banner>
+        </div>
+      </Shot>
+      <Shot name="empty-state">
+        <div style={{ width: 300 }}>
+          <EmptyState heading="目前沒有工作">交給 Yuki 的事會出現在這裡。</EmptyState>
+        </div>
+      </Shot>
+      <Shot name="settings">
+        <div style={{ width: 420 }}>
+          <SettingsGroup heading="通知">
+            <SettingsRow label="提醒" description="有新回覆時通知">
+              <Toggle label="提醒" checked={on} onChange={setOn} />
+            </SettingsRow>
+            <SettingsRow label="音效">
+              <Select aria-label="音效">
+                <option>預設</option>
+              </Select>
+            </SettingsRow>
+          </SettingsGroup>
+        </div>
+      </Shot>
+      <Shot name="tooltip">
+        <div style={{ paddingTop: 48 }}>
+          <Tooltip text="說明文字">
+            <Button>提示</Button>
+          </Tooltip>
+        </div>
       </Shot>
       <Shot name="toggle">
         <Toggle label="關" checked={off} onChange={setOff} />

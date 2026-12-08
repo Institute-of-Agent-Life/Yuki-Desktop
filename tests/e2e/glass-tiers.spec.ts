@@ -35,7 +35,7 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
   await expect(composer).toHaveAttribute('data-refracting', 'true')
   tiers.regular!.composer = await filter(composer)
   tiers.regular!.toolbar = await filter(
-    page.locator('[data-region="toolbar"] [data-glass="toolbar"]').first(),
+    page.locator('[data-region="toolbar"] [data-glass="bar"]').first(),
   )
 
   await page.goto(gallery)

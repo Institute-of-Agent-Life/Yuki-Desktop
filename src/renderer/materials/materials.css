@@ -13,9 +13,6 @@
   --bg-stage: transparent;
   /* A raised card on a page's glass is a grouped fill on it, as in a grouped list. */
   --bg-raised: var(--grouped);
-  /* A sidebar that is not glass (flush, off macOS) stays its own solid colour over the picture,
-     not the window's thin frost. */
-  --mat-sidebar: var(--bg-sidebar);
 }
 /*
  * Content over a picture of one's own lies on frost, as a bubble does
@@ -80,7 +77,6 @@
 /* As specific as the dark theme's materials (:root[data-theme='dark']), so opaque wins in dark too. */
 :root[data-opaque='true'] {
   --mat-ground: var(--bg-window);
-  --mat-sidebar: var(--bg-sidebar);
   --mat-sidebar-glass: var(--bg-sidebar);
   --mat-chrome: var(--bg-elevated);
   --mat-sheet: var(--bg-elevated);

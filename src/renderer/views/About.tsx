@@ -1,5 +1,5 @@
 import { usePress } from 'meniscus-glass/react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Pencil, RefreshCw } from 'lucide-react'
 import type {
@@ -22,6 +22,7 @@ import {
   Segmented,
   Sheet,
   Spinner,
+  TextArea,
   TextField,
 } from '../components/Controls'
 import { hidesPrivateData, problemText, unwrap, useMe } from '../queries/client'
@@ -288,6 +289,7 @@ function ProfileEditor({
   const [dark, setDark] = useState(base.accent.dark)
   const [conflict, setConflict] = useState(false)
   const { t } = useTranslation(['about', 'common'])
+  const field = useId()
   return (
     <form
       className={styles.editor}
@@ -310,14 +312,15 @@ function ProfileEditor({
         else setConflict(result?.problem === 'version_conflict')
       }}
     >
-      <label>
-        {t('about:name')}
-        <TextField autoFocus value={name} onChange={(event) => setName(event.target.value)} />
-      </label>
-      <label>
-        {t('about:bio')}
-        <textarea value={bio} onChange={(event) => setBio(event.target.value)} />
-      </label>
+      <label htmlFor={`${field}-name`}>{t('about:name')}</label>
+      <TextField
+        id={`${field}-name`}
+        autoFocus
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <label htmlFor={`${field}-bio`}>{t('about:bio')}</label>
+      <TextArea id={`${field}-bio`} value={bio} onChange={(event) => setBio(event.target.value)} />
       <div className={styles.colors}>
         <label>
           {t('about:lightAccent')}
@@ -375,6 +378,7 @@ function Memories({
   const [expanded, setExpanded] = useState<number>()
   const [edit, setEdit] = useState<{ fact: MemoryFact; action: 'correct' | 'retract' }>()
   const [text, setText] = useState('')
+  const field = useId()
   const [conflict, setConflict] = useState(false)
   const [replacement, setReplacement] = useState<number>()
   const [sourceError, setSourceError] = useState('')
@@ -549,16 +553,17 @@ function Memories({
       >
         <p className={styles.original}>{edit?.fact.text}</p>
         {edit?.action === 'correct' ? (
-          <label className={styles.editor}>
-            {t('about:newContent')}
-            <textarea
+          <div className={styles.editor}>
+            <label htmlFor={field}>{t('about:newContent')}</label>
+            <TextArea
+              id={field}
               aria-label={t('about:correctedMemory')}
               autoFocus
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
             <small>{t('about:correctionNote', { name })}</small>
-          </label>
+          </div>
         ) : (
           <p>{t('about:forgetNote')}</p>
         )}

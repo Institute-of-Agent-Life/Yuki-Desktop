@@ -138,17 +138,16 @@
   border-bottom: var(--line) solid var(--separator);
   min-width: 0;
 }
+/* A group's summary: its name and share, then its tokens and percentage. */
 .groupSummary {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 15px;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 14px;
   align-items: center;
-  list-style: none;
   padding: 16px 0;
-  cursor: pointer;
-}
-.groupSummary::-webkit-details-marker {
-  display: none;
+  font-weight: 400;
 }
 .groupName {
   min-width: 0;
@@ -198,12 +197,6 @@
   color: var(--text-secondary);
   font-size: 11px;
 }
-.chevron {
-  color: var(--text-secondary);
-}
-.group[open] > .groupSummary .chevron {
-  transform: rotate(90deg);
-}
 .groupDetails {
   padding-bottom: 16px;
   min-width: 0;
@@ -230,10 +223,6 @@
   font-size: 12px;
   color: var(--text-secondary);
 }
-.sources summary {
-  cursor: pointer;
-  width: fit-content;
-}
 .sources ul {
   margin: 10px 0 0;
   padding-left: 18px;
@@ -251,24 +240,18 @@
 .history {
   margin-top: 14px;
 }
-.history > summary {
+.historySummary {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 15px;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   align-items: center;
-  cursor: pointer;
   color: var(--text-secondary);
   padding: 10px 0;
-  list-style: none;
 }
-.history > summary::-webkit-details-marker {
-  display: none;
-}
-.history > summary > span:nth-child(2) {
+.historySummary > span:nth-child(2) {
   font-size: 12px;
-}
-.history[open] > summary .chevron {
-  transform: rotate(90deg);
 }
 .footer {
   display: grid;
@@ -279,10 +262,6 @@
 }
 .footer p {
   margin: 0;
-}
-.footer summary {
-  cursor: pointer;
-  width: fit-content;
 }
 .footer details p {
   margin-top: 8px;
@@ -307,8 +286,10 @@
   .filter {
     width: 100%;
   }
-  .filter select {
+  .filterSelect {
     flex: 1;
+  }
+  .filter select {
     max-width: none;
   }
   .groupSummary {

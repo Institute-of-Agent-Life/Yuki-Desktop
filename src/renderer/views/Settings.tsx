@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react'
-import { useGlass } from 'meniscus-glass/react'
+import { Sidebar, SidebarGroup, SidebarItem } from 'meniscus-glass/react'
 import { backdropUrl, blurBackdrop, importBackdrop, keepBackdrop } from '../materials/backdrop'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -30,7 +30,6 @@ import { AgentConnector } from './AgentConnector'
 import { ModelSettings, type ModelPage } from './ModelSettings'
 import { Platforms } from './Platforms'
 import { LogoutFlow } from './LogoutFlow'
-import { Row, SettingsSection } from './SettingsRow'
 import {
   backdrops,
   chosenBackdrop,
@@ -48,10 +47,12 @@ import {
   Capsule,
   IconButton,
   Segmented,
+  Select,
+  SettingsGroup,
+  SettingsRow,
   Slider,
   Spinner,
   Toggle,
-  SelectionPill,
 } from '../components/Controls'
 import { ClientProblem, unwrap } from '../queries/client'
 import styles from './Settings.module.css'
@@ -152,15 +153,9 @@ export function Settings({
   const visibleGroups = groups.filter(
     (group) => group.heading !== null || (connection && !connection.needsPairing),
   )
-  const visible = visibleGroups.flatMap((group) => group.items)
   const [error, setError] = useState<{ section: string; message: string }>()
   const [edge, scrolled] = useScrolledUnder<HTMLElement>()
   const [notice, setNotice] = useState('')
-  // The categories float as the workspace's sidebar does (macOS).
-  const categoriesGlass = useGlass<HTMLElement>(
-    { role: 'sidebar' },
-    document.documentElement.dataset.platform === 'darwin',
-  )
   const [busy, setBusy] = useState(false)
   const query = useQueryClient()
   const login = useQuery({
@@ -271,80 +266,53 @@ export function Settings({
         <ApplicationMenu platform={boot.platform} className={styles.menu} />
       </header>
       <div className={styles.layout}>
-        <nav
-          ref={categoriesGlass.ref}
-          data-glass={
-            document.documentElement.dataset.platform === 'darwin' ? 'sidebar' : undefined
-          }
-          className={styles.categories}
-          role="tablist"
-          aria-label={t('settings:categories')}
-          aria-orientation="vertical"
-        >
-          <SelectionPill selected={shown} selector="button[aria-selected=true]" />
-          {visibleGroups.map((group) => (
-            <div key={group.heading ?? 'current-yuki'} className={styles.categoryGroup}>
-              {group.heading === null && connection ? (
-                <div className={styles.yukiHeader}>
-                  {connections.length > 1 ? (
-                    <RoleSwitcher
-                      trigger={yukiTitle}
-                      connections={connections}
-                      selected={connection.characterId}
-                      select={onSelect}
-                      onAdd={onAddCharacter}
-                      onDeploy={onDeployLocal}
-                      onAbout={about}
-                    />
-                  ) : (
-                    yukiTitle
-                  )}
-                </div>
-              ) : group.heading ? (
-                <div className={styles.navGroup}>{t(`settings:${group.heading}`)}</div>
-              ) : null}
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  id={`settings-${item.id}`}
-                  role="tab"
-                  aria-selected={shown === item.id}
-                  aria-controls="settings-panel"
-                  tabIndex={shown === item.id ? 0 : -1}
-                  onClick={() => choose(item.id)}
-                  onKeyDown={(event) => {
-                    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
-                    event.preventDefault()
-                    const index = visible.findIndex((entry) => entry.id === item.id)
-                    const next =
-                      event.key === 'Home'
-                        ? 0
-                        : event.key === 'End'
-                          ? visible.length - 1
-                          : (index + (event.key === 'ArrowDown' ? 1 : visible.length - 1)) %
-                            visible.length
-                    choose(visible[next]!.id)
-                    ;(
-                      event.currentTarget
-                        .closest('[role="tablist"]')!
-                        .querySelectorAll('[role="tab"]')[next] as HTMLElement
-                    ).focus()
-                  }}
-                >
-                  <item.icon size={16} />
-                  {t(`settings:category.${item.id}`)}
-                </button>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div
-          id="settings-panel"
-          role="tabpanel"
-          aria-labelledby={`settings-${shown}`}
-          className={styles.pane}
-          data-frost-children
-        >
+        <Sidebar label={t('settings:categories')} className={styles.categories}>
+          {visibleGroups.map((group) => {
+            const items = group.items.map((item) => (
+              <SidebarItem
+                key={item.id}
+                selected={shown === item.id}
+                icon={<item.icon size={16} />}
+                onClick={() => choose(item.id)}
+              >
+                {t(`settings:category.${item.id}`)}
+              </SidebarItem>
+            ))
+            return group.heading === null && connection ? (
+              <SidebarGroup
+                key="current-yuki"
+                label={
+                  <div className={styles.yukiHeader}>
+                    {connections.length > 1 ? (
+                      <RoleSwitcher
+                        trigger={yukiTitle}
+                        connections={connections}
+                        selected={connection.characterId}
+                        select={onSelect}
+                        onAdd={onAddCharacter}
+                        onDeploy={onDeployLocal}
+                        onAbout={about}
+                      />
+                    ) : (
+                      yukiTitle
+                    )}
+                  </div>
+                }
+              >
+                {items}
+              </SidebarGroup>
+            ) : group.heading ? (
+              <SidebarGroup key={group.heading} label={t(`settings:${group.heading}`)}>
+                {items}
+              </SidebarGroup>
+            ) : (
+              <div key="unnamed" className={styles.categoryGroup}>
+                {items}
+              </div>
+            )
+          })}
+        </Sidebar>
+        <div id="settings-panel" className={styles.pane} data-frost-children>
           <h2>
             {shown === 'connection' && connection
               ? t('settings:connectionOf', { name: connection.name })
@@ -352,10 +320,10 @@ export function Settings({
           </h2>
           {shown === 'general' ? (
             <>
-              <SettingsSection title={t('settings:language')}>
+              <SettingsGroup data-frost-children heading={t('settings:language')}>
                 {feedback('language')}
-                <Row title={t('settings:interfaceLanguage')}>
-                  <select
+                <SettingsRow label={t('settings:interfaceLanguage')}>
+                  <Select
                     aria-label={t('settings:interfaceLanguage')}
                     value={preferences.language}
                     onChange={(event) =>
@@ -371,12 +339,12 @@ export function Settings({
                         {languageNames[language]}
                       </option>
                     ))}
-                  </select>
-                </Row>
-              </SettingsSection>
-              <SettingsSection title={t('settings:startup')}>
+                  </Select>
+                </SettingsRow>
+              </SettingsGroup>
+              <SettingsGroup data-frost-children heading={t('settings:startup')}>
                 {feedback('startup')}
-                <Row title={t('settings:openAtLogin')} description={loginDescription}>
+                <SettingsRow label={t('settings:openAtLogin')} description={loginDescription}>
                   {login.isPending ? (
                     <Spinner />
                   ) : (
@@ -397,14 +365,14 @@ export function Settings({
                       />
                     </>
                   )}
-                </Row>
+                </SettingsRow>
                 {login.isError && (
-                  <Row title={t('settings:loginUnreadable')}>
+                  <SettingsRow label={t('settings:loginUnreadable')}>
                     <Button onClick={() => void login.refetch()}>{t('settings:reload')}</Button>
-                  </Row>
+                  </SettingsRow>
                 )}
-                <Row
-                  title={keepInTray}
+                <SettingsRow
+                  label={keepInTray}
                   description={
                     boot.platform === 'linux'
                       ? t('settings:trayLinux')
@@ -416,11 +384,11 @@ export function Settings({
                     checked={preferences.keepInTray}
                     onChange={(keepInTray) => void change({ keepInTray }, 'startup')}
                   />
-                </Row>
-              </SettingsSection>
-              <SettingsSection title={t('settings:input')}>
+                </SettingsRow>
+              </SettingsGroup>
+              <SettingsGroup data-frost-children heading={t('settings:input')}>
                 {feedback('input')}
-                <Row title={t('settings:sendMessage')}>
+                <SettingsRow label={t('settings:sendMessage')}>
                   <Segmented
                     label={t('settings:sendMessage')}
                     kind="radio"
@@ -431,12 +399,15 @@ export function Settings({
                     ]}
                     onChange={(sendKey) => void change({ sendKey }, 'input')}
                   />
-                </Row>
-              </SettingsSection>
-              <SettingsSection title={t('settings:time')}>
+                </SettingsRow>
+              </SettingsGroup>
+              <SettingsGroup data-frost-children heading={t('settings:time')}>
                 {feedback('time')}
-                <Row title={t('settings:timeDisplay')} description={t('settings:timeDescription')}>
-                  <select
+                <SettingsRow
+                  label={t('settings:timeDisplay')}
+                  description={t('settings:timeDescription')}
+                >
+                  <Select
                     aria-label={t('settings:timeDisplay')}
                     value={preferences.timeZone}
                     onChange={(event) =>
@@ -448,14 +419,14 @@ export function Settings({
                   >
                     <option value="system">{t('common:followSystem')}</option>
                     <option value="Asia/Taipei">{t('settings:taipeiTime')}</option>
-                  </select>
-                </Row>
-              </SettingsSection>
+                  </Select>
+                </SettingsRow>
+              </SettingsGroup>
             </>
           ) : shown === 'look' ? (
-            <SettingsSection>
+            <SettingsGroup data-frost-children>
               {feedback('look')}
-              <Row title={t('settings:theme')}>
+              <SettingsRow label={t('settings:theme')}>
                 <Segmented
                   label={t('settings:theme')}
                   kind="radio"
@@ -467,17 +438,20 @@ export function Settings({
                   ]}
                   onChange={(theme) => void change({ theme }, 'look')}
                 />
-              </Row>
-              <Row
-                title={t('settings:transparency')}
+              </SettingsRow>
+              <SettingsRow
+                label={t('settings:transparency')}
                 description={t('settings:transparencyDescription')}
               >
                 <TransparencySlider
                   value={preferences.transparency}
                   onChange={(transparency) => void change({ transparency }, 'look')}
                 />
-              </Row>
-              <Row title={t('settings:backdrop')} description={t('settings:backdropDescription')}>
+              </SettingsRow>
+              <SettingsRow
+                label={t('settings:backdrop')}
+                description={t('settings:backdropDescription')}
+              >
                 <BackdropPicker
                   value={preferences.backdrop}
                   custom={preferences.customBackdrops}
@@ -485,7 +459,7 @@ export function Settings({
                   onPicture={addPicture}
                   onRemove={removePicture}
                 />
-              </Row>
+              </SettingsRow>
               {chosen && (
                 <CustomBackdropRows
                   key={chosen.light}
@@ -505,8 +479,8 @@ export function Settings({
                   remove={() => removePicture(chosen.light)}
                 />
               )}
-              <Row
-                title={t('settings:reducedMotion')}
+              <SettingsRow
+                label={t('settings:reducedMotion')}
                 description={t('settings:reducedMotionDescription')}
               >
                 <Toggle
@@ -514,37 +488,34 @@ export function Settings({
                   checked={preferences.reducedMotion}
                   onChange={(reducedMotion) => void change({ reducedMotion }, 'look')}
                 />
-              </Row>
-              <Row title={t('settings:highContrast')}>
+              </SettingsRow>
+              <SettingsRow label={t('settings:highContrast')}>
                 <Toggle
                   label={t('settings:highContrast')}
                   checked={preferences.highContrast}
                   onChange={(highContrast) => void change({ highContrast }, 'look')}
                 />
-              </Row>
-            </SettingsSection>
+              </SettingsRow>
+            </SettingsGroup>
           ) : shown === 'notify' ? (
-            <>
-              <p className={styles.notice}>{t('settings:notifyScope')}</p>
-              <SettingsSection>
-                {feedback('notify')}
-                {(
-                  ['notifyProactive', 'notifyWaiting', 'notifyCompleted', 'notifyHelp'] as const
-                ).map((key) => (
-                  <Row key={key} title={t(`settings:${key}`)}>
+            <SettingsGroup data-frost-children description={t('settings:notifyScope')}>
+              {feedback('notify')}
+              {(['notifyProactive', 'notifyWaiting', 'notifyCompleted', 'notifyHelp'] as const).map(
+                (key) => (
+                  <SettingsRow key={key} label={t(`settings:${key}`)}>
                     <Toggle
                       label={t(`settings:${key}`)}
                       checked={preferences[key]}
                       onChange={(value) => void change({ [key]: value }, 'notify')}
                     />
-                  </Row>
-                ))}
-              </SettingsSection>
-            </>
+                  </SettingsRow>
+                ),
+              )}
+            </SettingsGroup>
           ) : shown === 'updates' ? (
-            <SettingsSection title={t('settings:appUpdates')}>
+            <SettingsGroup data-frost-children heading={t('settings:appUpdates')}>
               <UpdatePanel preferences={preferences} save={save} />
-            </SettingsSection>
+            </SettingsGroup>
           ) : shown === 'models' ? (
             connection && (
               <ModelSettings
@@ -574,14 +545,14 @@ export function Settings({
           ) : shown === 'connection' ? (
             connection &&
             (connection.logout ? (
-              <SettingsSection title={t('settings:logout')} danger>
+              <SettingsGroup data-frost-children heading={t('settings:logout')}>
                 <LogoutFlow
                   key={connection.characterId}
                   connection={connection}
                   onConnection={onConnection}
                   onLoggedOut={onLoggedOut}
                 />
-              </SettingsSection>
+              </SettingsGroup>
             ) : (
               <ServerSettings
                 key={connection.characterId}
@@ -594,7 +565,7 @@ export function Settings({
           ) : shown === 'yukis' ? (
             <>
               {connections.length > 0 && (
-                <SettingsSection title={t('settings:connected')}>
+                <SettingsGroup data-frost-children heading={t('settings:connected')}>
                   {connections.map((item) => {
                     const current = item.characterId === connection?.characterId
                     const status = item.needsPairing
@@ -605,46 +576,46 @@ export function Settings({
                           ? t('settings:current')
                           : ''
                     return (
-                      <Row
+                      <SettingsRow
                         key={item.characterId}
-                        title={item.name}
+                        label={item.name}
                         description={`${item.baseUrl}${status ? ` · ${status}` : ''}`}
                       >
                         <Avatar name={item.name} size={24} />
                         {!current && (
                           <Button onClick={() => onSelect(item)}>{t('settings:switch')}</Button>
                         )}
-                      </Row>
+                      </SettingsRow>
                     )
                   })}
-                </SettingsSection>
+                </SettingsGroup>
               )}
-              <SettingsSection title={t('settings:add')}>
-                <Row
-                  title={t('settings:connectExisting')}
+              <SettingsGroup data-frost-children heading={t('settings:add')}>
+                <SettingsRow
+                  label={t('settings:connectExisting')}
                   description={t('settings:connectExistingDescription')}
                 >
                   <Button onClick={onAddCharacter}>{t('settings:connect')}</Button>
-                </Row>
-                <Row
-                  title={t('settings:deployLocal')}
+                </SettingsRow>
+                <SettingsRow
+                  label={t('settings:deployLocal')}
                   description={t('settings:deployLocalDescription')}
                 >
                   <Button onClick={onDeployLocal}>{t('settings:deployManage')}</Button>
-                </Row>
-                <Row
-                  title={t('remoteDeploy:deploy')}
+                </SettingsRow>
+                <SettingsRow
+                  label={t('remoteDeploy:deploy')}
                   description={t('remoteDeploy:deployDescription')}
                 >
                   <Button onClick={onDeployRemote}>{t('remoteDeploy:deploy')}</Button>
-                </Row>
-              </SettingsSection>
+                </SettingsRow>
+              </SettingsGroup>
             </>
           ) : (
-            <SettingsSection>
+            <SettingsGroup data-frost-children>
               {feedback('advanced')}
-              <Row
-                title={t('settings:exportDiagnostics')}
+              <SettingsRow
+                label={t('settings:exportDiagnostics')}
                 description={t('settings:exportDiagnosticsDescription')}
               >
                 <Button
@@ -668,10 +639,10 @@ export function Settings({
                 >
                   {t('settings:export')}
                 </Button>
-              </Row>
+              </SettingsRow>
               {!!history.data?.length && (
-                <Row
-                  title={t('settings:retiredHistory')}
+                <SettingsRow
+                  label={t('settings:retiredHistory')}
                   description={t('settings:retiredHistoryDescription')}
                 >
                   <Button
@@ -693,9 +664,9 @@ export function Settings({
                       count: history.data.reduce((sum, item) => sum + item.count, 0),
                     })}
                   </Button>
-                </Row>
+                </SettingsRow>
               )}
-            </SettingsSection>
+            </SettingsGroup>
           )}
         </div>
       </div>
@@ -785,14 +756,12 @@ function CustomBackdropRows({
     })
   return (
     <>
-      <Row title={t('settings:backdrops.custom')}>
-        <div className={styles.customActions}>
-          <Button onClick={add}>{t('settings:backdropChoose')}</Button>
-          {separate && <Button onClick={chooseDark}>{t('settings:backdropChooseDark')}</Button>}
-          <Button onClick={remove}>{t('settings:backdropRemove')}</Button>
-        </div>
-      </Row>
-      <Row title={t('settings:backdropPerTheme')}>
+      <SettingsRow label={t('settings:backdrops.custom')}>
+        <Button onClick={add}>{t('settings:backdropChoose')}</Button>
+        {separate && <Button onClick={chooseDark}>{t('settings:backdropChooseDark')}</Button>}
+        <Button onClick={remove}>{t('settings:backdropRemove')}</Button>
+      </SettingsRow>
+      <SettingsRow label={t('settings:backdropPerTheme')}>
         <Toggle
           label={t('settings:backdropPerTheme')}
           checked={separate}
@@ -801,8 +770,8 @@ function CustomBackdropRows({
             if (!next && backdrop.dark) void change({ dark: undefined })
           }}
         />
-      </Row>
-      <Row title={t('settings:backdropFit')}>
+      </SettingsRow>
+      <SettingsRow label={t('settings:backdropFit')}>
         <Segmented
           label={t('settings:backdropFit')}
           kind="radio"
@@ -814,8 +783,8 @@ function CustomBackdropRows({
           ]}
           onChange={(fit) => void change({ fit })}
         />
-      </Row>
-      <Row title={t('settings:backdropBlur')}>
+      </SettingsRow>
+      <SettingsRow label={t('settings:backdropBlur')}>
         <div className={styles.backdropSlider}>
           <Slider
             label={t('settings:backdropBlur')}
@@ -833,8 +802,8 @@ function CustomBackdropRows({
             }
           />
         </div>
-      </Row>
-      <Row title={t('settings:backdropDim')}>
+      </SettingsRow>
+      <SettingsRow label={t('settings:backdropDim')}>
         <div className={styles.backdropSlider}>
           <Slider
             label={t('settings:backdropDim')}
@@ -846,7 +815,7 @@ function CustomBackdropRows({
             onCommit={(dim) => void change({ dim })}
           />
         </div>
-      </Row>
+      </SettingsRow>
     </>
   )
 }

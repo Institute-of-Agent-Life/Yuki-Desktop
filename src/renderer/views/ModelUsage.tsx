@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
 import type {
   ModelStatsQuery,
   ModelStatsView,
   ModelUsageGroup,
   ModelUsageStats,
 } from '../../shared/models'
-import { Banner, Segmented, Spinner } from '../components/Controls'
+import { Banner, Disclosure, Segmented, Select, Spinner } from '../components/Controls'
 import { unwrap } from '../queries/client'
 import { useDisplayTime } from '../state/time'
 import { useTranslation } from '../i18n'
@@ -105,31 +104,33 @@ function UsageGroup({
   const known = group.stats.coverage.total_tokens > 0
   const share = total && known ? group.stats.total_tokens / total : null
   return (
-    <details className={styles.group} data-disclosure="row">
-      <summary className={styles.groupSummary}>
-        <div className={styles.groupName}>
-          <strong title={name}>{name}</strong>
-          <span>
-            {description} · {calls(group.stats.invocations)}
-          </span>
-          {share !== null && (
-            <div className={styles.shareTrack} aria-hidden="true">
-              <span style={{ width: `${share * 100}%` }} />
-            </div>
-          )}
+    <Disclosure
+      className={styles.group}
+      summary={
+        <div className={styles.groupSummary}>
+          <div className={styles.groupName}>
+            <strong title={name}>{name}</strong>
+            <span>
+              {description} · {calls(group.stats.invocations)}
+            </span>
+            {share !== null && (
+              <div className={styles.shareTrack} aria-hidden="true">
+                <span style={{ width: `${share * 100}%` }} />
+              </div>
+            )}
+          </div>
+          <div className={styles.groupValue}>
+            <strong title={tokens(group.stats, 'total_tokens', true)}>
+              {tokens(group.stats, 'total_tokens')}
+            </strong>
+            <span>{share === null ? '—' : percentage.format(share)}</span>
+          </div>
         </div>
-        <div className={styles.groupValue}>
-          <strong title={tokens(group.stats, 'total_tokens', true)}>
-            {tokens(group.stats, 'total_tokens')}
-          </strong>
-          <span>{share === null ? '—' : percentage.format(share)}</span>
-        </div>
-        <ChevronRight className={styles.chevron} size={15} aria-hidden="true" />
-      </summary>
+      }
+    >
       <div className={styles.groupDetails}>
         <StatsDetail stats={group.stats} />
-        <details className={styles.sources}>
-          <summary>{t('models:usage.sources')}</summary>
+        <Disclosure className={styles.sources} summary={t('models:usage.sources')}>
           <ul>
             {group.sources.map((source) => (
               <li
@@ -159,9 +160,9 @@ function UsageGroup({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       </div>
-    </details>
+    </Disclosure>
   )
 }
 
@@ -322,9 +323,10 @@ export function ModelUsage({
               value={by}
               onChange={changeGroup}
             />
-            <label className={styles.filter}>
+            <div className={styles.filter}>
               <span>{t(by === 'model' ? 'models:usage.byTask' : 'models:usage.byModel')}</span>
-              <select
+              <Select
+                className={styles.filterSelect}
                 aria-label={t(
                   by === 'model' ? 'models:usage.filterTask' : 'models:usage.filterModel',
                 )}
@@ -349,8 +351,8 @@ export function ModelUsage({
                         {item.provider || t('models:usage.unlabeledProvider')}
                       </option>
                     ))}
-              </select>
-            </label>
+              </Select>
+            </div>
           </div>
           {summary!.invocations === 0 ? (
             <p className={styles.empty}>{t('models:usage.empty')}</p>
@@ -364,23 +366,26 @@ export function ModelUsage({
                 <UsageGroup key={key(group)} group={group} by={by} total={summary!.total_tokens} />
               ))}
               {historical.length > 0 && (
-                <details className={styles.history} data-disclosure="row">
-                  <summary>
-                    <span>{t('models:usage.history')}</span>
-                    <span>
-                      {t('models:usage.tokenAmount', {
-                        tokens: historical.some((group) => group.stats.coverage.total_tokens > 0)
-                          ? quantity(
-                              historical.reduce(
-                                (value, group) => value + group.stats.total_tokens,
-                                0,
-                              ),
-                            )
-                          : t('models:usage.unknown'),
-                      })}
-                    </span>
-                    <ChevronRight className={styles.chevron} size={15} aria-hidden="true" />
-                  </summary>
+                <Disclosure
+                  className={styles.history}
+                  summary={
+                    <div className={styles.historySummary}>
+                      <span>{t('models:usage.history')}</span>
+                      <span>
+                        {t('models:usage.tokenAmount', {
+                          tokens: historical.some((group) => group.stats.coverage.total_tokens > 0)
+                            ? quantity(
+                                historical.reduce(
+                                  (value, group) => value + group.stats.total_tokens,
+                                  0,
+                                ),
+                              )
+                            : t('models:usage.unknown'),
+                        })}
+                      </span>
+                    </div>
+                  }
+                >
                   {historical.map((group) => (
                     <UsageGroup
                       key={key(group)}
@@ -390,7 +395,7 @@ export function ModelUsage({
                       historical
                     />
                   ))}
-                </details>
+                </Disclosure>
               )}
             </div>
           )}
@@ -403,8 +408,7 @@ export function ModelUsage({
                 })}
               </p>
             )}
-            <details>
-              <summary>{t('models:usage.notes')}</summary>
+            <Disclosure summary={t('models:usage.notes')}>
               <p>{t('models:usage.explanation')}</p>
               <p>
                 {t('models:usage.sample', {
@@ -414,7 +418,7 @@ export function ModelUsage({
                   value: exact.format(summary!.cache_read.reported_calls),
                 })}
               </p>
-            </details>
+            </Disclosure>
             <p className={styles.time}>
               {data!.range.start
                 ? `${display.date(data!.range.start)} — ${display.date(data!.range.end)}`

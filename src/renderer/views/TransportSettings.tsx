@@ -1,11 +1,10 @@
 import { useEffect, useId, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Connection } from '../../shared/api'
-import { Banner, Button, Sheet, TextField } from '../components/Controls'
+import { Banner, Button, SettingsRow, Sheet, TextField } from '../components/Controls'
 import { Segmented } from 'meniscus-glass/react'
 import { unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
-import { Row } from './SettingsRow'
 import { RemoteProblem, useSshForm } from './SshForm'
 import { TailscaleGuide } from './TailscaleGuide'
 import appStyles from '../App.module.css'
@@ -66,8 +65,8 @@ export function TransportSettings({
   return (
     <>
       {notice && <Banner status="failed">{notice}</Banner>}
-      <Row
-        title={t('ssh:transport')}
+      <SettingsRow
+        label={t('ssh:transport')}
         description={
           transport?.kind === 'ssh'
             ? t('ssh:transportSsh', { user: transport.user, host: transport.host })
@@ -85,7 +84,7 @@ export function TransportSettings({
         >
           {t('ssh:change')}
         </Button>
-      </Row>
+      </SettingsRow>
       <Sheet
         title={t('ssh:changeTransportTitle')}
         open={open}
@@ -197,8 +196,8 @@ export function ServerManagement({ connection }: { connection: Connection }) {
         </p>
       )}
       <RemoteProblem error={error} />
-      <Row
-        title={t('ssh:manage')}
+      <SettingsRow
+        label={t('ssh:manage')}
         description={
           version ? t('ssh:upgradeDescription', { version }) : t('ssh:manageDescription')
         }
@@ -223,7 +222,7 @@ export function ServerManagement({ connection }: { connection: Connection }) {
         >
           {t('ssh:logs')}
         </Button>
-      </Row>
+      </SettingsRow>
       <Sheet
         title={t('ssh:logsTitle')}
         open={logs !== undefined}

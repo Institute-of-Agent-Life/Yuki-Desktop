@@ -41,10 +41,8 @@ export default {
       command: '命令',
     },
     search: '搜索已加载的对话、工作与文件',
-    results: '搜索结果',
     empty: '已加载的内容中没有符合的项目。',
     scope: '只搜索这台电脑已加载的内容',
-    stale: '所选项目已更新，请重新选择。',
     openFailed: '无法打开这个项目。',
   },
   switcher: {

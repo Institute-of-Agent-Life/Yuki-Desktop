@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import type {
@@ -7,11 +7,18 @@ import type {
   ComputerCommandItem,
 } from '../../shared/api'
 import { formatBytes } from '../../shared/media'
-import { Banner, Button, IconButton, Sheet, TextField } from '../components/Controls'
+import {
+  Banner,
+  Button,
+  IconButton,
+  SettingsGroup,
+  SettingsRow,
+  Sheet,
+  TextField,
+} from '../components/Controls'
 import { problemText, unwrap } from '../queries/client'
 import { useDisplayTime } from '../state/time'
 import { useTranslation } from '../i18n'
-import { Row, SettingsSection } from './SettingsRow'
 import settings from './Settings.module.css'
 import styles from './Computer.module.css'
 
@@ -58,6 +65,7 @@ export function ComputerSnapshots({
   const { t } = useTranslation(['computer', 'common', 'errors'])
   const { date } = useDisplayTime()
   const client = useQueryClient()
+  const noteId = useId()
   const [open, setOpen] = useState(false),
     [note, setNote] = useState(''),
     [busy, setBusy] = useState(false),
@@ -176,13 +184,12 @@ export function ComputerSnapshots({
           <p>{t('computer:snapshots.description', { count: state.snapshot_keep ?? 0 })}</p>
           {problem && <Banner status="failed">{problem}</Banner>}
           {notice && <Banner status="done">{notice}</Banner>}
-          <SettingsSection>
+          <SettingsGroup data-frost-children>
             {listed.length ? (
               listed.map((snapshot) => (
-                <Row
+                <SettingsRow
                   key={snapshot.id}
-                  group
-                  title={date(snapshot.created_at)}
+                  label={date(snapshot.created_at)}
                   description={describe(snapshot)}
                 >
                   {snapshot.state === 'ready' && (
@@ -197,21 +204,22 @@ export function ComputerSnapshots({
                       {t('computer:snapshots.restore')}
                     </Button>
                   )}
-                </Row>
+                </SettingsRow>
               ))
             ) : (
-              <Row title={t('computer:snapshots.empty')} />
+              <SettingsRow label={t('computer:snapshots.empty')} />
             )}
-          </SettingsSection>
-          <label className={styles.note}>
-            {t('computer:snapshots.note')}
+          </SettingsGroup>
+          <div className={styles.note}>
+            <label htmlFor={noteId}>{t('computer:snapshots.note')}</label>
             <TextField
+              id={noteId}
               value={note}
               maxLength={500}
               placeholder={t('computer:snapshots.notePlaceholder')}
               onChange={(event) => setNote(event.target.value)}
             />
-          </label>
+          </div>
         </div>
       </Sheet>
       <Sheet
@@ -245,11 +253,11 @@ export function ComputerSnapshots({
           <p>{t('computer:snapshots.confirmFirst')}</p>
           {problem && <Banner status="failed">{problem}</Banner>}
           {(tabs.length > 0 || runs.length > 0 || agent) && (
-            <SettingsSection title={t('computer:snapshots.interrupted')}>
+            <SettingsGroup data-frost-children heading={t('computer:snapshots.interrupted')}>
               {tabs.map((tab) => (
-                <Row
+                <SettingsRow
                   key={tab.target_id}
-                  title={tab.title || t('computer:untitledTab')}
+                  label={tab.title || t('computer:untitledTab')}
                   description={t('computer:snapshots.interruptedTab', {
                     work: tab.work_id ?? '',
                     state: tab.work_state ?? '',
@@ -257,19 +265,19 @@ export function ComputerSnapshots({
                 />
               ))}
               {runs.map((item) => (
-                <Row
+                <SettingsRow
                   key={item.run_id}
-                  title={t('computer:snapshots.interruptedRun')}
+                  label={t('computer:snapshots.interruptedRun')}
                   description={item.run_id}
                 />
               ))}
               {agent && (
-                <Row
-                  title={t('computer:snapshots.interruptedControl', { name })}
+                <SettingsRow
+                  label={t('computer:snapshots.interruptedControl', { name })}
                   description={agent.work_id ?? undefined}
                 />
               )}
-            </SettingsSection>
+            </SettingsGroup>
           )}
         </div>
       </Sheet>

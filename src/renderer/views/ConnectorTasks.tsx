@@ -8,9 +8,19 @@ import type {
   ConnectorTarget,
   ConnectorSubmission,
 } from '../../shared/connector'
-import { Banner, Button, Segmented, Sheet, TextField, useRefreshing } from '../components/Controls'
+import {
+  Banner,
+  Button,
+  Disclosure,
+  Segmented,
+  Select,
+  SettingsGroup,
+  SettingsRow,
+  Sheet,
+  TextField,
+  useRefreshing,
+} from '../components/Controls'
 import { hidesPrivateData, unwrap, useApiRevision } from '../queries/client'
-import { Row } from './SettingsRow'
 import styles from './Settings.module.css'
 import { NativeRequest } from './NativeRequest'
 import { ConnectorTerminals } from './ConnectorTerminals'
@@ -293,11 +303,11 @@ export function ConnectorTasks({
         {!!here.length && (
           <section aria-label={t('connector:tasks.here')} className={activityStyles.delegations}>
             <h3>{t('connector:tasks.here')}</h3>
-            <div className={styles.group}>
+            <SettingsGroup>
               {here.map((work) => (
-                <Row
+                <SettingsRow
                   key={work.work_id}
-                  title={work.goal}
+                  label={work.goal}
                   description={[
                     delegationState(works, work.delegation)[1],
                     relationshipLabel(works, work.delegation),
@@ -307,9 +317,9 @@ export function ConnectorTasks({
                   <Button variant="destructive" onClick={() => setCancelling(work)}>
                     {works(observes(work) ? 'works:delegation.stop' : 'works:delegation.cancel')}
                   </Button>
-                </Row>
+                </SettingsRow>
               ))}
-            </div>
+            </SettingsGroup>
           </section>
         )}
         <CancelWorkSheet
@@ -319,8 +329,8 @@ export function ConnectorTasks({
         />
         {instances.length > 0 && (
           <>
-            <Row title={t('connector:tasks.admittedAgents')}>
-              <select
+            <SettingsRow label={t('connector:tasks.admittedAgents')}>
+              <Select
                 aria-label={t('connector:tasks.agent')}
                 value={instance}
                 onChange={(event) => {
@@ -339,8 +349,8 @@ export function ConnectorTasks({
                     {item.label} · {item.driver}
                   </option>
                 ))}
-              </select>
-            </Row>
+              </Select>
+            </SettingsRow>
             <div className={styles.actions}>
               <Button disabled={busy || !instance} onClick={() => void loadSessions()}>
                 {t('connector:tasks.loadSessions')}
@@ -351,8 +361,8 @@ export function ConnectorTasks({
                 </Button>
               )}
             </div>
-            <Row title={t('connector:tasks.session')}>
-              <select
+            <SettingsRow label={t('connector:tasks.session')}>
+              <Select
                 aria-label={t('connector:tasks.sessionLabel')}
                 value={session}
                 onChange={(event) => setSession(event.target.value)}
@@ -364,13 +374,12 @@ export function ConnectorTasks({
                     {item.status ? ` · ${item.status}` : ''}
                   </option>
                 ))}
-              </select>
-            </Row>
+              </Select>
+            </SettingsRow>
             {!session && (
-              <details>
-                <summary>{t('connector:tasks.cwdSummary')}</summary>
+              <Disclosure summary={t('connector:tasks.cwdSummary')}>
                 <p className={styles.notice}>{t('connector:tasks.cwdHint')}</p>
-                <Row title={t('connector:tasks.cwd')}>
+                <SettingsRow label={t('connector:tasks.cwd')}>
                   <TextField
                     aria-label={t('connector:tasks.cwd')}
                     value={cwd}
@@ -388,16 +397,16 @@ export function ConnectorTasks({
                   >
                     {t('connector:tasks.chooseFolder')}
                   </Button>
-                </Row>
-              </details>
+                </SettingsRow>
+              </Disclosure>
             )}
-            <Row title={t('connector:tasks.request')}>
+            <SettingsRow label={t('connector:tasks.request')}>
               <TextField
                 aria-label={t('connector:tasks.requestLabel')}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
               />
-            </Row>
+            </SettingsRow>
             <div className={styles.actions}>
               <Button
                 disabled={busy || !instance || !text.trim()}
@@ -417,14 +426,14 @@ export function ConnectorTasks({
         {operations.isError && (
           <Banner status="unknown">{t('connector:tasks.operationsUnavailable')}</Banner>
         )}
-        <div className={styles.group}>
+        <SettingsGroup>
           {!hidesPrivateData(operations.error) &&
             operations.data?.pages
               .flatMap((page) => page.operations)
               .map((operation) => (
-                <Row
+                <SettingsRow
                   key={operation.id}
-                  title={operation.action ?? operation.id}
+                  label={operation.action ?? operation.id}
                   description={t('connector:tasks.operationDescription', {
                     work: operation.work_id ?? '—',
                     status: operation.status,
@@ -433,9 +442,9 @@ export function ConnectorTasks({
                   <Button disabled={busy} onClick={() => setSelectedId(operation.id)}>
                     {t('connector:tasks.viewReceipt')}
                   </Button>
-                </Row>
+                </SettingsRow>
               ))}
-        </div>
+        </SettingsGroup>
         {!hidesPrivateData(operations.error) && operations.hasNextPage && (
           <Button
             disabled={busy}
@@ -525,21 +534,20 @@ export function ConnectorTasks({
                 {typeof selected.result?.text === 'string' ? selected.result.text : ''}
               </p>
               {selected.result && (
-                <details>
-                  <summary>{t('connector:tasks.structuredReceipt')}</summary>
+                <Disclosure summary={t('connector:tasks.structuredReceipt')}>
                   <pre className={styles.terminalOutput}>
                     {JSON.stringify(selected.result, null, 2)}
                   </pre>
-                </details>
+                </Disclosure>
               )}
               {!watching && (
-                <Row title={t('connector:tasks.followUp')}>
+                <SettingsRow label={t('connector:tasks.followUp')}>
                   <TextField
                     aria-label={t('connector:tasks.followUp')}
                     value={text}
                     onChange={(event) => setText(event.target.value)}
                   />
-                </Row>
+                </SettingsRow>
               )}
               {selected.events?.map((event) => (
                 <NativeRequest

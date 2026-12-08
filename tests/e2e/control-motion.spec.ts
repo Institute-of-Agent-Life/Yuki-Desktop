@@ -171,7 +171,7 @@ test('SVG lens really displaces backdrop pixels while foreground text stays shar
 }) => {
   await page.goto(gallery)
   const sample = page.getByTestId('lens-sample'),
-    lens = sample.locator('[data-glass=toolbar]')
+    lens = sample.locator('[data-glass=bar]')
   await expect(lens).toHaveAttribute('data-refracting', 'true')
   const on = await sample.screenshot()
   await page.getByRole('button', { name: '只切換像素折射', exact: true }).click()

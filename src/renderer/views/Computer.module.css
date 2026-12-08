@@ -132,10 +132,6 @@
   flex-direction: column;
   gap: 8px;
 }
-.note textarea {
-  resize: vertical;
-  min-height: 80px;
-}
 .screenProblem {
   position: absolute;
   top: 12px;

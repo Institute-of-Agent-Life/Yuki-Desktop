@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import QRCode from 'qrcode'
 import type { Connection, Me, LinkCodeReply, CharacterCommandItem } from '../../shared/api'
-import { Banner, Button, Sheet, Spinner } from '../components/Controls'
+import { Banner, Button, SettingsGroup, SettingsRow, Sheet, Spinner } from '../components/Controls'
 import { hidesPrivateData, unwrap, problemText, useApiRevision } from '../queries/client'
 import { useDisplayTime } from '../state/time'
 import { useTranslation } from '../i18n'
-import { Row, SettingsSection, PendingRequest } from './SettingsRow'
+import { PendingRequest } from './SettingsRow'
 import styles from './Settings.module.css'
 
 type DeviceCommand = 'device-revoke' | 'device-delete'
@@ -242,7 +242,7 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
           !devices?.length &&
           error?.section !== purpose &&
           notice?.section !== purpose ? null : (
-          <SettingsSection key={purpose} title={title}>
+          <SettingsGroup data-frost-children key={purpose} heading={title}>
             {purpose === 'chat' && (
               <>
                 {me.isPending && <Spinner />}
@@ -254,9 +254,9 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
             )}
             {feedback(purpose)}
             {devices?.map((device) => (
-              <Row
+              <SettingsRow
                 key={device.device_id}
-                title={
+                label={
                   device.device_id === connection.deviceId
                     ? t('devices:currentDevice', { name: device.label || t('devices:unnamed') })
                     : device.label || t('devices:unnamed')
@@ -299,13 +299,13 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
                 ) : (
                   <span className={styles.notice}>{t('devices:inUse')}</span>
                 )}
-              </Row>
+              </SettingsRow>
             ))}
-          </SettingsSection>
+          </SettingsGroup>
         )
       })}
       {(pending.length > 0 || error?.section === 'pending' || notice?.section === 'pending') && (
-        <SettingsSection>
+        <SettingsGroup data-frost-children>
           {feedback('pending')}
           {pending.map((item) => (
             <PendingRequest
@@ -327,11 +327,14 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
               }}
             />
           ))}
-        </SettingsSection>
+        </SettingsGroup>
       )}
-      <SettingsSection title={t('devices:connectAnother')}>
+      <SettingsGroup data-frost-children heading={t('devices:connectAnother')}>
         {!open && feedback('codes')}
-        <Row title={t('devices:oneTimeCode')} description={t('devices:oneTimeCodeDescription')}>
+        <SettingsRow
+          label={t('devices:oneTimeCode')}
+          description={t('devices:oneTimeCodeDescription')}
+        >
           <Button disabled={busy || !data} onClick={() => void issue()}>
             {t('devices:createCode')}
           </Button>
@@ -344,7 +347,7 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
               {t('devices:lastResult')}
             </Button>
           )}
-        </Row>
+        </SettingsRow>
         {codes.data
           ?.filter((item) => item.state !== 'result')
           .map((item) => (
@@ -355,7 +358,7 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
               onVerify={() => void issue(item.requestId)}
             />
           ))}
-      </SettingsSection>
+      </SettingsGroup>
       <Sheet
         title={
           confirm?.kind === 'device-delete'

@@ -16,11 +16,13 @@ import { WorkCard, StepRow, middleTruncate } from '../components/Content'
 import {
   Banner,
   Button,
+  Disclosure,
   EmptyState,
   IconButton,
   Segmented,
   Sheet,
   StatusPill,
+  TextArea,
   type Status,
 } from '../components/Controls'
 import { hidesPrivateData, problemText, unwrap } from '../queries/client'
@@ -655,8 +657,7 @@ export function WorkDetail({
               readOnly={terminal(data)}
             />
           )}
-          <details className={styles.secondary}>
-            <summary>{t('works:usage')}</summary>
+          <Disclosure className={styles.secondary} summary={t('works:usage')}>
             {t('works:usageModels', {
               used: data.budget.models,
               limit: data.budget.model_limit ?? t('works:unlimited'),
@@ -668,7 +669,7 @@ export function WorkDetail({
                   used: data.budget.tools,
                   limit: data.budget.tool_limit,
                 })}
-          </details>
+          </Disclosure>
           {(commands.data ?? [])
             .filter(
               (item) => item.command.workId === workId && (item.state !== 'result' || item.problem),
@@ -746,8 +747,7 @@ function RetainedAnswers({ drafts }: { drafts: WorkQuestionDraft[] }) {
           key={`${question.conversationId}/${question.eventId}`}
           data-question-event={question.eventId}
         >
-          <textarea
-            className={styles.inlineField}
+          <TextArea
             readOnly
             aria-label={t('works:unsentAnswer', { index: index + 1 })}
             value={text}
@@ -863,7 +863,6 @@ export function WorkReply({
     [problem, setProblem] = useState(''),
     [sending, setSending] = useState(false),
     current = useRef('')
-  const input = useRef<HTMLTextAreaElement>(null)
   const edited = useRef(0)
   useEffect(() => {
     let active = true
@@ -884,12 +883,6 @@ export function WorkReply({
       active = false
     }
   }, [id, work.work_id, question?.conversationId, question?.eventId])
-  useEffect(() => {
-    if (inline && input.current) {
-      input.current.style.height = 'auto'
-      input.current.style.height = `${Math.max(28, input.current.scrollHeight + 2)}px`
-    }
-  }, [inline, draft])
   const update = (text: string) => {
     edited.current++
     current.current = text
@@ -946,10 +939,8 @@ export function WorkReply({
         <>
           {!question && <div className={styles.inputLabel}>{t('works:addition')}</div>}
           <div className={styles.inputRow}>
-            <textarea
-              ref={input}
+            <TextArea
               className={styles.inlineField}
-              rows={1}
               autoFocus={autoFocus}
               aria-label={
                 question ? t('works:answerQuestion') : t('works:addTo', { goal: work.goal })

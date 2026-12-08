@@ -435,7 +435,7 @@ test('glass edges in the real app', async () => {
         )
         await shoot(
           page,
-          page.locator('[data-region="toolbar"] [data-glass="toolbar"]').first(),
+          page.locator('[data-region="toolbar"] [data-glass="bar"]').first(),
           `toolbar-${background}-${theme}`,
         )
       }

@@ -310,44 +310,18 @@ test('the Yuki switcher menu is glass that grows out of the switcher and back', 
   evidence.menu = { opening, closing }
 })
 
-test('a busy button opens room for its spinner on a liquid spring and keeps even spacing', async ({
+test('a busy button shows its spinner beside the label and keeps even spacing', async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await holdMotion(page)
-  await page.addInitScript(() => ((window as unknown as MorphWindow).motionHold.armed = true))
   await page.goto(gallery)
-  // The spinner's status names the button too, so find it by its label text.
+  // The spinner is the package's (meniscus-glass Button `loading`); find the button by its label.
   const busy = page.locator('button[aria-busy="true"]', { hasText: '載入' })
-  // 17: the spinner's place opens on a spring that overshoots, so the button swells and settles.
-  const peak = await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const opening = (window as unknown as MorphWindow).motionHold.held.find(
-          (animation) =>
-            animation.effect instanceof KeyframeEffect &&
-            animation.effect.getKeyframes().some((frame) => '--busy' in frame),
-        )
-        return opening
-          ? Math.max(
-              ...(opening.effect as KeyframeEffect)
-                .getKeyframes()
-                .map((frame) => Number(frame['--busy'])),
-            )
-          : 0
-      }),
-    )
-    // Overshooting as .snappy does (bounce 0.15, hig-audit.md §8).
-    .toBeGreaterThan(1.001)
-    .then(() => 'overshoots')
-  await release(page)
-  await arm(page, false)
   // 18: at rest the spinner sits beside the label with a gap, centred, and padding is even.
-  const spinner = busy.getByRole('status', { name: '載入中' })
+  const spinner = busy.locator('.meniscus-glass-spinner')
   await expect(spinner).toBeVisible()
   const layout = await busy.evaluate((button) => {
     const box = button.getBoundingClientRect()
-    const spin = button.querySelector('[role="status"]')!.getBoundingClientRect()
+    const spin = button.querySelector('.meniscus-glass-spinner')!.getBoundingClientRect()
     // The label: the button's last text (the spinner has none).
     const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
     let label: Node | null = null
@@ -363,7 +337,7 @@ test('a busy button opens room for its spinner on a liquid spring and keeps even
       textMiddle: text.top + text.height / 2,
     }
   })
-  evidence.busy = { peak, layout }
+  evidence.busy = { layout }
   expect(layout.gap).toBeGreaterThanOrEqual(5)
   expect(Math.abs(layout.leftPad - layout.rightPad)).toBeLessThanOrEqual(2)
   expect(Math.abs(layout.spinMiddle - layout.textMiddle)).toBeLessThanOrEqual(1.5)

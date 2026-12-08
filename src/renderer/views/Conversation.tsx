@@ -6,7 +6,7 @@ import glassStyles from '../materials/ConversationGlass.module.css'
 import { reducedMotion, sampleSpring, springs } from 'meniscus-glass'
 import { animateBubble, releaseDraft } from '../motion/bubble'
 import { glide, gliding, movedByApp, movedByOther, place } from '../motion/glide'
-import { useGlass } from 'meniscus-glass/react'
+import { SearchField, SidebarItem, useGlass } from 'meniscus-glass/react'
 import { importBackdrop } from '../materials/backdrop'
 import {
   Fragment,
@@ -50,7 +50,6 @@ import { unwrap, problemText, hidesPrivateData, ClientProblem, useMe } from '../
 import { useWorkspace, useSessionActive } from '../state/workspace'
 import { useCommands } from '../state/commands'
 import styles from './Conversation.module.css'
-import appStyles from '../App.module.css'
 import { parseMessage, referencedMessage, type MessageReference } from '../../shared/message'
 import { AttachmentPreview, DraftAttachments, MessageAttachment } from './Media'
 import { VoiceRecorder } from './VoiceRecorder'
@@ -1112,24 +1111,21 @@ export function Conversation({
             {homeData?.entries
               .filter((item) => item.conversation_id !== connection.conversationId)
               .map((item) => (
-                <button
-                  className={appStyles.nav}
+                <SidebarItem
                   key={item.conversation_id}
-                  aria-current={
-                    view === 'chat' && item.conversation_id === conversation ? 'page' : undefined
-                  }
+                  icon={<MessageCircle size={16} />}
+                  selected={view === 'chat' && item.conversation_id === conversation}
                   onClick={() =>
                     requestNavigation(() => {
                       choose(item.conversation_id)
                     })
                   }
                 >
-                  <MessageCircle size={16} />
                   {t('conversation:privateChat', {
                     platform: item.platform.toUpperCase(),
                     name: item.display_name,
                   })}
-                </button>
+                </SidebarItem>
               ))}
           </>
         }
@@ -1381,7 +1377,8 @@ export function Conversation({
                 )}
               {search !== null && (
                 <div className={styles.search}>
-                  <input
+                  <SearchField
+                    className={styles.searchField}
                     autoFocus
                     aria-label={t('conversation:search')}
                     value={search}

@@ -51,77 +51,37 @@
   background: var(--surface-page);
   box-shadow: 0 var(--line) 0 var(--separator);
 }
-/* The categories are the same sidebar as the workspace's: inset glass on macOS, flush elsewhere.
-   The selection is a neutral fill, the label bold and its icon in the accent (Finder, HIG). */
+/* The categories are the same sidebar as the workspace's (App.module.css): meniscus-glass's
+   `sidebar` glass, inset, its corner concentric with the window's on macOS. The selection is a
+   neutral fill (Finder). */
 .categories {
   --fill-selected: var(--fill-pressed);
-  position: relative;
   z-index: 1;
   margin: var(--inset);
   padding: var(--space-4) var(--space-5);
   padding-top: calc(var(--space-4) + var(--toolbar-inset));
-  border-right: var(--line) solid var(--separator);
-  background: var(--bg-sidebar);
+  background: var(--mat-sidebar-glass);
   overflow: visible;
 }
-:global([data-material='vibrancy']) .categories,
-:global([data-material='mica']) .categories {
-  background: var(--mat-sidebar);
-}
 :global([data-platform='darwin']) .categories {
-  border-right: 0;
   border-radius: var(--r-pane);
-  background: var(--mat-sidebar-glass);
-  backdrop-filter: var(--glass-regular);
 }
-.categories button[role='tab'] {
-  position: relative;
-  width: 100%;
+/* Rows under no heading, apart from the group above them. */
+.categoryGroup {
   display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: 30px;
-  padding: var(--space-3) var(--space-4);
-  border: 0;
-  background: none;
-  border-radius: var(--r-capsule);
-  text-align: left;
-  color: var(--text-primary);
-  cursor: pointer;
-}
-.categories button[role='tab']:hover {
-  background: var(--fill-hover);
-}
-.categories button[role='tab'][aria-selected='true'] {
-  background: transparent;
-  color: var(--text-primary);
-  font-weight: 600;
-}
-.categories button[role='tab'] svg {
-  color: var(--accent);
-}
-.categoryGroup:last-child {
+  flex-direction: column;
+  gap: 2px;
   margin-top: 16px;
 }
-.navGroup {
-  color: var(--text-tertiary);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 4px 8px;
-  margin-top: 16px;
-}
-.categoryGroup:first-of-type .navGroup {
-  margin-top: 4px;
-}
+/* The current Yuki's group is headed by its name, or the switcher between Yukis. */
 .yukiHeader {
   position: relative;
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  margin-top: 16px;
+  min-width: 0;
   font-size: 13px;
-  font-weight: 600;
+  color: var(--text-primary);
 }
 .yukiName {
   flex: 1;
@@ -159,70 +119,9 @@
   line-height: 22px;
   margin: 12px 0 16px;
 }
-/* A grouped inset list (HIG grouped form): a fill without a border, rows of at least 40pt, and
-   separators that start where the text does. */
-.group {
-  border-radius: var(--r-container-m);
-  overflow: hidden;
-  margin-bottom: var(--space-7);
-  background: var(--grouped);
-}
-.row {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-6);
-  min-height: 40px;
-  padding: var(--space-4) var(--space-5);
-}
-.row + .row::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: var(--space-5);
-  right: 0;
-  border-top: var(--line) solid var(--separator);
-}
-.label {
-  min-width: min(100%, 160px);
-  flex: 1 1 180px;
-  font-size: 13px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-.label small {
-  display: block;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--text-secondary);
-  margin-top: var(--space-1);
-  overflow-wrap: anywhere;
-}
-.rowValue {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  /* Only as wide as its control, so the description keeps the rest of the row;
-     on a narrow row it wraps below and stays at the right. */
-  flex: 0 1 auto;
-  margin-left: auto;
-  flex-wrap: wrap;
-  min-width: 0;
-  max-width: 100%;
-  gap: 8px;
-  overflow-wrap: anywhere;
-}
-.rowValue > * {
-  min-width: 0;
-  max-width: 100%;
-}
-.rowValue > button {
-  flex-shrink: 0;
-}
-/* A text field is as wide as what it usually holds; a narrow row lets it shrink. */
-.rowValue > input {
-  width: 260px;
+/* The pane lays its groups of settings out, one rhythm apart. */
+.pane :global(.meniscus-glass-settings) {
+  margin-bottom: 24px;
 }
 .notice {
   color: var(--text-secondary);
@@ -258,16 +157,6 @@
 }
 .section {
   margin-bottom: 24px;
-}
-.pane .section > h3 {
-  margin: 0 0 var(--space-3) var(--space-1);
-  font-size: 13px;
-}
-.section > .group {
-  margin-bottom: 0;
-}
-.danger .group {
-  box-shadow: inset 0 0 0 var(--line) color-mix(in srgb, var(--status-failed) 35%, transparent);
 }
 .pane h3 {
   font-size: 13px;
@@ -330,10 +219,6 @@
   margin-left: auto;
 }
 
-:global([data-contrast='true']) .categories button[role='tab'][aria-selected='true'],
-:global([data-contrast='true']) .categories button[role='tab'][aria-selected='true'] svg {
-  color: var(--accent-on);
-}
 /* The transparency slider between its two ends: solid on the left, clear on the right. HIG: the
    end icons sit about 2.4 track widths from the track. */
 .transparency {
@@ -347,12 +232,6 @@
   width: 16px;
   height: 16px;
   color: var(--text-secondary);
-}
-.customActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
 }
 .backdropSlider {
   display: flex;
@@ -431,17 +310,6 @@
   place-items: center;
   color: var(--text-secondary);
   background: var(--fill-control);
-}
-
-/* Over a picture of one's own the page's title, each section's title and note are small labels of
-   frost and each group a block of it (materials.css); the picture lies between them. */
-:global(:root[data-backdrop='custom']:not([data-opaque='true'])) .pane .section > h3 {
-  margin-left: 0;
-}
-:global(:root[data-backdrop='custom']:not([data-opaque='true'])) .section > .notice {
-  width: fit-content;
-  margin-bottom: var(--space-3);
-  padding: 4px 10px;
 }
 :global(:root[data-backdrop='custom']:not([data-opaque='true'])) .pane > :not(section, h2) {
   padding: 12px;

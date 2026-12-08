@@ -174,7 +174,7 @@ test.describe('at 1x', () => {
       await page.setViewportSize({ width: 1100, height: 760 })
       await openConversation(page, theme)
       const composer = page.locator('[data-region="composer"]'),
-        toolbar = page.locator('[data-region="toolbar"] [data-glass="toolbar"]').first()
+        toolbar = page.locator('[data-region="toolbar"] [data-glass="bar"]').first()
       await expect(composer).toHaveAttribute('data-refracting', 'true')
       await expect(toolbar).toHaveAttribute('data-refracting', 'true')
       evidence[`composer-${theme}`] = await expectFinalGlass(page, composer, theme, true)
@@ -349,7 +349,7 @@ for (const compositing of ['gpu', 'software'] as const)
     try {
       const page = await app.firstWindow()
       // Pages lie on the window (no card of their own): the toolbar's capsule is the glass.
-      const toolbar = page.locator('[data-region="toolbar"] [data-glass="toolbar"]').first()
+      const toolbar = page.locator('[data-region="toolbar"] [data-glass="bar"]').first()
       await expect(toolbar).toBeVisible()
       const status = await app.evaluate(({ app }) => app.getGPUFeatureStatus().gpu_compositing)
       const boot = await page.evaluate(() => window.yuki.boot())

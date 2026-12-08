@@ -39,10 +39,8 @@ export default {
       command: '指令',
     },
     search: '搜尋已載入的對話、工作與檔案',
-    results: '搜尋結果',
     empty: '已載入的內容中沒有符合的項目。',
     scope: '只搜尋這台電腦已載入的內容',
-    stale: '所選項目已更新，請重新選擇。',
     openFailed: '無法開啟這個項目。',
   },
   switcher: {

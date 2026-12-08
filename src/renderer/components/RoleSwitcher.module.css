@@ -3,7 +3,6 @@
   flex-shrink: 0;
   width: 100%;
   min-width: 0;
-  anchor-name: var(--switcher-anchor);
   -webkit-app-region: no-drag;
 }
 .trigger {
@@ -29,90 +28,4 @@
 .trigger > svg {
   margin-right: 8px;
   flex-shrink: 0;
-}
-.menu {
-  position: fixed;
-  position-anchor: var(--switcher-anchor);
-  inset: auto;
-  top: anchor(bottom);
-  left: anchor(left);
-  width: anchor-size(width);
-  margin: 4px 0 0;
-  border: 0;
-  color: var(--text-primary);
-  padding: 6px;
-  border-radius: var(--r-container-l);
-  /* The `menu` role's glass: its blur, tone, hairline and shadow are its material's (a fill of
-     the theme without transparency). */
-  background: var(--mat-pane);
-  backdrop-filter: var(--glass-regular);
-  max-height: min(400px, calc(100vh - 130px));
-  overflow: auto;
-}
-.role {
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px;
-  border-radius: var(--r-capsule);
-  text-align: left;
-  min-width: 0;
-  cursor: pointer;
-}
-.role:hover,
-.role:focus-visible {
-  background: var(--fill-hover);
-}
-.role > span:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.role strong,
-.role small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.role strong {
-  font-weight: 500;
-  font-size: 13px;
-}
-.role small {
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-.role > svg {
-  flex-shrink: 0;
-  color: var(--accent-strong);
-}
-.separator {
-  height: 1px;
-  margin: 6px 2px;
-  background: var(--separator);
-}
-.action {
-  display: block;
-  width: 100%;
-  padding: 8px;
-  border: 0;
-  border-radius: var(--r-capsule);
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.action:hover,
-.action:focus-visible {
-  background: var(--fill-hover);
-}
-/* As in a native menu, the highlighted row is the focus; increased contrast also draws the ring. */
-:root:not([data-contrast='true']) :is(.role, .action):focus-visible {
-  outline: none;
 }

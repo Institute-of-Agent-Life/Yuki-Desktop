@@ -3,7 +3,7 @@ import type { Connection } from '../../shared/api'
 import type { LocalBotState, SandboxProfile } from '../../shared/local-bot'
 import type { ProviderPreset } from '../../shared/models'
 import { ModelConnectionForm, type ConnectionDraft } from './ModelConnectionForm'
-import { Banner, Button, TextField } from '../components/Controls'
+import { Banner, Button, Select, TextField } from '../components/Controls'
 import { unwrap, problemText, ClientProblem } from '../queries/client'
 import { useTranslation } from '../i18n'
 import styles from '../App.module.css'
@@ -172,7 +172,7 @@ export function LocalBot({
                 required
               />
               <label htmlFor="local-preset">{t('localBot:preset')}</label>
-              <select
+              <Select
                 id="local-preset"
                 value={presets ? preset : ''}
                 disabled={busy || !presets}
@@ -193,7 +193,7 @@ export function LocalBot({
                     {preset.display_name}
                   </option>
                 ))}
-              </select>
+              </Select>
               <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
                 <ModelConnectionForm
                   value={modelConnection}
@@ -204,7 +204,7 @@ export function LocalBot({
               </fieldset>
               <small>{t('localBot:localhost')}</small>
               <label htmlFor="local-sandbox">{t('localBot:sandbox')}</label>
-              <select
+              <Select
                 id="local-sandbox"
                 value={sandboxProfile}
                 disabled={busy}
@@ -215,7 +215,7 @@ export function LocalBot({
                     {t(`localBot:sandboxProfile.${profile}`)}
                   </option>
                 ))}
-              </select>
+              </Select>
               <label htmlFor="local-port">{t('localBot:port')}</label>
               <TextField
                 id="local-port"

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -28,6 +29,7 @@ import {
   Segmented,
   Sheet,
   Spinner,
+  TextArea,
 } from '../components/Controls'
 import { unwrap, problemText, ClientProblem, useMe, hidesPrivateData } from '../queries/client'
 import styles from './Computer.module.css'
@@ -94,7 +96,8 @@ export function Computer({
     kind: 'return' | 'transfer' | 'sleep'
     snapshot: ComputerState
   } | null>(null)
-  const [note, setNote] = useState('我已處理完畫面上的步驟，控制權交回。')
+  const [note, setNote] = useState('我已處理完畫面上的步驟，控制權交回。'),
+    noteId = useId()
   const control = state?.control,
     held = control?.holder === 'human' && control.device_id === connection.deviceId
   const commands = useQuery({
@@ -140,7 +143,9 @@ export function Computer({
   }
   if (me.data?.is_superuser === false)
     return (
-      <EmptyState heading={t('computer:computerOf', { name })}>{t('computer:adminOnly')}</EmptyState>
+      <EmptyState heading={t('computer:computerOf', { name })}>
+        {t('computer:adminOnly')}
+      </EmptyState>
     )
   if (query.isPending || me.isPending)
     return (
@@ -482,10 +487,14 @@ export function Computer({
                   : 'computer:returnDescription',
               )}
             </p>
-            <label className={styles.note}>
-              {t('computer:note')}
-              <textarea value={note} onChange={(event) => setNote(event.target.value)} />
-            </label>
+            <div className={styles.note}>
+              <label htmlFor={noteId}>{t('computer:note')}</label>
+              <TextArea
+                id={noteId}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </div>
           </>
         )}
       </Sheet>
