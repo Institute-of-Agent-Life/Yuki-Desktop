@@ -108,13 +108,20 @@ test('two real roles retain their own drafts, layout, editor and avatar dialogs 
         .getByRole('tab', { name: '檔案', exact: true }),
     ).toHaveAttribute('aria-selected', 'true')
     await page.getByRole('button', { name: '關閉詳情', exact: true }).click()
+    // A Yuki left at the backend's default accent (#3a6bd6, #7fa4ff dark) has chosen none: the
+    // window keeps the system's blue, meniscus-glass 0.2.0's as macOS 27 draws it (#007aff, light
+    // and dark: scripts/native-ab). Only a chosen accent, as Mika's above, is laid on the root.
     await expect
       .poll(() =>
-        page.evaluate(() =>
-          document.documentElement.style.getPropertyValue('--accent').toLowerCase(),
-        ),
+        page.evaluate(() => {
+          const root = document.documentElement
+          return {
+            laid: root.style.getPropertyValue('--accent'),
+            accent: getComputedStyle(root).getPropertyValue('--accent').trim().toLowerCase(),
+          }
+        }),
       )
-      .toBe('#3a6bd6')
+      .toEqual({ laid: '', accent: '#007aff' })
     await page.keyboard.press('ControlOrMeta+Shift+BracketRight')
     await expect(page.getByRole('textbox', { name: '和 Mika 說點什麼', exact: true })).toHaveValue(
       '只有 Mika 的草稿',

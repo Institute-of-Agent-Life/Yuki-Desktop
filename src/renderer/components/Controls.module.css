@@ -7,7 +7,7 @@
   position: relative;
   border-radius: 50%;
   background: var(--avatar-accent-light, var(--accent));
-  color: var(--accent-on);
+  color: var(--avatar-ink);
   font-weight: 600;
   flex-shrink: 0;
   border: 1px solid var(--separator);

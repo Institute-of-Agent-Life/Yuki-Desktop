@@ -51,10 +51,10 @@
   --separator: rgba(20, 30, 50, 0.1);
   --separator-strong: rgba(20, 30, 50, 0.17);
   --line: 1px;
-  --accent: #3a6bd6;
-  --accent-strong: #2c57b8;
+  /* The accent is meniscus-glass's: the system's blue, the Mac's #007aff in both appearances. */
   --accent-subtle: #e8eefc;
-  --accent-on: #ffffff;
+  /* A monogram's letter on a Yuki's own accent (Avatar). */
+  --avatar-ink: #ffffff;
   --status-running: #335fc4;
   --status-waiting: #8f5600;
   --status-done: #187334;
@@ -290,10 +290,8 @@
   --text-disabled: #55585f;
   --separator: rgba(255, 255, 255, 0.1);
   --separator-strong: rgba(255, 255, 255, 0.18);
-  --accent: #7fa4ff;
-  --accent-strong: #a9c3ff;
   --accent-subtle: #263252;
-  --accent-on: #0e1a33;
+  --avatar-ink: #0e1a33;
   --status-running: #7fa4ff;
   --status-waiting: #ffb340;
   --status-done: #4cd964;

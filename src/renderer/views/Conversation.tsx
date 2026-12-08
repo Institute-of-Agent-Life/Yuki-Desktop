@@ -703,22 +703,21 @@ export function Conversation({
   }, [jump, conversation, events.data, t])
   useEffect(() => {
     const accent = profileData?.accent
-    if (!active || !accent) return
+    // A Yuki left at the backend's default accent has chosen none: the window keeps the system's
+    // blue (meniscus-glass's), as a Mac app follows the system's accent.
+    if (
+      !active ||
+      !accent ||
+      (accent.light.toLowerCase() === '#3a6bd6' && accent.dark.toLowerCase() === '#7fa4ff')
+    )
+      return
     const root = document.documentElement
     const update = () => {
-      const dark = root.dataset.theme === 'dark'
-      root.style.setProperty('--accent', dark ? accent.dark : accent.light)
-      root.style.setProperty(
-        '--accent-strong',
-        `color-mix(in srgb, ${dark ? accent.dark : accent.light} 85%, ${dark ? 'white' : 'black'})`,
-      )
+      const color = root.dataset.theme === 'dark' ? accent.dark : accent.light
+      root.style.setProperty('--accent', color)
       root.style.setProperty(
         '--accent-subtle',
-        (dark ? accent.dark : accent.light).toLowerCase() === (dark ? '#7fa4ff' : '#3a6bd6')
-          ? dark
-            ? '#263252'
-            : '#e8eefc'
-          : `color-mix(in srgb, ${dark ? accent.dark : accent.light} 12%, var(--bg-content))`,
+        `color-mix(in srgb, ${color} 12%, var(--bg-content))`,
       )
     }
     update()
@@ -726,8 +725,7 @@ export function Conversation({
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
     return () => {
       observer.disconnect()
-      for (const key of ['--accent', '--accent-strong', '--accent-subtle'])
-        root.style.removeProperty(key)
+      for (const key of ['--accent', '--accent-subtle']) root.style.removeProperty(key)
     }
   }, [profileData?.accent, preferences.theme, active])
   const choose = (next: string) =>
