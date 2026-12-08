@@ -547,6 +547,9 @@ for (const [scale, kind, theme] of [
       evidence[`${kind} ${theme} ${scale}x`] = record
 
       const check = async (name: string) => {
+        // The pointer off the content: a message under it lays its actions' own frost over it
+        // (meniscus-glass 0.2.0's borderless buttons no longer cover that capsule with glass).
+        await page.mouse.move(0, 0)
         await settle(page)
         await page.screenshot({ path: test.info().outputPath(`${kind}-${scale}x-${name}.png`) })
         const { layers, panes, bare } = await structure(page)
