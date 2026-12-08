@@ -122,19 +122,26 @@ test('opening panes and resizing glass stay within their map budget', async ({ p
   await watchMaps(page)
   const budget: Record<string, unknown> = {}
 
-  // The dialog.
+  // The dialog. meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's sheet is no glass but the
+  // window's opaque face (scripts/native-ab); the glass it opens with is its buttons'.
+  const dialogGlass = async () => {
+    for (const name of ['取消', '確認'])
+      await expect(
+        page.getByRole('dialog').getByRole('button', { name, exact: true }),
+      ).toHaveAttribute('data-refracting', 'true')
+  }
   await page.goto(gallery)
   let long = await longTasks(page)
   await resetMaps(page)
   await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveAttribute('data-refracting', 'true')
+  await dialogGlass()
   await page.waitForTimeout(800)
   budget.dialog = { maps: await mapTime(page), long: await long() }
   await page.keyboard.press('Escape')
   await page.waitForTimeout(800)
   await resetMaps(page)
   await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveAttribute('data-refracting', 'true')
+  await dialogGlass()
   await page.waitForTimeout(800)
   budget.dialogAgain = { maps: await mapTime(page), long: await long() }
 
@@ -188,10 +195,17 @@ test('opening panes and resizing glass stay within their map budget', async ({ p
   // at any other size, its maps are only put together. Measured unthrottled, with room for slower
   // machines (CI's macOS runner is about six times slower than a desktop Mac): whole maps took
   // about 17ms to open a dialog and 8ms per step of a resize; slices take about 2.5ms to open, and
-  // a resize only moves the pieces of the bend, painting nothing.
-  for (const pane of ['dialog', 'palette', 'menu', 'dialogAgain', 'menuAgain'] as const) {
+  // a resize only moves the pieces of the bend, painting nothing. The dialog's glass, its buttons',
+  // is the gallery buttons' kind, already shown: it opens, even the first time, painting nothing.
+  for (const [pane, limit] of [
+    ['dialog', 2],
+    ['palette', 30],
+    ['menu', 30],
+    ['dialogAgain', 2],
+    ['menuAgain', 2],
+  ] as const) {
     const { maps, long } = budget[pane] as { maps: number; long: number[] }
-    expect(maps, pane).toBeLessThanOrEqual(pane.endsWith('Again') ? 2 : 30)
+    expect(maps, pane).toBeLessThanOrEqual(limit)
     expect(
       long.filter((duration) => duration > 100),
       pane,

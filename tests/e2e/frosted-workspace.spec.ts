@@ -146,8 +146,9 @@ test('frosted workspace keeps its paper, floating controls, real receipts and dr
         expect(geometry.bottom).toBeCloseTo(14, 0)
         expect(geometry.toolbarPosition).toBe('absolute')
         expect(geometry.toolbarHeight).toBe(52)
-        // A toolbar's capsule: meniscus-glass's group, 32pt on the Mac.
-        expect(geometry.capsuleHeight).toBe(32)
+        // A toolbar's capsule: meniscus-glass's group. meniscus-glass 0.2.0, as macOS 27 draws it:
+        // a toolbar's group is 36 tall, its buttons 36 by 36 (scripts/native-ab).
+        expect(geometry.capsuleHeight).toBe(36)
         expect(geometry.logPadding).toBeGreaterThanOrEqual(geometry.footerHeight + 26)
         expect(geometry.htmlWidth).toBe(geometry.viewport)
         if (geometry.opaque === 'true') expect(geometry.filter).toBe('none')

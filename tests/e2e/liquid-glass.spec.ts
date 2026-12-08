@@ -14,26 +14,23 @@ test.afterAll(async () => {
 })
 
 // Each pane's glass is its role's material (meniscus-glass: roles.ts, materials.ts, macos.ts):
-//   dock: the macOS Dock's (a control, a toolbar, the composer): it bends once, its rim adds 76
+//   dock: the macOS Dock's (the composer, a floating notice): it bends once, its rim adds 76
 //     (dark) or 65 (light) levels at the top's outermost pixel and 7 or 7.5 at 3pt, and it takes
 //     the Dock's colour;
-//   held: a control held under the finger, the same rim, clear (no colour of its own);
-//   wide: a sheet (`macos.pane`) past 200pt across, read as a sheet of glass the window floats:
-//     no rim, the Dock's colour;
 //   spotlight: the command palette (`macos.spotlight`, a menu's glass): its rim a table whose
-//     top's outermost pixel adds 75.5 (dark) or 68.3 (light), its colour raised 1.86 times.
+//     top's outermost pixel adds 75.5 (dark) or 68.3 (light); its colour's distance from grey
+//     taken 0.88 times (dark) or 0.6 (light), as meniscus-glass refitted a menu's and
+//     Spotlight's to macOS 27 (docs/controls.md §4).
 const looks = {
-  dock: { edge: { dark: 76, light: 65 }, gain: { dark: 1.08, light: 1.2 }, slack: 0 },
-  held: { edge: { dark: 76, light: 65 }, gain: { dark: 1, light: 1 }, slack: 2 },
-  wide: { edge: { dark: 0, light: 0 }, gain: { dark: 1.08, light: 1.2 }, slack: 0 },
-  spotlight: { edge: { dark: 75.5, light: 68.3 }, gain: { dark: 1.86, light: 1.86 }, slack: 0 },
+  dock: { edge: { dark: 76, light: 65 }, gain: { dark: 1.08, light: 1.2 } },
+  spotlight: { edge: { dark: 75.5, light: 68.3 }, gain: { dark: 0.88, light: 0.6 } },
 } as const
 async function expectLiquidGlass(name: string, pane: Locator, look: keyof typeof looks = 'dock') {
   const theme =
     (await pane.evaluate(() => document.documentElement.dataset.theme)) === 'dark'
       ? 'dark'
       : 'light'
-  const { edge, gain, slack } = looks[look]
+  const { edge, gain } = looks[look]
   // 1: refracting glass.
   await expect(pane).toHaveAttribute('data-refracting', 'true', { timeout: 5000 })
   // A pane growing out of a button is read once it has its own corners.
@@ -43,11 +40,9 @@ async function expectLiquidGlass(name: string, pane: Locator, look: keyof typeof
   expect(glass.backdrop).toMatch(/url\(/)
   expect(glass.bends).toBe(1)
   expect(glass.rim?.added).toBe(true)
-  // A held control is small: the middle of its top lies between device pixels, a degree or two
-  // off the vertical, where the rim falls 28 levels in 15° (dock.ts), so it reads a few under.
-  expect(Math.abs(glass.rim!.edge - edge[theme])).toBeLessThanOrEqual(2 + slack)
+  expect(Math.abs(glass.rim!.edge - edge[theme])).toBeLessThanOrEqual(2)
   // Its tail, pressed thinner than the Dock's (dock.ts), adds nothing 3pt in (the Dock's 7–7.5).
-  expect(Math.abs(glass.rim!.inside)).toBeLessThanOrEqual(1 + slack / 2)
+  expect(Math.abs(glass.rim!.inside)).toBeLessThanOrEqual(1)
   expect(glass.gain).toBeCloseTo(gain[theme], 2)
 }
 
@@ -64,27 +59,6 @@ async function expectSolid(page: Page, pane: Locator) {
   })
   expect(alpha).toBe(1)
   await page.evaluate(() => delete document.documentElement.dataset.opaque)
-}
-
-async function brightness(
-  page: Page,
-  clip: { x: number; y: number; width: number; height: number },
-) {
-  const shot = await page.screenshot({ clip })
-  return page.evaluate(async (bytes) => {
-    const image = new Image()
-    image.src = 'data:image/png;base64,' + bytes
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = image.width
-    canvas.height = image.height
-    const context = canvas.getContext('2d')!
-    context.drawImage(image, 0, 0)
-    const data = context.getImageData(0, 0, image.width, image.height).data
-    let sum = 0
-    for (let k = 0; k < data.length; k += 4) sum += data[k]! + data[k + 1]! + data[k + 2]!
-    return sum / (data.length / 4) / 3
-  }, shot.toString('base64'))
 }
 
 test('every floating conversation pane is lit liquid glass', async ({ page }) => {
@@ -125,7 +99,7 @@ test('a conversation from another platform ends in a glass notice, not a frosted
   await expectSolid(page, notice)
 })
 
-test('dialogs, the command palette and controls share the glass without long tasks, and pairing lies on the window', async ({
+test("dialogs are the window's face, the command palette and controls share the glass without long tasks, and pairing lies on the window", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 960, height: 640 })
@@ -139,29 +113,39 @@ test('dialogs, the command palette and controls share the glass without long tas
   })
   await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expectLiquidGlass('dialog', dialog, 'wide')
-  // 8: opening the pane builds its lens without a long task.
+  // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's sheet is no glass but the window's
+  // opaque face, white (31, 29, 29 in the dark) and 16 round (scripts/native-ab); the glass it
+  // opens with is its buttons'.
+  for (const name of ['取消', '確認'])
+    await expect(dialog.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'data-refracting',
+      'true',
+    )
+  await expect.poll(() => dialog.evaluate((element) => element.getAnimations().length)).toBe(0)
+  const face = () =>
+    dialog.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return {
+        filter: style.backdropFilter,
+        fill: style.backgroundColor,
+        radius: style.borderTopLeftRadius,
+      }
+    })
+  evidence.dialog = await face()
+  expect(evidence.dialog).toEqual({ filter: 'none', fill: 'rgb(255, 255, 255)', radius: '16px' })
+  // 8: opening the pane builds its buttons' lens without a long task.
   const long = await page.evaluate(() => (window as unknown as { longTasks: number[] }).longTasks)
   evidence.dialogLongTasks = long
   expect(long.filter((duration) => duration > 100)).toEqual([])
   await page.screenshot({ path: test.info().outputPath('dialog.png') })
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+  expect((await face()).fill).toBe('rgb(31, 29, 29)')
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'light'))
   await expectSolid(page, dialog)
   await page.keyboard.press('Escape')
-  // 1, as revised by the 液态玻璃组件统一 task book: a control is glass while it is held.
-  for (const [kind, control] of [
-    ['toggle', page.getByRole('switch').first()],
-    [
-      'segment',
-      page.locator('[data-glass="segment"]').first().locator('..').locator('button').first(),
-    ],
-  ] as const) {
-    const box = (await control.boundingBox())!
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await page.mouse.down()
-    await expectLiquidGlass(kind, page.locator(`[data-glass="${kind}"]`).first(), 'held')
-    await page.mouse.up()
-  }
-  // The slider's held thumb bends too, but draws its own rim (slider-v2.md), none in the map.
+  // meniscus-glass 0.2.0, as macOS 27 draws it: held, the Mac's slider thumb swells into its lens
+  // (`macos.slider.lens`), clear and unbent, the track seen through it as it is
+  // (scripts/native-ab). A toggle's and a segmented control's thumbs stay as they are.
   const slider = page.getByRole('slider').first(),
     thumb = slider.locator('[data-glass="slider"]'),
     box = (await thumb.boundingBox())!
@@ -171,7 +155,10 @@ test('dialogs, the command palette and controls share the glass without long tas
   expect(await thumb.evaluate((element) => getComputedStyle(element).backdropFilter)).toMatch(
     /^url\(/,
   )
-  expect((await dockGlass(thumb)).rim!.edge).toBe(0)
+  const lens = await dockGlass(thumb)
+  evidence.sliderHeld = lens
+  expect(lens.bends).toBe(0)
+  expect(lens.gain).toBe(1)
   await page.mouse.up()
 
   await page.goto(`${regressions}?case=palette`)
@@ -212,7 +199,7 @@ test("the floating macOS sidebar is a pane's glass, untinted; a flush one is not
   expect((await glass('win32')).filter).toBe('none')
 })
 
-test('no pane disperses, and blue buttons are tinted glass lit like the rest', async ({ page }) => {
+test('no pane disperses, and blue buttons are the accent seen through glass', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 })
   await page.goto(`${regressions}?case=conversation-glass`)
   await expect(page.getByText('幫我整理一下這週的訪談筆記。', { exact: true })).toBeVisible()
@@ -237,27 +224,26 @@ test('no pane disperses, and blue buttons are tinted glass lit like the rest', a
       fill: getComputedStyle(node).backgroundImage,
       tint: getComputedStyle(node).backgroundColor,
     }))
-  // A small piece of the Dock's glass, the accent laid through it at 38% (as the send button with
-  // something to send): no gradient in the colour, depth from its rim.
+  // A piece of a control's glass under the accent: no gradient in the colour. meniscus-glass
+  // 0.2.0, as macOS 27 draws it (`.glassProminent`, scripts/native-ab): in the light its face is
+  // the accent itself, solid, read (0, 119, 240) over grey 128 and (0, 130, 255) over the picture,
+  // and drawn as their middle.
   await expect(primary).toHaveAttribute('data-refracting', 'true')
   const lit = await look(primary)
   evidence.tinted = lit
   expect(lit.glass).toBe('control')
   expect(lit.filter).toMatch(/#meniscus-glass-\d/)
   expect(lit.fill).toBe('none')
-  expect(lit.tint).toMatch(/ 0\.38\)$/)
-  // The rim nearest the pointer catches more light, as on clear glass.
-  const box = (await primary.boundingBox())!
-  const edge = { x: box.x + box.width - 14, y: box.y, width: 8, height: 2 }
-  await page.mouse.move(5, 5)
-  await page.waitForTimeout(100)
-  const far = await brightness(page, edge)
-  await page.mouse.move(edge.x + 4, edge.y - 6)
-  await page.waitForTimeout(100)
-  const near = await brightness(page, edge)
-  evidence.tintedPointer = { far, near }
-  // (Gently: its amount is glass-edges.spec.ts's.)
-  expect(near).toBeGreaterThan(far)
+  const face = await primary.evaluate((node) => {
+    const sample = document.createElement('canvas').getContext('2d')!
+    sample.fillStyle = getComputedStyle(node).backgroundColor
+    sample.fillRect(0, 0, 1, 1)
+    return [...sample.getImageData(0, 0, 1, 1).data]
+  })
+  evidence.tintedFace = face
+  expect(face[3]).toBe(255)
+  for (const [k, native] of [0, 124.5, 247.5].entries())
+    expect(Math.abs(face[k]! - native)).toBeLessThanOrEqual(2)
   // Disabled, it keeps its glass; only its ink fades.
   expect((await look(page.getByRole('button', { name: '停用', exact: true }))).filter).not.toBe(
     'none',

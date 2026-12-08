@@ -186,6 +186,10 @@ test('two real roles retain their own drafts, layout, editor and avatar dialogs 
       '只有 Mika 的草稿',
     )
     await page.getByRole('button', { name: '切換 Yuki', exact: true }).click()
+    // meniscus-glass 0.2.0, as the Mac's menus open: the focus on the first item, not the checked
+    // one; the checked one (Mika) is next, and Home goes back to the first.
+    await expect(page.getByRole('menuitemradio', { name: new RegExp(firstName) })).toBeFocused()
+    await page.keyboard.press('ArrowDown')
     await expect(page.getByRole('menuitemradio', { checked: true })).toBeFocused()
     await page.keyboard.press('Home')
     await expect(page.getByRole('menuitemradio', { name: new RegExp(firstName) })).toBeFocused()

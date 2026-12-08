@@ -545,8 +545,10 @@ async function bleed(page: Page, dialog: Locator, evidenceName?: string) {
     await page.waitForTimeout(100)
     return (await page.screenshot({ clip })).toString('base64')
   }
+  // The page's text, not what holds the dialog: restyling the dialog's ancestors repaints it, and
+  // the glass buttons on a Mac sheet (meniscus-glass 0.2.0) then land their labels a pixel off.
   const hideText =
-    'body :not(dialog[open], dialog[open] *) { color: transparent !important; caret-color: transparent }'
+    'body :not(dialog[open], dialog[open] *):not(:has(dialog[open])) { color: transparent !important; caret-color: transparent }'
   const over = await shoot()
   await css('bleed-text', hideText)
   const alone = await shoot()
@@ -617,13 +619,13 @@ async function bleed(page: Page, dialog: Locator, evidenceName?: string) {
   )
 }
 type Bleed = Awaited<ReturnType<typeof bleed>>
-// Opaque dialogs show nothing of the page: no more change over its text than away from it (a
-// quarter level; locally 0). Frosted ones, light or dark, blur its text past reading: no step of
-// more than 16 levels (about 6%).
-function unreadable(look: string, measured: Bleed) {
+// A dialog shows nothing of the page: no more change over its text than away from it (a quarter
+// level; locally 0). meniscus-glass 0.2.0, as macOS 27 draws it: a sheet is no glass but the
+// window's opaque face in every look, frosted or not (scripts/native-ab), so no frosted look lets
+// the page's text through either.
+function unreadable(measured: Bleed) {
   expect(measured.text).toBeGreaterThan(0)
-  if (look.endsWith('opaque')) expect(measured.through).toBeLessThanOrEqual(0.25)
-  else expect(measured.max).toBeLessThanOrEqual(16)
+  expect(measured.through).toBeLessThanOrEqual(0.25)
 }
 
 const looks = [
@@ -729,7 +731,7 @@ for (const [look, theme, material] of looks)
       // ones over the page's text can show it through. The model dialog always does.
       expect(bleeds.model!.text).toBeGreaterThan(0)
       for (const measured of Object.values(bleeds).filter((measured) => measured.text > 0))
-        unreadable(look, measured)
+        unreadable(measured)
       success = true
     } finally {
       await app.close()

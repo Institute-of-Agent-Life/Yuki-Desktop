@@ -12,8 +12,13 @@ import { picture } from '../fixtures/pictures'
  * even fill: with its ink hidden its face is flat (a spread of a level or less) where what lies
  * behind it there (measured with it hidden) varies (a spread of at least 12 levels: the small
  * glass's lens and blur can smooth a spread of 6–8 down to 1–3); or, over what varies little
- * (content's frost), its face is flat and 60 levels or more from what lies behind (the glass's own
- * tone, and a tint laid through it, move it at most about 45). A toggle's
+ * (content's frost), its face is flat and 60 levels or more both from what lies behind (a control
+ * with no fill of its own shows that) and from the tone the Mac's button glass takes over it
+ * (meniscus-glass 0.2.0's, fitted to macOS 27 in scripts/native-ab: light 139.7 + 0.44·Y, dark
+ * 76.9 + 0.473·Y, which lifts a dark frost 80 levels and more; a tint laid through it moves it at
+ * most about 45). The selected row of a sidebar is the accent under white text, as macOS 27's
+ * NavigationSplitView draws it (meniscus-glass 0.2.0): an even, opaque fill by design, so it fails
+ * instead when its face is not that accent, even. A toggle's
  * knob is the system's own white and is not counted. Where the window is opaque (no picture is
  * shown) the scan does not apply. Without GPU compositing a frosted content row itself is an
  * opaque fill. Controls over that row are still checked wherever the background varies.
@@ -30,8 +35,19 @@ const controls =
   'button:not([role="switch"]), [role="button"], select, [role="tab"][aria-selected="true"], [role="radio"][aria-checked="true"], [data-glass="segment"]'
 
 /** The controls in sight whose face is an even coat over a backdrop that varies. */
-async function coats(page: Page, name: string) {
+async function coats(page: Page, name: string, theme: 'light' | 'dark') {
   await page.waitForTimeout(700)
+  // The accent as the window shows it, its luma.
+  const accent = await page.evaluate(() => {
+    const probe = document.createElement('i')
+    probe.style.color = 'var(--accent)'
+    document.body.append(probe)
+    const [r, g, b] = getComputedStyle(probe)
+      .color.match(/[\d.]+/g)!
+      .map(Number)
+    probe.remove()
+    return Math.round(0.2126 * r! + 0.7152 * g! + 0.0722 * b!)
+  })
   const found = await page.evaluate((selector) => {
     const list = [...document.querySelectorAll<HTMLElement>(selector)].filter((node) => {
       if (!node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false
@@ -53,6 +69,7 @@ async function coats(page: Page, name: string) {
         radius = Math.min(parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0, r.height / 2)
       return {
         index,
+        current: node.matches('nav [aria-current="page"]'),
         isFrost: node.matches(
           '[data-frost], [data-frost-children] > :not([data-frost-children], [data-glass], dialog, [popover])',
         ),
@@ -147,21 +164,35 @@ async function coats(page: Page, name: string) {
             face: Math.round(own.spread),
             behind: Math.round(under.spread),
             shift: Math.round(own.mean - under.mean),
+            mean: Math.round(own.mean),
+            level: Math.round(under.mean),
           },
         ]
       })
     },
     { face, behind, found },
   )
+  // The Mac's button glass over what lies behind it, at level Y: meniscus-glass 0.2.0's tone,
+  // fitted to macOS 27 (docs/controls.md, `control`; scripts/native-ab).
+  const tone = (level: number) => (theme === 'light' ? 139.7 + 0.44 * level : 76.9 + 0.473 * level)
   const flat = result.filter(
     (control) =>
+      !control.current &&
       control.face <= 1 &&
       (control.fallbackFrost
         ? control.behind >= 12 && !control.isFrost
-        : control.behind >= 12 || Math.abs(control.shift) >= 60),
+        : control.behind >= 12 ||
+          (Math.abs(control.shift) >= 60 && Math.abs(control.mean - tone(control.level)) >= 60)),
   )
-  evidence[name] = { measured: result.length, controls: result, flat }
-  return flat.map((control) => `${name}: ${control.tag} "${control.label}" (${control.className})`)
+  // A sidebar's selected row: the accent, even (macOS 27's NavigationSplitView).
+  const rows = result.filter(
+    (control) => control.current && (control.face > 1 || Math.abs(control.mean - accent) > 3),
+  )
+  evidence[name] = { measured: result.length, accent, controls: result, flat, rows }
+  return [
+    ...flat.map((control) => `${name}: ${control.tag} "${control.label}" (${control.className})`),
+    ...rows.map((control) => `${name}: the selected row "${control.label}" is not the accent`),
+  ]
 }
 
 async function nav(page: Page, label: string | RegExp) {
@@ -209,7 +240,7 @@ test('every control is glass over a picture of ones own, on every page and popup
       await page.evaluate((theme) => window.yuki.preferences({ theme }), theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const scan = async (name: string) => {
-        flat.push(...(await coats(page, `${name} ${theme}`)))
+        flat.push(...(await coats(page, `${name} ${theme}`, theme)))
         await page.screenshot({ path: test.info().outputPath(`${name}-${theme}.png`) })
       }
       for (const tab of ['一般', '外觀', '通知', '更新', '連線', '平台', '裝置', '這台電腦']) {

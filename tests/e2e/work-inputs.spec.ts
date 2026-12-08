@@ -110,7 +110,8 @@ test('inline answers and supplements retain distinct multiline drafts, survive a
       name: '補充給：原工作整合測試',
       exact: true,
     })
-    // One line high, a capsule: the glass of meniscus-glass's TextArea around the text.
+    // One line high: meniscus-glass's TextArea around the text. meniscus-glass 0.2.0, as macOS 27
+    // draws a text field (`roundedBorder`): a 6.25pt corner, not a capsule (scripts/native-ab).
     expect(
       await supplement.evaluate((element) => {
         const field = element.closest('.meniscus-glass-field')!
@@ -119,7 +120,7 @@ test('inline answers and supplements retain distinct multiline drafts, survive a
           radius: getComputedStyle(field).borderRadius,
         }
       }),
-    ).toEqual({ height: 28, radius: '14px' })
+    ).toEqual({ height: 28, radius: '6.25px' })
     await supplement.fill('另外保留的補充草稿')
     await supplement.press('Shift+Enter')
     await page.keyboard.insertText('第二行沒有被壓平')

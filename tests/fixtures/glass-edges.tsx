@@ -16,7 +16,7 @@ const theme = query.get('theme') === 'dark' ? 'dark' : 'light'
 document.documentElement.dataset.theme = theme
 
 interface Item {
-  kind: 'toolbar' | 'composer' | 'card' | 'sheet' | 'toggle' | 'segment' | 'slider'
+  kind: 'button' | 'toolbar' | 'composer' | 'card' | 'slider'
   name: string
   x: number
   y: number
@@ -28,7 +28,7 @@ interface Item {
 const tint = (text: boolean) => (text ? 'var(--mat-pane)' : 'var(--mat-glass)')
 const set: Item[] = [
   {
-    kind: 'toolbar',
+    kind: 'button',
     name: 'button',
     x: 40,
     y: 40,
@@ -67,45 +67,19 @@ const set: Item[] = [
     radius: 28,
     tint: tint(true),
   },
-  {
-    kind: 'sheet',
-    name: 'sheet',
-    x: 400,
-    y: 120,
-    width: 360,
-    height: 200,
-    radius: 22,
-    tint: 'var(--mat-pane)',
-  },
-  {
-    kind: 'toggle',
-    name: 'toggle',
-    x: 40,
-    y: 360,
-    width: 18,
-    height: 18,
-    radius: 9,
-    tint: 'rgb(255 255 255 / 0.5)',
-  },
-  {
-    kind: 'segment',
-    name: 'segment',
-    x: 100,
-    y: 356,
-    width: 72,
-    height: 26,
-    radius: 13,
-    tint: 'rgb(255 255 255 / 0.4)',
-  },
+  // The Mac's slider thumb held (meniscus-glass 0.2.0, as macOS 27 draws it: 29 by 24, a 10.5pt
+  // corner, its white gone clear; react/controls.tsx, css/controls.css). Its sheet is no glass but
+  // the window's opaque face, and a switch's or segmented control's thumb stays as it is while
+  // held, so neither is here.
   {
     kind: 'slider',
     name: 'slider',
     x: 220,
     y: 352,
-    width: 37,
-    height: 33,
-    radius: 16.5,
-    tint: 'rgb(0 0 0 / 0.05)',
+    width: 29,
+    height: 24,
+    radius: 10.5,
+    tint: 'transparent',
   },
   {
     kind: 'card',
@@ -121,17 +95,15 @@ const set: Item[] = [
 
 // The role the app gives each part (meniscus-glass: roles.ts).
 const roles: Record<Item['kind'], Role> = {
+  button: 'control',
   toolbar: 'bar',
   composer: 'field',
   card: 'card',
-  sheet: 'sheet',
-  toggle: 'thumb',
-  segment: 'thumb',
   slider: 'thumb.slider',
 }
 
 function Glass({ item }: { item: Item }) {
-  const dynamic = item.kind === 'toggle' || item.kind === 'segment' || item.kind === 'slider'
+  const dynamic = item.kind === 'slider'
   const glass = useGlass<HTMLDivElement>({ role: roles[item.kind], dynamic })
   useLayoutEffect(() => {
     if (dynamic) glass.setStrength(1)
@@ -200,7 +172,7 @@ function App() {
     scene === 'frame'
       ? [
           {
-            kind: (query.get('kind') ?? 'toggle') as Item['kind'],
+            kind: (query.get('kind') ?? 'slider') as Item['kind'],
             name: 'frame',
             x: Number(query.get('x')),
             y: Number(query.get('y')),

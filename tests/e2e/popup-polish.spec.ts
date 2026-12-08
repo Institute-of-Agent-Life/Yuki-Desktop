@@ -22,7 +22,13 @@ const box = (locator: Locator) =>
     const { x, y, width, height } = element.getBoundingClientRect()
     return { x, y, width, height }
   })
-// The glass a closing pane leaves: its size, and whether its bend and rim still exist.
+// What a pane shows of itself: its fill, and the filter over what lies under it.
+const face = (locator: Locator) =>
+  locator.evaluate((element) => ({
+    fill: getComputedStyle(element).backgroundColor,
+    filter: getComputedStyle(element).backdropFilter,
+  }))
+// The piece a closing pane leaves: its size, its face, and whether its bend and rim still exist.
 const ghost = (page: Page) =>
   page
     .locator('[data-withdrawing]')
@@ -33,6 +39,7 @@ const ghost = (page: Page) =>
       const id = filter.match(/url\("?#([^")]+)/)?.[1]
       return {
         box: { x, y, width, height },
+        face: { fill: getComputedStyle(element).backgroundColor, filter },
         rim: !!id && !!document.getElementById(id)?.querySelector('[result="added"]'),
         bend: !!id && document.getElementById(id) instanceof SVGFilterElement,
       }
@@ -87,21 +94,27 @@ test('a sheet withdraws from the size it had, whether its owner clears it or rem
   await page.getByRole('button', { name: /原有的個人記憶/ }).click()
   await page.getByRole('button', { name: '更正', exact: true }).first().click()
   const correction = page.getByRole('dialog', { name: '更正記憶', exact: true })
-  await expect(correction).toHaveAttribute('data-refracting', 'true')
+  // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's sheet is no glass but the window's
+  // opaque face, white (scripts/native-ab); the glass it opens with is its buttons'.
+  await expect(correction.getByRole('button', { name: '取消', exact: true })).toHaveAttribute(
+    'data-refracting',
+    'true',
+  )
   await page.waitForTimeout(1200)
-  // 5: the scrim only dims; a blurred window under the sheet's own glass costs every frame.
+  // 5: the scrim only dims; a blurred window under the sheet costs every frame.
   expect(
     await correction.evaluate((dialog) => getComputedStyle(dialog, '::backdrop').backdropFilter),
   ).toBe('none')
-  const corrected = await box(correction)
+  const corrected = { box: await box(correction), face: await face(correction) }
+  expect(corrected.face).toEqual({ fill: 'rgb(255, 255, 255)', filter: 'none' })
   const thaw = await freeze(page)
   await correction.getByRole('button', { name: '取消', exact: true }).click()
-  // 3: its owner clears the content as it closes; the glass still starts at the open size.
+  // 3: its owner clears the content as it closes; what shrinks away still starts at the open size,
+  // and is the sheet as it was seen: its opaque face, not a clear pane.
   const correctionGhost = await ghost(page)
   evidence.correction = { open: corrected, closing: correctionGhost }
-  sameBox(correctionGhost.box, corrected)
-  expect(correctionGhost.rim).toBe(true)
-  expect(correctionGhost.bend).toBe(true)
+  sameBox(correctionGhost.box, corrected.box)
+  expect(correctionGhost.face).toEqual(corrected.face)
   await thaw()
 
   await page.goto('http://127.0.0.1:4178/about-profile.html?administrator=true&avatar=supported')
@@ -110,18 +123,21 @@ test('a sheet withdraws from the size it had, whether its owner clears it or rem
     .getByRole('button', { name: '更換頭像', exact: true })
     .click()
   const avatar = page.getByRole('dialog', { name: '更換 Yuki 的頭像' })
-  await expect(avatar).toHaveAttribute('data-refracting', 'true')
+  await expect(avatar.getByRole('button', { name: '取消', exact: true })).toHaveAttribute(
+    'data-refracting',
+    'true',
+  )
   await page.waitForTimeout(1200)
-  const opened = await box(avatar)
+  const opened = { box: await box(avatar), face: await face(avatar) }
+  expect(opened.face).toEqual({ fill: 'rgb(255, 255, 255)', filter: 'none' })
   await freeze(page)
   await avatar.getByRole('button', { name: '取消', exact: true }).click()
   await expect(avatar).toHaveCount(0)
-  // 4: removed with its owner, the sheet still withdraws from the size it had.
+  // 4: removed with its owner, the sheet still withdraws from the size it had, as it was seen.
   const avatarGhost = await ghost(page)
   evidence.avatar = { open: opened, closing: avatarGhost }
-  sameBox(avatarGhost.box, opened)
-  expect(avatarGhost.rim).toBe(true)
-  expect(avatarGhost.bend).toBe(true)
+  sameBox(avatarGhost.box, opened.box)
+  expect(avatarGhost.face).toEqual(opened.face)
 })
 
 test('the command palette scrim only dims', async ({ page }) => {
@@ -176,8 +192,13 @@ test('the menu and sheets draw no frame, and a focused composer stays its own sh
   await page.goto('http://127.0.0.1:4178/role-switcher.html')
   await page.getByRole('button', { name: '切換 Yuki', exact: true }).click()
   const menu = page.getByRole('menu', { name: 'Yuki', exact: true })
-  // 11: only the menu material's own hairline (meniscus-glass, macos.ts).
-  expect(rings(await menu.evaluate((element) => getComputedStyle(element).boxShadow))).toBe(1)
+  // Read once its glass is on, with the material's own outside.
+  await expect(menu).toHaveAttribute('data-refracting', 'true')
+  const menuShadow = await menu.evaluate((element) => getComputedStyle(element).boxShadow)
+  evidence.menuShadow = menuShadow
+  // 11: meniscus-glass 0.2.0, as macOS 27 draws a menu an app opens (`macos.menu.app`,
+  // scripts/native-ab): no hairline outside it, only its shadow.
+  expect(rings(menuShadow)).toBe(0)
 
   await page.goto('http://127.0.0.1:4178/about-profile.html?collections=full')
   await page.getByRole('button', { name: /原有的個人記憶/ }).click()

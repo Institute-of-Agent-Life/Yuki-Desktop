@@ -21,7 +21,7 @@ const survey = (page: Page) =>
       )
         .trim()
         .slice(0, 24)
-    // (A select is a small piece of glass, as a button is: glass-controls.spec.ts.)
+    // (A select is the Mac's pop-up button, a button rather than a field: apple-style.spec.ts.)
     const fields = [
       ...document.querySelectorAll<HTMLElement>(
         'textarea, input:not([type]), input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="search"], input[type="email"]',
@@ -29,12 +29,13 @@ const survey = (page: Page) =>
     ]
       .filter(visible)
       .map((element) => {
-        // A field is drawn by the glass around it (meniscus-glass's TextField, TextArea).
+        // A field is drawn by the frame around it (meniscus-glass's TextField, TextArea), its
+        // hairline edge a shadow just outside it.
         const style = getComputedStyle(element.closest('.meniscus-glass-field') ?? element)
         return {
           name: `${element.tagName.toLowerCase()} ${name(element)}`,
           radius: style.borderTopLeftRadius,
-          border: `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`,
+          edge: style.boxShadow,
           background: style.backgroundColor,
           clipped:
             element instanceof HTMLInputElement &&
@@ -124,21 +125,25 @@ test('settings draw every field, check box and disclosure one way', async () => 
     const all = Object.entries(seen)
     const fields = all.flatMap(([where, page]) => page.fields.map((field) => ({ where, ...field })))
     const looks = new Set(
-      fields.map(({ radius, border, background }) => `${radius} | ${border} | ${background}`),
+      fields.map(({ radius, edge, background }) => `${radius} | ${edge} | ${background}`),
     )
-    // C1 and 5: one look for every field, an opaque fill under an edge (meniscus-glass's
-    // TextField, as the Mac's are), over the window's frost or not; none cut short.
+    // C1 and 5: one look for every field (meniscus-glass's TextField), over the window's frost or
+    // not; none cut short.
     expect([...looks]).toHaveLength(1)
     expect(seen['這台電腦']!.fields.map((field) => field.name)).toEqual(
       expect.arrayContaining(['input 原 Python 絕對路徑', 'input 原資料目錄']),
     )
-    const alpha = await page.evaluate((colour) => {
-      const context = new OffscreenCanvas(1, 1).getContext('2d')!
-      context.fillStyle = colour
-      context.fillRect(0, 0, 1, 1)
-      return context.getImageData(0, 0, 1, 1).data[3]! / 255
-    }, fields[0]!.background)
-    expect(alpha).toBe(1)
+    // That look is the Mac's own field, meniscus-glass 0.2.0's as macOS 27 draws a roundedBorder
+    // one (scripts/native-ab): a 6.25pt corner, a translucent fill (white at 0.86, black at 0.69
+    // dark) under a one-pixel hairline just outside it (black at 0.07, white at 0.055 dark).
+    const dark = (await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark'
+    expect(fields[0]).toMatchObject({
+      radius: '6.25px',
+      background: dark ? 'rgba(0, 0, 0, 0.69)' : 'rgba(255, 255, 255, 0.86)',
+      edge: dark
+        ? 'rgba(255, 255, 255, 0.055) 0px 0px 0px 1px'
+        : 'rgba(0, 0, 0, 0.07) 0px 0px 0px 1px',
+    })
     expect(fields.filter((field) => field.clipped)).toEqual([])
     // C2: check boxes are drawn by the app, one way, never the browser's own square.
     const boxes = all.flatMap(([, page]) => page.boxes)

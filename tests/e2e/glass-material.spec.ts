@@ -42,6 +42,18 @@ const final = {
   dark: { blur: '2px', tint: 0, text: 0 },
 } as const
 
+// What each glass's tone gives grey 128 after the bend, and the gain on its colour's distance from
+// grey, by its kind (meniscus-glass: dock.ts, macos.ts).
+const tones = {
+  // A pane carrying text (the composer) keeps the Dock's tone: 11 + 0.919·Y − 0.000992·Y² dark,
+  // 48.4 + 0.695·Y light.
+  field: { dark: [112.4, 1.08], light: [137.4, 1.2] },
+  // meniscus-glass 0.2.0, as macOS 27 draws it: a toolbar's group is the toolbar's glass, its tone
+  // fitted over the band it lies on: 44.1 + 0.805·Y dark, 118.6 + 0.524·Y light, its colour's gain
+  // 1 and 0.9 (scripts/native-ab).
+  bar: { dark: [147.14, 1], light: [185.67, 0.9] },
+} as const
+
 const alpha = (colour: string) => Number(colour.match(/rgba?\([^)]*?,\s*([\d.]+)\)$/)?.[1] ?? 1)
 
 // The filter a pane refracts through, read back as plain data.
@@ -123,15 +135,15 @@ async function expectFinalGlass(
   const bends = primitives.filter((node) => node.name === 'feDisplacementMap')
   expect(bends.length).toBe(1)
   expect(bends[0]!.in2).toBe('bevel')
-  // 2: the Dock's colour after the bend: each channel tone(Y) + g·(C − Y), the curve less g·Y in
-  // a table on the luminance; over grey 128 the tone gives 112.4 in dark (11 + 0.919·Y −
-  // 0.000992·Y²) and 137.4 in light (48.4 + 0.695·Y). Then the rim (dock.ts): mixed toward black
-  // by the map's share kept, and its levels added.
+  // 2: the glass's colour after the bend: each channel tone(Y) + g·(C − Y), the curve less g·Y in
+  // a table on the luminance. Then the rim (dock.ts): mixed toward black by the map's share kept,
+  // and its levels added.
   const toned = primitives.find((node) => node.result === 'toned')!,
     curve = primitives.find((node) => node.result === toned.in)!
   const lifted = Number(curve.table!.split(' ')[128]) * 255 + toned.k4 * 255
-  expect(lifted + toned.k3 * 128).toBeCloseTo(theme === 'dark' ? 112.4 : 137.4, 0)
-  expect(toned.k3).toBe(theme === 'dark' ? 1.08 : 1.2)
+  const [grey, gain] = tones[kind as keyof typeof tones][theme]
+  expect(lifted + toned.k3 * 128).toBeCloseTo(grey, 0)
+  expect(toned.k3).toBe(gain)
   const mixed = primitives.find(
     (node) => node.name === 'feComposite' && node.operator === 'arithmetic' && node.in === 'toned',
   )
@@ -188,8 +200,16 @@ test.describe('at 1x', () => {
         .click()
       await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
       const dialog = page.getByRole('dialog')
-      await expect(dialog).toHaveAttribute('data-refracting', 'true')
-      evidence[`sheet-${theme}`] = await expectFinalGlass(page, dialog, theme, true)
+      // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's sheet is no glass but the window's
+      // opaque face, white, or (31, 29, 29) in the dark (css/controls.css, scripts/native-ab).
+      await expect(dialog).toBeVisible()
+      await expect(dialog).toHaveCSS('backdrop-filter', 'none')
+      await expect(dialog).toHaveCSS(
+        'background-color',
+        theme === 'dark' ? 'rgb(31, 29, 29)' : 'rgb(255, 255, 255)',
+      )
+      evidence[`sheet-${theme}`] = await dialog.evaluate(readFilter)
+      await page.screenshot({ path: test.info().outputPath(`sheet-${theme}.png`) })
     })
 })
 

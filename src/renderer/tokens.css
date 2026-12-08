@@ -220,10 +220,6 @@
     0 6px 18px rgba(16, 24, 40, 0.08);
   --scrim: rgba(24, 30, 44, 0.16);
   --hl: rgba(255, 255, 255, 0.28);
-  --track: rgba(20, 34, 64, 0.14);
-  --toggle-off: rgba(20, 34, 64, 0.16);
-  /* The chosen segment: a raised pill of glass, a little lighter than what it lies on. */
-  --seg-thumb: rgb(255 255 255 / 0.24);
 }
 /*
  * The window's own corner, measured on the system: macOS 26 and later round an Electron window
@@ -330,9 +326,6 @@
     0 6px 18px rgba(0, 0, 0, 0.32);
   --scrim: rgba(0, 0, 0, 0.34);
   --hl: rgba(255, 255, 255, 0.16);
-  --track: rgba(255, 255, 255, 0.16);
-  --toggle-off: rgba(255, 255, 255, 0.18);
-  --seg-thumb: rgb(255 255 255 / 0.12);
 }
 /*
  * Transparent frost: the system material behind the window shows through every page, as in a

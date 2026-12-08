@@ -151,29 +151,28 @@ async function boxOf(locator: Locator) {
   return (await locator.boundingBox())!
 }
 
-test('a held button bulges and follows the pointer, and rests again without delaying its action', async ({
+test('a held button follows the pointer without growing, and rests again without delaying its action', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto(gallery)
   const icon = page.getByRole('button', { name: '搜尋已載入內容', exact: true }),
     command = page.getByRole('button', { name: '次要', exact: true })
-  const scaleOf = (button: Locator) =>
-    button.evaluate((node) => Number.parseFloat(getComputedStyle(node).scale) || 1)
+  const translateOf = (button: Locator) =>
+    button.evaluate((node) => Number.parseFloat(getComputedStyle(node).translate) || 0)
   const iconBox = await boxOf(icon)
   await page.mouse.move(iconBox.x + iconBox.width / 2, iconBox.y + iconBox.height / 2)
   await page.mouse.down()
-  // 1: an icon (a toolbar button) bulges as meniscus-glass's command press does, to 1.03.
-  await expect.poll(() => scaleOf(icon)).toBeGreaterThan(1.02)
-  // 2: and is drawn toward the pointer.
+  // 2: a held icon (a toolbar button) is drawn toward the pointer.
   await page.mouse.move(iconBox.x + iconBox.width - 2, iconBox.y + iconBox.height / 2)
-  await expect
-    .poll(() => icon.evaluate((node) => Number.parseFloat(getComputedStyle(node).translate) || 0))
-    .toBeGreaterThan(0.5)
+  await expect.poll(() => translateOf(icon)).toBeGreaterThan(0.5)
   evidence.iconHeld = await icon.evaluate((node) => ({
     scale: getComputedStyle(node).scale,
     translate: getComputedStyle(node).translate,
   }))
+  // 1: meniscus-glass 0.2.0, as macOS 27 draws it: a held button does not grow
+  // (scripts/native-ab); pulled sideways it only stretches along the pull, no taller than at rest.
+  expect((await boxOf(icon)).height).toBeLessThanOrEqual(iconBox.height)
   await page.mouse.move(iconBox.x + iconBox.width + 40, iconBox.y + iconBox.height / 2)
   await page.mouse.up()
   await expect(icon).toHaveCSS('scale', 'none')
@@ -183,11 +182,13 @@ test('a held button bulges and follows the pointer, and rests again without dela
   const commandBox = await boxOf(command)
   await page.mouse.move(commandBox.x + commandBox.width / 2, commandBox.y + commandBox.height / 2)
   await page.mouse.down()
-  await expect.poll(() => scaleOf(command)).toBeGreaterThan(1.02)
+  await page.mouse.move(commandBox.x + commandBox.width - 2, commandBox.y + commandBox.height / 2)
+  await expect.poll(() => translateOf(command)).toBeGreaterThan(0.5)
   await page.mouse.up()
   // 12: the click lands at release, not after the spring settles.
   expect(JSON.parse((await page.getByLabel('互動次數').textContent())!).button).toBe(before + 1)
   await expect(command).toHaveCSS('scale', 'none')
+  await expect(command).toHaveCSS('translate', 'none')
 
   // 3: with reduced motion a press changes nothing.
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -211,7 +212,9 @@ test('a dialog grows out of its button and shrinks back into it while focus retu
   const trigger = await boxOf(open)
   await arm(page)
   await open.click()
-  const opening = await film(page, 'dialog[data-glass="sheet"]')
+  // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's sheet is no glass but the window's
+  // opaque face (scripts/native-ab); it still grows out of its button and shrinks back.
+  const opening = await film(page, 'dialog[open]')
   expectGrowsFrom(opening, trigger)
   evidence.dialogOpening = opening
   await release(page)

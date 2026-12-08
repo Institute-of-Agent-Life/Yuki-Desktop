@@ -202,7 +202,9 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     const action = await box(start)
     evidence.welcomeAction = action
     expect.soft(action.height, 'welcome action').toBe(36)
-    expect.soft(px(action.radius), 'a capsule').toBeGreaterThanOrEqual(18)
+    // meniscus-glass 0.2.0, as macOS 27 draws it: a large (36pt) button's corner is AppKit's
+    // continuous one, 17 (measured 17.7), short of a capsule's 18 (scripts/native-ab).
+    expect.soft(px(action.radius), 'a large button').toBe(17)
     const input = page
       .getByLabel('配對連結、綁定碼或完整回覆', { exact: true })
       .filter({ visible: true })
@@ -443,7 +445,9 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     expect.soft((await back.textContent())?.trim(), 'Back is a chevron').toBe('')
     expect.soft(await back.locator('svg.lucide-chevron-left').count(), 'chevron').toBe(1)
     const segmented = await box(page.getByRole('radiogroup', { name: '主題', exact: true }))
-    expect.soft([segmented.height, segmented.radius], 'segmented').toEqual([24, '999px'])
+    // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's segmented control is 24pt with a 6pt
+    // corner, not a capsule (scripts/native-ab).
+    expect.soft([segmented.height, segmented.radius], 'segmented').toEqual([24, '6px'])
     await category(page, '一般').click()
     // The grouped lists, their rows and fields are meniscus-glass's (SettingsGroup, SettingsRow,
     // Select): the app only lays its settings in them.
@@ -458,9 +462,13 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     const language = await box(
       page.locator('.meniscus-glass-settings-row .meniscus-glass-select').first(),
     )
-    expect.soft(language.radius, 'a pop-up button is a capsule').toBe('999px')
+    // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's pop-up button is a bordered button with
+    // a 6pt corner, not a capsule (scripts/native-ab).
+    expect.soft(language.radius, 'a pop-up button').toBe('6px')
+    // meniscus-glass 0.2.0, as macOS 27 draws a grouped Form: a switch in a settings group is the
+    // Mac's small one, 36 by 16 (scripts/native-ab).
     const toggle = await box(page.getByRole('switch').first())
-    expect.soft([toggle.width, toggle.height], 'switch').toEqual([40, 22])
+    expect.soft([toggle.width, toggle.height], 'switch').toEqual([36, 16])
 
     // 2: a regular button, and a dialog's.
     await category(page, '連線').click()

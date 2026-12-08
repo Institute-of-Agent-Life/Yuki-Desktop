@@ -70,8 +70,9 @@ test('the transparency slider follows the pointer, saves once when let go and is
   await expect(page.getByRole('img', { name: '不透明', exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: '透明', exact: true })).toBeVisible()
   await expect(page.getByText(/向右讓桌面透出更多/)).toBeVisible()
-  // 6: solid and small at rest.
-  expect(await size(thumb)).toEqual([24, 20])
+  // 6: solid and small at rest. meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's slider thumb
+  // rests at 20 by 16 and is 29 by 24 held (scripts/native-ab).
+  expect(await size(thumb)).toEqual([20, 16])
   await expect(thumb).not.toHaveAttribute('data-refracting')
   await page.screenshot({ path: test.info().outputPath('slider-rest.png') })
 
@@ -83,7 +84,7 @@ test('the transparency slider follows the pointer, saves once when let go and is
   await expect(slider).toHaveAttribute('aria-valuenow', '70')
   // 6: held, it grows into clear glass.
   await expect(thumb).toHaveAttribute('data-refracting', 'true')
-  await expect.poll(() => size(thumb)).toEqual([37, 33])
+  await expect.poll(() => size(thumb)).toEqual([29, 24])
   await page.screenshot({ path: test.info().outputPath('slider-held.png') })
 
   // 3: twenty small steps, each a new value written to the page, none saved.
@@ -105,7 +106,7 @@ test('the transparency slider follows the pointer, saves once when let go and is
   expect(shown).toBeGreaterThan(70)
   await expect.poll(() => transparencySaves(page)).toEqual([shown])
   // 6: back to its solid resting size within a second.
-  await expect.poll(() => size(thumb), { timeout: 1000 }).toEqual([24, 20])
+  await expect.poll(() => size(thumb), { timeout: 1000 }).toEqual([20, 16])
   await expect(thumb).not.toHaveAttribute('data-refracting', { timeout: 1000 })
 
   // 4: dragged past the left end it is opaque at once, saved before it is let go.

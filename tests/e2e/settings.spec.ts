@@ -105,12 +105,12 @@ test('actual settings paths retain native preferences, timezone, notifications a
     } else await expect(login).toBeDisabled()
     await page.getByRole('combobox', { name: '時間顯示', exact: true }).selectOption('system')
     await category(page, '一般').focus()
-    // Arrow keys move along the categories; Enter opens the focused one.
+    // meniscus-glass 0.2.0, as the Mac's sidebar does: the arrow keys move along the categories and
+    // open the one they reach, the selection following the focus (no Enter).
     await page.keyboard.press('ArrowDown')
     await expect(category(page, '外觀')).toBeFocused()
-    await expect(category(page, '一般')).toHaveAttribute('aria-current', 'page')
-    await page.keyboard.press('Enter')
     await expect(category(page, '外觀')).toHaveAttribute('aria-current', 'page')
+    await expect(category(page, '一般')).not.toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('combobox', { name: '時間顯示', exact: true })).toHaveCount(0)
     await page.getByRole('radio', { name: '深色', exact: true }).click()
     // The conversation backdrop is chosen here and shown behind the glass at once.

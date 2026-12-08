@@ -4,6 +4,9 @@ import { writeFile } from 'node:fs/promises'
 // 液态玻璃组件统一任务书 (2026-11-12), step 3: one filter per tier, ending in the seal, and glass
 // that materialises by bending in. Failure cases 2, 4 and 12. The tiers are the final glass's
 // (docs/reports/2026-11-23-liquid-glass §15): regular panes, sheets over the page, and the lens of a held control.
+// On the Mac a sheet is no glass but the window's opaque face, and a held switch's or segmented
+// control's thumb stays as it is (meniscus-glass 0.2.0, as macOS 27 draws them, scripts/native-ab):
+// what opens over the page as glass is a palette or a menu, and the lens is a held slider's thumb.
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
   await writeFile(
@@ -40,19 +43,18 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
 
   await page.goto(gallery)
   await frost(page)
-  // (The slider's held thumb is a glass of its own, slider-v2.md; the switch is the lens.)
-  const toggle = page.getByRole('switch').first()
-  const box = (await toggle.boundingBox())!
+  const thumb = page.locator('[data-glass="slider"]').first()
+  const box = (await thumb.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
-  const thumb = page.locator('[data-glass="toggle"]').first()
   await expect(thumb).toHaveAttribute('data-refracting', 'true')
-  tiers.lens!['held switch'] = await filter(thumb)
+  tiers.lens!['held slider'] = await filter(thumb)
   await page.mouse.up()
   await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog).toHaveAttribute('data-refracting', 'true')
-  tiers.sheet!.dialog = await filter(dialog)
+  await expect(dialog).toBeVisible()
+  // The Mac's sheet: no glass, so no filter.
+  await expect(dialog).toHaveCSS('backdrop-filter', 'none')
   await page.keyboard.press('Escape')
 
   await page.goto(`${regressions}?case=palette`)
@@ -71,13 +73,12 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
 
   // 2: one filter per tier, each ending in the seal while the frost is on, its blur its role's
   // material's (meniscus-glass: materials.ts, macos.ts). A pane that carries text is blurred by
-  // its size (Apple's clear glass: the composer's about 11pt), a control by the Dock's 2pt, a
-  // menu and the palette (Spotlight) by 12pt, a dialog (the `sheet` role, a pane) by its size too:
-  // the same chain, its blur aside.
+  // its size (Apple's clear glass: the composer's about 11pt), a toolbar's group by the Dock's
+  // 2pt, a menu by 12pt, and the palette in a window by the thick tier's 32pt (meniscus-glass
+  // 0.2.0, docs/controls.md: `--glass-sheet`): the same chain, its blur aside.
   expect(tiers.regular!.composer).toMatch(/^blur\((?:9|1\d)(?:\.5)?px\)/)
   expect(tiers.regular!.toolbar).toMatch(/^blur\(2px\)/)
-  expect(tiers.sheet!.dialog).toMatch(/^blur\(20px\)/)
-  expect(tiers.sheet!.palette).toMatch(/^blur\(12px\)/)
+  expect(tiers.sheet!.palette).toMatch(/^blur\(32px\)/)
   expect(tiers.sheet!.menu).toMatch(/^blur\(12px\)/)
   for (const [tier, panes] of Object.entries(tiers)) {
     const filters = new Set(
@@ -89,35 +90,36 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
     expect([...filters][0], tier).toMatch(/url\("#lens"\)/)
     expect([...filters][0], tier).toMatch(/url\("#meniscus-seal"\)$/)
   }
-  expect(tiers.regular!.composer).not.toBe(tiers.lens!['held switch'])
-  expect(tiers.regular!.composer).not.toBe(tiers.sheet!.dialog)
+  expect(tiers.regular!.composer).not.toBe(tiers.lens!['held slider'])
+  expect(tiers.regular!.composer).not.toBe(tiers.sheet!.palette)
 
   // 4: asked to be opaque, no pane filters at all.
   await page.evaluate(() => (document.documentElement.dataset.opaque = 'true'))
   await expect(menu).toHaveCSS('backdrop-filter', 'none')
 })
 
+// The Mac's sheet is no glass (meniscus-glass 0.2.0, as macOS 27 draws it): a menu is the pane that
+// opens over the page in glass here.
 for (const reduced of [false, true])
   test(`a pane materialises by bending in${reduced ? ', at once with reduced motion' : ''}`, async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
-    await page.goto(gallery)
+    await page.goto('http://127.0.0.1:4178/role-switcher.html')
     await page.evaluate(() => {
       const state = window as unknown as { bends: number[] }
       state.bends = []
       const record = () => {
-        const dialog = document.querySelector('dialog[open]')
-        const id =
-          dialog && getComputedStyle(dialog).backdropFilter.match(/#(meniscus-glass-\d+)/)?.[1]
+        const menu = document.querySelector('[role="menu"]')
+        const id = menu && getComputedStyle(menu).backdropFilter.match(/#(meniscus-glass-\d+)/)?.[1]
         const warp = id && document.getElementById(id)?.querySelector('feDisplacementMap')
         if (warp) state.bends.push(Number(warp.getAttribute('scale')))
         requestAnimationFrame(record)
       }
       requestAnimationFrame(record)
     })
-    await page.getByRole('button', { name: '開啟對話框', exact: true }).click()
-    await expect(page.getByRole('dialog')).toHaveAttribute('data-refracting', 'true')
+    await page.getByRole('button', { name: '切換 Yuki', exact: true }).click()
+    await expect(page.getByRole('menu')).toHaveAttribute('data-refracting', 'true')
     await page.waitForTimeout(800)
     const bends = await page.evaluate(() => (window as unknown as { bends: number[] }).bends)
     evidence[`bends-${reduced ? 'reduced' : 'normal'}`] = bends
