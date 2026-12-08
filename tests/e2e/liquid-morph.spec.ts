@@ -338,7 +338,8 @@ test('a busy button shows its spinner beside the label and keeps even spacing', 
     }
   })
   evidence.busy = { layout }
-  expect(layout.gap).toBeGreaterThanOrEqual(5)
+  // meniscus-glass's 6pt gap, less the label's own side bearing.
+  expect(layout.gap).toBeGreaterThanOrEqual(4)
   expect(Math.abs(layout.leftPad - layout.rightPad)).toBeLessThanOrEqual(2)
   expect(Math.abs(layout.spinMiddle - layout.textMiddle)).toBeLessThanOrEqual(1.5)
   // 19: Han labels keep the system's tracking, and a disabled button keeps its glass, so it still

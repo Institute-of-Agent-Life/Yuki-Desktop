@@ -74,6 +74,8 @@ export function Composer({
   return (
     <div className={styles.composer} data-region="composer">
       <TextArea
+        role="field"
+        size="large"
         className={styles.field}
         start={
           <>

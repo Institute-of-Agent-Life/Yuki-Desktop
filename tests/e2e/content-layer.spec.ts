@@ -126,20 +126,19 @@ test('settings draw every field, check box and disclosure one way', async () => 
     const looks = new Set(
       fields.map(({ radius, border, background }) => `${radius} | ${border} | ${background}`),
     )
-    // C1 and 5: one look for every field, see-through over the window's frost; none cut short.
+    // C1 and 5: one look for every field, an opaque fill under an edge (meniscus-glass's
+    // TextField, as the Mac's are), over the window's frost or not; none cut short.
     expect([...looks]).toHaveLength(1)
     expect(seen['這台電腦']!.fields.map((field) => field.name)).toEqual(
       expect.arrayContaining(['input 原 Python 絕對路徑', 'input 原資料目錄']),
     )
-    if (all[0]![1].material !== 'none') {
-      const alpha = await page.evaluate((colour) => {
-        const context = new OffscreenCanvas(1, 1).getContext('2d')!
-        context.fillStyle = colour
-        context.fillRect(0, 0, 1, 1)
-        return context.getImageData(0, 0, 1, 1).data[3]! / 255
-      }, fields[0]!.background)
-      expect(alpha).toBeLessThan(0.9)
-    }
+    const alpha = await page.evaluate((colour) => {
+      const context = new OffscreenCanvas(1, 1).getContext('2d')!
+      context.fillStyle = colour
+      context.fillRect(0, 0, 1, 1)
+      return context.getImageData(0, 0, 1, 1).data[3]! / 255
+    }, fields[0]!.background)
+    expect(alpha).toBe(1)
     expect(fields.filter((field) => field.clipped)).toEqual([])
     // C2: check boxes are drawn by the app, one way, never the browser's own square.
     const boxes = all.flatMap(([, page]) => page.boxes)

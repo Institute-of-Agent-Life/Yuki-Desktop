@@ -194,20 +194,19 @@ test('the menu and sheets draw no frame, and a focused composer stays its own sh
       outline: getComputedStyle(element).outlineStyle,
       shadow: getComputedStyle(element).boxShadow,
     }))
-  // Focused, the composer's field (meniscus-glass's TextArea) is ringed by the focus outline,
-  // which follows its own corners; no shadow is drawn around or inside it.
+  // The composer's field is glass (meniscus-glass's TextArea, role "field"), which draws no focus
+  // ring: focused, it looks as it did, with no shadow around or inside it.
   const resting = await focused()
   await page.getByRole('textbox', { name: '和 Yuki 說點什麼', exact: true }).click()
   const normal = await focused()
   evidence.composer = { resting, normal }
-  expect(resting.outline).toBe('none')
-  expect(normal.outline).toBe('solid')
-  expect(normal.shadow).toBe(resting.shadow)
+  expect(normal).toEqual(resting)
   expect(rings(normal.shadow)).toBe(0)
   expect(normal.shadow).not.toContain('inset')
-  // Increased contrast adds a line on the glass edge itself.
+  // Increased contrast adds a line on the glass edge itself, not one outside it.
   await page.evaluate(() => (document.documentElement.dataset.contrast = 'true'))
   const contrast = await focused()
   evidence.composerContrast = contrast
+  expect(contrast.outline).toBe('none')
   expect(rings(contrast.shadow)).toBeGreaterThan(0)
 })
