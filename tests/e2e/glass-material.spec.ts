@@ -254,6 +254,16 @@ async function scrolling(page: Page, mode: 'none' | 'fallback' | 'final') {
     document.documentElement.dataset.backdrop = 'aurora'
     if (mode === 'none') document.documentElement.dataset.opaque = 'true'
   }, mode)
+  // The bubbles are no glass, yet they differ between the fallback and the final: without GPU
+  // compositing the app gives them a solid face, with it the window's frost laid out on the window
+  // (ConversationGlass.module.css), which has scrolling repaint the whole conversation each frame.
+  // A GPU rasters that; here it is rastered in software beside the compositor and slows each quad
+  // the compositor draws (on CI's x64 the toolbar's frost, the same in both, became 40% dearer). So
+  // the final glass is measured over the bubbles the fallback has, and the two differ by the bend.
+  if (mode === 'final')
+    await page.addStyleTag({
+      content: '[data-surface] { background: var(--glass-solid, var(--bg-elevated)) !important }',
+    })
   const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   if (mode === 'none') await expect(composer).toHaveCSS('backdrop-filter', 'none')
   else await expect(composer).toHaveAttribute('data-refracting', 'true')
