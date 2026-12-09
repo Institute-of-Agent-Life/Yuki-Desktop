@@ -95,7 +95,13 @@ test('palette searches only actual loaded entries and exact-event verification n
     )
     await original.hover()
     await expect(original).toHaveAttribute('aria-selected', 'true')
+    // The app hears of the deletion neither from its stream nor from a read of home: home carries
+    // the conversation's new revision, and its loaded pages, the next event's included, would be
+    // set aside as out of date. (A read of home comes whenever anything refreshes the window, as
+    // the reply to the message sent above arriving does on a slow machine.)
+    const home = '/client/v1/home?works=active'
     proxy.pauseActive('/client/v1/stream?works=active')
+    proxy.faults.holdResponses.add(home)
     await fetch(`${rig.base}/__test/events/${source.event_id}`, { method: 'DELETE' })
     await page.keyboard.press('Enter')
     await expect(palette.dialog.getByRole('alert')).toHaveText('引用的訊息無法讀取')
@@ -126,6 +132,8 @@ test('palette searches only actual loaded entries and exact-event verification n
     ).toBe(true)
     await expect(palette.dialog).toBeVisible()
     proxy.resumeActive('/client/v1/stream?works=active')
+    proxy.faults.holdResponses.delete(home)
+    proxy.releaseResponses(home)
     await page.keyboard.press('Escape')
     await navigate(page, /^QQ 私聊 ·/)
     await expect(page.locator(`article[data-event-id="${source.event_id}"]`)).toHaveCount(0)
