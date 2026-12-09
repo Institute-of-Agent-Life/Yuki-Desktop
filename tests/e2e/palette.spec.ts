@@ -100,12 +100,24 @@ test('palette searches only actual loaded entries and exact-event verification n
     await page.keyboard.press('Enter')
     await expect(palette.dialog.getByRole('alert')).toHaveText('引用的訊息無法讀取')
     await expect(original).toHaveCount(0)
-    // The palette is meniscus-glass's Palette: a chosen result that is gone gives way to the first
-    // one, shown as chosen (filled, ↩ at its end; docs/controls.md); Desktop's own notice for a
-    // stale choice went with its own palette. The next event is chosen in sight, not opened.
-    await expect(
-      palette.dialog.locator(`[data-id="message/${source.conversation_id}/${next.event_id}"]`),
-    ).toHaveAttribute('aria-selected', 'true')
+    // The palette is meniscus-glass's Palette (0.2.1): once the chosen result is gone none is
+    // chosen, and Enter opens nothing until an arrow, the pointer or the query chooses again. The
+    // next event, now in sight, is neither chosen nor opened.
+    const nextResult = palette.dialog.locator(
+      `[data-id="message/${source.conversation_id}/${next.event_id}"]`,
+    )
+    await expect(nextResult).toBeVisible()
+    await expect(palette.dialog.locator('[aria-selected="true"]')).toHaveCount(0)
+    await page.keyboard.press('Enter')
+    await expect(palette.dialog).toBeVisible()
+    await expect(palette.dialog.locator('[aria-selected="true"]')).toHaveCount(0)
+    await expect(palette.dialog.getByRole('alert')).toHaveText('引用的訊息無法讀取')
+    // An arrow chooses again: ↓ the first result.
+    await page.keyboard.press('ArrowDown')
+    await expect(palette.dialog.getByRole('option').first()).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     expect(
       proxy.calls.some(
         (call) =>
