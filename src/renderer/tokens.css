@@ -118,8 +118,9 @@
   --fill-control: rgba(20, 34, 64, 0.065);
   --focus-ring: color-mix(in srgb, var(--accent) 45%, transparent);
   --mat-ground: rgba(229, 234, 242, 0.84);
-  /* The sidebar is the Dock's glass, untinted. */
+  /* The sidebar is the Dock's glass, untinted; off macOS it is no glass, but its own colour. */
   --mat-sidebar-glass: transparent;
+  --mat-sidebar: var(--bg-sidebar);
   --mat-chrome: rgba(255, 255, 255, 0.66);
   --mat-sheet: rgba(255, 255, 255, 0.97);
   /* The Dock's glass carries no tint (materials.css); only without transparency is it filled. */
@@ -327,15 +328,17 @@
 }
 /*
  * Transparent frost: the system material behind the window shows through every page, as in a
- * Finder sidebar. The window lays nothing over it; pages keep a thin wash of their own colour,
- * light or dark, and cards a little more.
+ * Finder sidebar. The window lays nothing over it, a sidebar that is not glass barely anything;
+ * pages keep a thin wash of their own colour, light or dark, and cards a little more.
  */
 :root:is([data-material='vibrancy'], [data-material='mica']) {
   background: transparent;
   --seal: url(#meniscus-seal);
   --mat-ground: transparent;
+  --mat-sidebar: color-mix(in srgb, var(--bg-sidebar) var(--wash-sidebar), transparent);
   --surface-page: color-mix(in srgb, var(--bg-content) var(--wash-page), transparent);
   --surface-pane: color-mix(in srgb, var(--bg-inspector) var(--wash-pane), transparent);
+  --wash-sidebar: max(0%, 100% - 84% * var(--window-transparency) / 0.7);
   --wash-page: max(0%, 100% - 65% * var(--window-transparency) / 0.7);
   --wash-pane: max(0%, 100% - 75% * var(--window-transparency) / 0.7);
   --bg-raised: rgb(255 255 255 / 0.4);

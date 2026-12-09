@@ -19,6 +19,16 @@
   --bg-stage: transparent;
   /* A raised card on a page's glass is a grouped fill on it, as in a grouped list. */
   --bg-raised: var(--grouped);
+  /* A sidebar that is not glass (flush, off macOS) stays its own solid colour over the picture,
+     not the window's thin frost. */
+  --mat-sidebar: var(--bg-sidebar);
+}
+/* Off macOS a sidebar is no glass (meniscus-glass: flush, parted by a hairline; floating, an opaque
+   pane of its own). Beside the content it is the sidebar's own colour, so its rows never lie on
+   the bare picture. */
+:root:is([data-platform='win32'], [data-platform='linux'])
+  .meniscus-glass-sidebar:not([data-overlay]) {
+  background: var(--mat-sidebar);
 }
 /*
  * Content over a picture of one's own lies on frost, as a bubble does

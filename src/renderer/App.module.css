@@ -108,7 +108,8 @@
 /*
  * The window after macOS 26: the main area reaches every edge of the window, and the sidebar is a
  * pane of meniscus-glass's `sidebar` glass (Workspace.tsx). On macOS it floats inset, its corner
- * concentric with the window's. Without transparency it is filled.
+ * concentric with the window's. Without transparency it is filled; off macOS it is no glass and
+ * lies flush, its colour materials.css's.
  */
 .sidebar {
   --fill-selected: var(--fill-pressed);
