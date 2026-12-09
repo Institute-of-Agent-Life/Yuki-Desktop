@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
@@ -61,7 +62,7 @@ async function themed(app: ElectronApplication, page: Page, theme: 'light' | 'da
   await contentSize(app, page, Math.min(1100, area.width), Math.min(760, area.height - 40))
 }
 async function appearance(page: Page, theme: 'light' | 'dark') {
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   await page
     .getByRole('radiogroup', { name: '主題', exact: true })
     .getByRole('radio', { name: theme === 'dark' ? '深色' : '淺色', exact: true })
@@ -201,7 +202,9 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     const action = await box(start)
     evidence.welcomeAction = action
     expect.soft(action.height, 'welcome action').toBe(36)
-    expect.soft(px(action.radius), 'a capsule').toBeGreaterThanOrEqual(18)
+    // meniscus-glass 0.2.0, as macOS 27 draws it: a large (36pt) button's corner is AppKit's
+    // continuous one, 17 (measured 17.7), short of a capsule's 18 (scripts/native-ab).
+    expect.soft(px(action.radius), 'a large button').toBe(17)
     const input = page
       .getByLabel('配對連結、綁定碼或完整回覆', { exact: true })
       .filter({ visible: true })
@@ -258,7 +261,6 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
           '--r-container-l',
           '--h-regular',
           '--h-large',
-          '--h-xl',
           '--radius-sm',
           '--font-ui',
         ].map((name) => [name, style.getPropertyValue(name).trim()]),
@@ -274,7 +276,7 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     // (geometry.ts); the inset, concentric pane is the docked one.
     const overlay = await page
       .locator('[data-region="sidebar"]')
-      .evaluate((node) => node.className.includes('_sidebarOverlay_'))
+      .evaluate((node) => node.hasAttribute('data-overlay'))
     evidence.overlaySidebar = overlay
     if (overlay)
       expect.soft(sidebar.margin, 'an overlay sidebar').toEqual(['0px', '0px', '0px', '0px'])
@@ -297,9 +299,7 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     expect
       .soft([tokens['--r-container-s'], tokens['--r-container-m'], tokens['--r-container-l']])
       .toEqual(['18px', '22px', '26px'])
-    expect
-      .soft([tokens['--h-regular'], tokens['--h-large'], tokens['--h-xl']])
-      .toEqual(['24px', '28px', '36px'])
+    expect.soft([tokens['--h-regular'], tokens['--h-large']]).toEqual(['24px', '28px'])
     expect.soft(tokens['--radius-sm'], 'the old unused radii').toBe('')
     // Read from each rule's own text: a shorthand holding var() has no longhand values to read.
     const usage = await page.evaluate(() => {
@@ -317,6 +317,10 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
       for (const text of texts) {
         for (const match of text.matchAll(/[{;]\s*(--[\w-]+)\s*:/g)) defined.add(match[1]!)
         for (const match of text.matchAll(/var\((--[\w-]+)/g)) used.add(match[1]!)
+        // meniscus-glass's own rules (its classes and none of the app's, whose CSS-module
+        // classes begin with an underscore) size its own components.
+        const selector = text.slice(0, text.indexOf('{'))
+        if (selector.includes('.meniscus-glass-') && !selector.includes('._')) continue
         for (const match of text.matchAll(
           /(?:^|[{;\s])(border(?:-[a-z]+)*-radius)\s*:\s*([^;}]+)/g,
         ))
@@ -422,16 +426,16 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     // 4, 2: settings.
     await page.keyboard.press('ControlOrMeta+,')
     await expect(page.getByRole('region', { name: '設定', exact: true })).toBeVisible()
-    await page.getByRole('tab', { name: '一般', exact: true }).click()
+    await category(page, '一般').click()
     for (const theme of ['light', 'dark'] as const) {
       await appearance(page, theme)
-      await page.getByRole('tab', { name: '一般', exact: true }).click()
+      await category(page, '一般').click()
       await shot(page, `settings-${theme}`)
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await shot(page, `settings-look-${theme}`)
     }
     await appearance(page, 'light')
-    const categories = await box(page.getByRole('tablist', { name: '設定分類' }))
+    const categories = await box(page.getByRole('navigation', { name: '設定分類' }))
     evidence.settingsSidebar = categories
     if (platform === 'darwin') {
       expect.soft(px(categories.radius), 'settings sidebar corner').toBeGreaterThan(0)
@@ -441,48 +445,42 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     expect.soft((await back.textContent())?.trim(), 'Back is a chevron').toBe('')
     expect.soft(await back.locator('svg.lucide-chevron-left').count(), 'chevron').toBe(1)
     const segmented = await box(page.getByRole('radiogroup', { name: '主題', exact: true }))
-    expect.soft([segmented.height, segmented.radius], 'segmented').toEqual([24, '999px'])
-    await page.getByRole('tab', { name: '一般', exact: true }).click()
-    const groups = await page.locator('[data-settings-group]').evaluateAll((nodes) =>
-      nodes.map((node) => {
-        const style = getComputedStyle(node),
-          rows = [...node.querySelectorAll<HTMLElement>('[data-settings-row]')]
-        return {
-          border: style.borderTopWidth,
-          radius: style.borderTopLeftRadius,
-          rows: rows.map((row) => row.getBoundingClientRect().height),
-          separator: rows[1]
-            ? {
-                content: getComputedStyle(rows[1], '::before').content,
-                left: getComputedStyle(rows[1], '::before').left,
-              }
-            : null,
-        }
-      }),
-    )
+    // meniscus-glass 0.2.1, the look chosen for the Mac (docs/controls.md): iOS's segmented
+    // control at the Mac's density, a 28pt capsule (6/7 of iOS's 32).
+    expect.soft([segmented.height, segmented.radius], 'segmented').toEqual([28, '999px'])
+    await category(page, '一般').click()
+    // The grouped lists, their rows and fields are meniscus-glass's (SettingsGroup, SettingsRow,
+    // Select): the app only lays its settings in them.
+    const groups = await page
+      .locator('#settings-panel .meniscus-glass-settings')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.querySelectorAll('.meniscus-glass-settings-row').length),
+      )
     evidence.groups = groups
     expect.soft(groups.length, 'grouped lists').toBeGreaterThan(1)
-    for (const group of groups) {
-      expect.soft(group.border, 'no border').toBe('0px')
-      expect.soft(group.radius, 'group corner').toBe('22px')
-      for (const row of group.rows) expect.soft(row).toBeGreaterThanOrEqual(40)
-      if (group.separator) expect.soft(group.separator.left, 'separator at the text').toBe('12px')
-    }
-    const language = await box(page.locator('[data-settings-row] select').first())
-    expect.soft([language.height, language.radius], 'field').toEqual([24, '999px'])
+    for (const rows of groups) expect.soft(rows, 'rows in a group').toBeGreaterThan(0)
+    const language = await box(
+      page.locator('.meniscus-glass-settings-row .meniscus-glass-select').first(),
+    )
+    // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's pop-up button is a bordered button with
+    // a 6pt corner, not a capsule (scripts/native-ab).
+    expect.soft(language.radius, 'a pop-up button').toBe('6px')
+    // meniscus-glass 0.2.1, the look chosen for the Mac (docs/controls.md): iOS's switch at the
+    // Mac's density, 54 by 24, in a settings group too (iOS's switch is one size everywhere).
     const toggle = await box(page.getByRole('switch').first())
-    expect.soft([toggle.width, toggle.height], 'switch').toEqual([40, 22])
+    expect.soft([toggle.width, toggle.height], 'switch').toEqual([54, 24])
 
     // 2: a regular button, and a dialog's.
-    await page.getByRole('tab', { name: '連線', exact: true }).click()
+    await category(page, '連線').click()
     const logout = page.getByRole('button', { name: '登出…', exact: true })
     const regular = await box(logout)
     evidence.regular = regular
-    expect.soft([regular.height, regular.radius], 'regular button').toEqual([24, '999px'])
+    // meniscus-glass's regular push button on the Mac: 28pt, a capsule.
+    expect.soft([regular.height, regular.radius], 'regular button').toEqual([28, '999px'])
     expect.soft(regular.letterSpacing, 'no added tracking').toBe('normal')
     for (const theme of ['light', 'dark'] as const) {
       await appearance(page, theme)
-      await page.getByRole('tab', { name: '連線', exact: true }).click()
+      await category(page, '連線').click()
       await logout.click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await shot(page, `dialog-${theme}`)
@@ -549,7 +547,11 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
     }
     await page.evaluate(() => (document.documentElement.dataset.backdrop = 'plain'))
     await themed(app, page, 'light')
-    await closeUps(page, page.locator('[data-region="composer"]'), 'composer-light')
+    await closeUps(
+      page,
+      page.locator('[data-region="composer"] > [data-glass="field"]'),
+      'composer-light',
+    )
 
     // The chat over a picture of one's own (line art drawn for the test), light and dark.
     const lineart = test.info().outputPath('lineart.png')
@@ -566,7 +568,11 @@ test('the app in the shape of macOS 26: tokens, controls, window, settings, page
       await page.getByRole('button', { name: '返回', exact: true }).click()
       await expect(reply).toBeVisible()
       await shot(page, `chat-custom-${theme}`)
-      await closeUps(page, page.locator('[data-region="composer"]'), `composer-custom-${theme}`)
+      await closeUps(
+        page,
+        page.locator('[data-region="composer"] > [data-glass="field"]'),
+        `composer-custom-${theme}`,
+      )
     }
     // The bubbles' frost over the picture: the picture blurred once by the content's blur, lined
     // up with it, at the end of the conversation and scrolled. Measured with the picture at its own

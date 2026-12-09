@@ -10,6 +10,7 @@ import { captureViewport, contentSize } from '../fixtures/visual'
 import { windowsFileDialogOwner } from '../fixtures/windows-file-dialog'
 import { nativeWindowsControls } from '../fixtures/windows-window-controls'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 function contrast(foreground: number[], background: number[]) {
   const luminance = (rgb: number[]) => {
@@ -86,7 +87,7 @@ test('native About follows compact role layout and preserves memory evidence int
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await contentSize(app, page, 1100, 760)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()

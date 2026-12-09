@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchShell } from '../fixtures/shell-app'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 test('native startup, actual button and keyboard paths, preferences survive restart', async () => {
   const data = await mkdtemp(join(tmpdir(), 'yuki-desktop-test-'))
@@ -62,7 +63,7 @@ test('native startup, actual button and keyboard paths, preferences survive rest
     await page.getByLabel('伺服器位址').fill('https://example.invalid/mika')
     await page.keyboard.press('ControlOrMeta+,')
     await expect(page.getByRole('region', { name: '設定', exact: true })).toBeVisible()
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     await page.getByRole('radio', { name: '深色', exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await chooseTransparency(page, 0)

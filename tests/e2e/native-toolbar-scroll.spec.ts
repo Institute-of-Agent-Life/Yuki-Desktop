@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { launchShell } from '../fixtures/shell-app'
 import { pairUI } from '../fixtures/backend'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 test('native conversation wheel scrolling applies toolbar material and preserves opaque accessibility modes', async () => {
   const base = process.env.YUKI_DESKTOP_NATIVE_BACKEND_URL?.replace(/\/+$/, '')
@@ -103,7 +104,7 @@ test('native conversation wheel scrolling applies toolbar material and preserves
       })
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radiogroup', { name: '主題', exact: true })
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
@@ -160,7 +161,7 @@ test('native conversation wheel scrolling applies toolbar material and preserves
       !media.highContrast
     ) {
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await chooseTransparency(page, 70)
       const contrast = page.getByRole('switch', { name: '增加對比', exact: true })
       if ((await contrast.getAttribute('aria-checked')) === 'true') await contrast.click()

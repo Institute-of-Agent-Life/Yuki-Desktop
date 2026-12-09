@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
@@ -44,7 +45,7 @@ async function platforms(page: Page) {
   await page.evaluate(() =>
     window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
   )
-  await page.getByRole('tab', { name: '平台', exact: true }).click()
+  await category(page, '平台').click()
   await expect(page.getByRole('group', { name: 'Telegram', exact: true })).toBeVisible()
 }
 // Each platform is a row on the list; its credentials are edited in a dialog opened from the row.
@@ -369,13 +370,16 @@ test('QQ offers the official Bot with its limits, or SnowLuma with the server co
       ['zh-Hans', '一般', '平台', '界面语言', '设置 QQ'],
       ['en', '通用', 'Platforms', 'Interface Language', 'Set Up QQ'],
     ] as const) {
-      await page.getByRole('tab', { name: general, exact: true }).click()
+      await category(page, general).click()
       await page
-        .getByLabel(language === 'zh-Hans' ? '介面語言' : '界面语言', { exact: true })
+        .getByRole('combobox', {
+          name: language === 'zh-Hans' ? '介面語言' : '界面语言',
+          exact: true,
+        })
         .selectOption(language)
       await expect(page.locator('html')).toHaveAttribute('lang', language)
-      await expect(page.getByLabel(label, { exact: true })).toHaveValue(language)
-      await page.getByRole('tab', { name: tab, exact: true }).click()
+      await expect(page.getByRole('combobox', { name: label, exact: true })).toHaveValue(language)
+      await category(page, tab).click()
       await shoot(page, language, button)
     }
     success = true
@@ -461,7 +465,7 @@ test('a server managed over SSH runs the one SnowLuma line in its deployment dir
     // Nothing to copy: the desktop holds the server's SSH login and runs the line itself.
     await expect(qq.locator('code')).toHaveCount(0)
     await qq
-      .locator('[data-settings-row]')
+      .locator('.meniscus-glass-settings-row')
       .filter({ hasText: '在伺服器上啟用' })
       .getByRole('button', { name: '啟用 SnowLuma', exact: true })
       .click()
@@ -484,7 +488,7 @@ test('a server managed over SSH runs the one SnowLuma line in its deployment dir
 // Type, spacing and buttons of the first settings row and its button on the open settings page.
 const rowMetrics = (page: Page) =>
   page
-    .locator('#settings-panel [data-settings-row]')
+    .locator('#settings-panel .meniscus-glass-settings-row')
     .first()
     .evaluate((row) => {
       const style = (node: Element) => getComputedStyle(node)
@@ -541,8 +545,10 @@ async function bleed(page: Page, dialog: Locator, evidenceName?: string) {
     await page.waitForTimeout(100)
     return (await page.screenshot({ clip })).toString('base64')
   }
+  // The page's text, not what holds the dialog: restyling the dialog's ancestors repaints it, and
+  // the glass buttons on a Mac sheet (meniscus-glass 0.2.0) then land their labels a pixel off.
   const hideText =
-    'body :not(dialog[open], dialog[open] *) { color: transparent !important; caret-color: transparent }'
+    'body :not(dialog[open], dialog[open] *):not(:has(dialog[open])) { color: transparent !important; caret-color: transparent }'
   const over = await shoot()
   await css('bleed-text', hideText)
   const alone = await shoot()
@@ -613,13 +619,13 @@ async function bleed(page: Page, dialog: Locator, evidenceName?: string) {
   )
 }
 type Bleed = Awaited<ReturnType<typeof bleed>>
-// Opaque dialogs show nothing of the page: no more change over its text than away from it (a
-// quarter level; locally 0). Frosted ones, light or dark, blur its text past reading: no step of
-// more than 16 levels (about 6%).
-function unreadable(look: string, measured: Bleed) {
+// A dialog shows nothing of the page: no more change over its text than away from it (a quarter
+// level; locally 0). meniscus-glass 0.2.0, as macOS 27 draws it: a sheet is no glass but the
+// window's opaque face in every look, frosted or not (scripts/native-ab), so no frosted look lets
+// the page's text through either.
+function unreadable(measured: Bleed) {
   expect(measured.text).toBeGreaterThan(0)
-  if (look.endsWith('opaque')) expect(measured.through).toBeLessThanOrEqual(0.25)
-  else expect(measured.max).toBeLessThanOrEqual(16)
+  expect(measured.through).toBeLessThanOrEqual(0.25)
 }
 
 const looks = [
@@ -651,14 +657,14 @@ for (const [look, theme, material] of looks)
       await telegram.getByLabel('Bot Token', { exact: true }).fill('123456:yuki-e2e-look-token')
       await telegram.getByRole('button', { name: '儲存', exact: true }).click()
       await expect(telegram).toBeHidden()
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page.getByRole('radio', { name: theme, exact: true }).click()
       await chooseTransparency(page, material === '不透明' ? 0 : 70)
       await expect(page.locator('html')).toHaveAttribute(
         'data-opaque',
         String(material === '不透明'),
       )
-      await page.getByRole('tab', { name: '模型', exact: true }).click()
+      await category(page, '模型').click()
       await expect(page.getByRole('heading', { name: '模型連接' })).toBeVisible()
       await settle(page)
       await page.screenshot({ path: test.info().outputPath(`compare-${look}-model.png`) })
@@ -672,7 +678,7 @@ for (const [look, theme, material] of looks)
       const bleeds: Record<string, Bleed> = { model: await bleed(page, adding) }
       await page.keyboard.press('Escape')
       await expect(adding).toBeHidden()
-      await page.getByRole('tab', { name: '平台', exact: true }).click()
+      await category(page, '平台').click()
       await expect(row(page, 'Telegram')).toBeVisible()
       await settle(page)
       await page.screenshot({ path: test.info().outputPath(`compare-${look}-platforms.png`) })
@@ -701,15 +707,17 @@ for (const [look, theme, material] of looks)
           await expect(details).not.toHaveAttribute('open')
         await settle(page)
         if (mode) {
-          // The selected pill moves on a requestAnimationFrame spring, outside getAnimations().
+          // The selected pill moves on a requestAnimationFrame spring, outside getAnimations(), and
+          // settles 2pt in from its segment on either side (meniscus-glass 0.2.1, the look chosen
+          // for the Mac, docs/controls.md: iOS's segmented control).
           const selected = dialog.getByRole('radio', { name: mode, exact: true })
           const [left, width] = await selected.evaluate((button: HTMLElement) => [
             button.offsetLeft,
             button.offsetWidth,
           ])
           const thumb = selected.locator('..').locator('[data-glass="segment"]')
-          await expect(thumb).toHaveCSS('transform', `matrix(1, 0, 0, 1, ${left}, 0)`)
-          await expect(thumb).toHaveCSS('width', `${width}px`)
+          await expect(thumb).toHaveCSS('transform', `matrix(1, 0, 0, 1, ${left + 2}, 0)`)
+          await expect(thumb).toHaveCSS('width', `${width - 4}px`)
         }
         const shot = `${name}${mode ? `-${mode}` : ''}`
         await page.screenshot({ path: test.info().outputPath(`dialog-${look}-${shot}.png`) })
@@ -721,7 +729,11 @@ for (const [look, theme, material] of looks)
         test.info().outputPath(`platforms-looks-${look}.json`),
         JSON.stringify({ model, platforms: list, bleeds }, null, 2),
       )
-      for (const measured of Object.values(bleeds)) unreadable(look, measured)
+      // The short dialogs (Telegram, 飛書, Lark) lie below the platform list, over no text: only the
+      // ones over the page's text can show it through. The model dialog always does.
+      expect(bleeds.model!.text).toBeGreaterThan(0)
+      for (const measured of Object.values(bleeds).filter((measured) => measured.text > 0))
+        unreadable(measured)
       success = true
     } finally {
       await app.close()
@@ -813,7 +825,7 @@ test('a server below Client API revision 11 shows the platform page as unavailab
 })
 
 async function platformsTab(page: Page) {
-  const tab = page.getByRole('tab', { name: '平台', exact: true })
+  const tab = category(page, '平台')
   await expect(async () => {
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),

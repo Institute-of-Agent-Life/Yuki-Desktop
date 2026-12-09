@@ -154,15 +154,6 @@
   font-size: 13px;
   width: 100%;
 }
-.editor label {
-  display: grid;
-  gap: 6px;
-}
-.editor textarea {
-  resize: vertical;
-  min-height: 84px;
-  line-height: 22px;
-}
 .colors {
   display: flex;
   gap: 20px;

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
+import { category } from '../fixtures/navigation'
 
 /*
  * Status text that flashes with background reads (Settings → Connection → Server → Status
@@ -85,10 +86,8 @@ async function openServer(page: Page, query: string) {
     window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
   )
   const settings = page.getByRole('region', { name: '設定', exact: true })
-  await settings.getByRole('tab', { name: '連線', exact: true }).click()
-  const row = settings
-    .locator('[data-settings-row]')
-    .filter({ has: page.getByText('狀態', { exact: true }) })
+  await category(page, '連線').click()
+  const row = settings.getByRole('group', { name: '狀態', exact: true })
   return { row, status: row.getByRole('status') }
 }
 

@@ -4,14 +4,17 @@ import type { ConnectorTarget } from '../../src/shared/connector'
 import { activeCharacterName } from '../fixtures/active-character'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
 import { captureViewport, contentSize, workspaceSizes } from '../fixtures/visual'
+import { category } from '../fixtures/navigation'
 
+// The selection settles on the selected tab, a chip 2pt in from it on either side (meniscus-glass
+// 0.2.1, the look chosen for the Mac, docs/controls.md: iOS's segmented control).
 async function settledTabs(tabs: Locator) {
   await expect
     .poll(() =>
       tabs.evaluate((nav) => {
         const thumb = nav.querySelector('[data-glass="segment"]')!.getBoundingClientRect()
         const tab = nav.querySelector('[role="tab"][aria-selected="true"]')!.getBoundingClientRect()
-        return Math.max(Math.abs(thumb.x - tab.x), Math.abs(thumb.width - tab.width))
+        return Math.max(Math.abs(thumb.x - (tab.x + 2)), Math.abs(thumb.width - (tab.width - 4)))
       }),
     )
     .toBeLessThanOrEqual(1)
@@ -49,11 +52,8 @@ test('a real paired Desktop opens local computer settings without authorizing or
       })
     }
     await page.getByRole('button', { name: '前往設定', exact: true }).click()
-    await expect(page.getByRole('tab', { name: '這台電腦', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+    await expect(category(page, '這台電腦')).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
     await expect(page.getByRole('navigation', { name: '主要導覽', exact: true })).toBeHidden()
     expect(await currentConnection(page)).toMatchObject({
       characterId: connection.characterId,

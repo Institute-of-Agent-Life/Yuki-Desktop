@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { TFunction } from 'i18next'
 import type { ModelTestInput, ModelTestResult, ModelDiscoverResult } from '../../shared/models'
 import type { components } from '../../shared/admin-contract.gen'
-import { Banner, Button, TextField } from '../components/Controls'
+import { Banner, Button, Checkbox, TextField } from '../components/Controls'
 import { unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
 import source from '../../shared/locales/zh-Hant/models'
@@ -157,25 +157,22 @@ export function ModelDraftProbes({
                 model.id.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
               )
               .map((model) => (
-                <label key={model.id}>
-                  <input
-                    type="checkbox"
-                    aria-label={model.id}
-                    checked={draft.models.includes(model.id)}
-                    onChange={(event) =>
-                      change({
-                        ...draft,
-                        models: event.target.checked
-                          ? [...new Set([...draft.models, model.id])]
-                          : draft.models.filter((id) => id !== model.id),
-                      })
-                    }
-                  />
-                  <span>
-                    {model.id}
-                    {model.display_name && <small>{model.display_name}</small>}
-                  </span>
-                </label>
+                <Checkbox
+                  key={model.id}
+                  aria-label={model.id}
+                  checked={draft.models.includes(model.id)}
+                  onChange={(event) =>
+                    change({
+                      ...draft,
+                      models: event.target.checked
+                        ? [...new Set([...draft.models, model.id])]
+                        : draft.models.filter((id) => id !== model.id),
+                    })
+                  }
+                >
+                  {model.id}
+                  {model.display_name && <small>{model.display_name}</small>}
+                </Checkbox>
               ))}
           </div>
         </>

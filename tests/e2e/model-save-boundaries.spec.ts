@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 async function editor(page: Page) {
   await page.evaluate(() =>
     window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
   )
-  await page.getByRole('tab', { name: '模型', exact: true }).click()
+  await category(page, '模型').click()
   await page.getByRole('button', { name: /^編輯 fake-model ·/ }).click()
   const sheet = page.getByRole('dialog', { name: '編輯模型', exact: true })
   await sheet.getByText('進階', { exact: true }).click()

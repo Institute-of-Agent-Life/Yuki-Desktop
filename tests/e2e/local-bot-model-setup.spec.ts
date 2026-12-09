@@ -9,6 +9,7 @@ import { isolatedDesktop } from '../fixtures/isolated-desktop'
 import { currentConnection } from '../fixtures/backend'
 import { runDocker } from '../../src/main/local-bot'
 import type { Me } from '../../src/shared/api'
+import { category } from '../fixtures/navigation'
 
 test('real local deployment reads the image catalog and opens model purposes after original pairing', async () => {
   test.skip(
@@ -49,10 +50,7 @@ test('real local deployment reads the image catalog and opens model purposes aft
     await page.getByLabel('本機連接埠', { exact: true }).fill(String(port))
     await page.screenshot({ path: test.info().outputPath('local-model-setup-form.png') })
     await page.getByRole('button', { name: '開始部署', exact: true }).click()
-    await expect(page.getByRole('tab', { name: '模型', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
+    await expect(category(page, '模型')).toHaveAttribute('aria-current', 'page')
     await expect(page.getByRole('tab', { name: '用途', exact: true })).toHaveAttribute(
       'aria-selected',
       'true',

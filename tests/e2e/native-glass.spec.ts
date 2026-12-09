@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import { pairUI, yukiFixture } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 // 液态玻璃组件统一任务书 (2026-11-12), step 5, failure cases 18–19, in the real window: whether each
 // glass's filter does anything where it lies. Over 3px stripes, a glass is captured from the screen
@@ -90,13 +91,13 @@ test('every glass in the real window bends what lies behind it', async () => {
     await page.waitForTimeout(800)
 
     // Real glass in the conversation: the composer and the toolbar's capsules.
-    const composer = page.locator('[data-region="composer"]')
+    const composer = page.locator('[data-region="composer"] [data-glass="field"]')
     await expect(composer).toHaveAttribute('data-refracting', 'true')
     effects.composer = await effect(app, page, composer, 'composer')
     effects.capsule = await effect(
       app,
       page,
-      page.locator('[data-region="toolbar"] [data-glass="toolbar"]').first(),
+      page.locator('[data-region="toolbar"] [data-glass="bar"]').first(),
       'capsule',
     )
     // Probes: at body level, in the conversation's content (declared to scroll, not scrolling),
@@ -117,7 +118,7 @@ test('every glass in the real window bends what lies behind it', async () => {
 
     // Panes in the top layer: the command palette and the Yuki menu.
     await page.getByRole('button', { name: '搜尋已載入內容', exact: true }).click()
-    const palette = page.locator('dialog[open][data-glass="sheet"]')
+    const palette = page.locator('dialog[open][data-glass="palette"]')
     await expect(palette).toHaveAttribute('data-refracting', 'true')
     await page.waitForTimeout(800)
     effects.palette = await effect(app, page, palette, 'palette')
@@ -131,7 +132,7 @@ test('every glass in the real window bends what lies behind it', async () => {
 
     // A settings page scrolled down: a probe in an area that really scrolls.
     await page.keyboard.press('Meta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const pane = page.locator('#settings-panel')
     const scrolled = await probe(page, '#settings-panel', 'scrolled')
     await pane.evaluate((node) => {

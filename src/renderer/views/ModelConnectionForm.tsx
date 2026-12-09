@@ -91,7 +91,7 @@ export function ModelConnectionForm({
             <Button
               key={model}
               aria-label={t('models:removeModel', { model })}
-              variant="plain"
+              variant="bordered"
               onClick={() =>
                 change({ ...value, models: value.models.filter((id) => id !== model) })
               }

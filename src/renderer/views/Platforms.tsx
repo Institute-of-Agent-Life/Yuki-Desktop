@@ -15,7 +15,10 @@ import source from '../../shared/locales/zh-Hant/platforms'
 import {
   Banner,
   Button,
+  Disclosure,
   Segmented,
+  SettingsGroup,
+  SettingsRow,
   Sheet,
   Spinner,
   TextField,
@@ -23,7 +26,6 @@ import {
 } from '../components/Controls'
 import { ClientProblem, problemText, unwrap, useMe } from '../queries/client'
 import { useTranslation } from '../i18n'
-import { Row, SettingsSection } from './SettingsRow'
 import settings from './Settings.module.css'
 import form from './ModelSettings.module.css'
 import styles from './Platforms.module.css'
@@ -300,27 +302,26 @@ function PlatformList({
     <>
       <div className={styles.platforms}>
         <p className={settings.notice}>{t('platforms:intro')}</p>
-        <SettingsSection>
+        <SettingsGroup data-frost-children>
           {!data.writable_directory && <Banner status="failed">{t('platforms:readOnly')}</Banner>}
           {!editing && feedback}
           {(['telegram', 'feishu', 'lark'] as const).map((platform) => {
             const view = data.platforms[platform],
               title = t(`platforms:name.${platform}`)
             return (
-              <Row
+              <SettingsRow
                 key={platform}
-                group
-                title={title}
+                label={title}
                 description={summary(t, view.health, view.configured)}
               >
                 {controls(platform, title, title)}
-              </Row>
+              </SettingsRow>
             )
           })}
-          <Row group title={t('platforms:name.qq')} description={qqSummary}>
+          <SettingsRow label={t('platforms:name.qq')} description={qqSummary}>
             {controls('qq_official', t('platforms:name.qq'), t('platforms:qqOfficial'))}
-          </Row>
-        </SettingsSection>
+          </SettingsRow>
+        </SettingsGroup>
       </div>
       <Sheet
         title={name ?? ''}
@@ -431,7 +432,8 @@ function CredentialFields({
   remove?: () => void
 }) {
   const { t } = useTranslation(['platforms'])
-  const limits = useId()
+  const limits = useId(),
+    field = useId()
   const shape = forms[platform]
   const name =
     platform === 'qq_official' ? t('platforms:qqOfficial') : t(`platforms:name.${platform}`)
@@ -453,8 +455,7 @@ function CredentialFields({
           </ul>
         </div>
       )}
-      <details className={styles.howTo}>
-        <summary>{t('platforms:howTo')}</summary>
+      <Disclosure className={styles.howTo} summary={t('platforms:howTo')}>
         <ol>
           {steps(t, platform).map((step) => (
             <li key={step}>{step}</li>
@@ -466,22 +467,24 @@ function CredentialFields({
         >
           {t(`platforms:console.${platform}`)} <ArrowUpRight size={14} />
         </Button>
-      </details>
+      </Disclosure>
       <fieldset className={`${form.editor} ${form.formFields}`} disabled={disabled}>
         {shape.appId && (
-          <label className={form.formField}>
-            {labels.appId}
+          <div className={form.formField}>
+            <label htmlFor={`${field}-app`}>{labels.appId}</label>
             <TextField
+              id={`${field}-app`}
               value={draft.appId}
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => change({ ...draft, appId: event.target.value })}
             />
-          </label>
+          </div>
         )}
-        <label className={form.formField}>
-          {labels.secret}
+        <div className={form.formField}>
+          <label htmlFor={`${field}-secret`}>{labels.secret}</label>
           <TextField
+            id={`${field}-secret`}
             type="password"
             autoComplete="off"
             value={draft.secret}
@@ -490,7 +493,7 @@ function CredentialFields({
             }
             onChange={(event) => change({ ...draft, secret: event.target.value })}
           />
-        </label>
+        </div>
         {shape.sandbox && (
           <div className={form.formRow}>
             <span className={form.formField}>
@@ -514,7 +517,7 @@ function CredentialFields({
         </div>
       </fieldset>
       {(view.configured || view.saved_secrets.length > 0) && (
-        <Button variant="plain" disabled={!remove} onClick={remove}>
+        <Button variant="destructive" disabled={!remove} onClick={remove}>
           {t('platforms:removeCredentials')}
         </Button>
       )}
@@ -535,9 +538,9 @@ function Feedback({
   return (
     <>
       {save.pending && !save.busy && (
-        <Row title={t('platforms:pending')} description={t('platforms:pendingDescription')}>
+        <SettingsRow label={t('platforms:pending')} description={t('platforms:pendingDescription')}>
           <Button onClick={save.verify}>{t('platforms:verify')}</Button>
-        </Row>
+        </SettingsRow>
       )}
       {outcome?.kind === 'applied' || outcome?.kind === 'restart' ? (
         <Banner status="done">
@@ -602,17 +605,20 @@ function SnowLuma({
     <>
       <div className={styles.body}>
         <p className={styles.note}>{t('platforms:snowlumaDescription')}</p>
-        <SettingsSection>
-          <Row title={t('platforms:snowlumaStatus')} description={summary(t, health, false)} />
-          <Row
-            title={t('platforms:qqLogin')}
+        <SettingsGroup data-frost-children>
+          <SettingsRow
+            label={t('platforms:snowlumaStatus')}
+            description={summary(t, health, false)}
+          />
+          <SettingsRow
+            label={t('platforms:qqLogin')}
             description={t(
               loginAvailable ? 'platforms:qqLoginDescription' : 'platforms:qqLoginUnavailable',
             )}
           >
             {loginAvailable && <Button onClick={onQQLogin}>{t('platforms:openQQLogin')}</Button>}
-          </Row>
-        </SettingsSection>
+          </SettingsRow>
+        </SettingsGroup>
         <div className={form.formField}>
           <label htmlFor={`${field}-image`}>{t('platforms:image')}</label>
           <TextField
@@ -628,9 +634,9 @@ function SnowLuma({
         {local.isPending ? (
           <Spinner />
         ) : here || overSsh ? (
-          <SettingsSection>
-            <Row
-              title={t(here ? 'platforms:enableLocal' : 'platforms:enableServer')}
+          <SettingsGroup data-frost-children>
+            <SettingsRow
+              label={t(here ? 'platforms:enableLocal' : 'platforms:enableServer')}
               description={t(
                 here ? 'platforms:enableLocalDescription' : 'platforms:enableServerDescription',
               )}
@@ -665,14 +671,13 @@ function SnowLuma({
               >
                 {t('platforms:enable', { name: t('platforms:snowluma') })}
               </Button>
-            </Row>
-          </SettingsSection>
+            </SettingsRow>
+          </SettingsGroup>
         ) : (
           <div className={styles.commands}>
             <p className={styles.note}>{t('platforms:serverCommands')}</p>
             <code>{command}</code>
             <Button
-              variant="plain"
               onClick={async () => {
                 setNotice(undefined)
                 unwrap(await window.yuki.client.copy(command))
@@ -683,10 +688,9 @@ function SnowLuma({
             </Button>
           </div>
         )}
-        <details className={styles.howTo}>
-          <summary>{t('platforms:elsewhereTitle')}</summary>
+        <Disclosure className={styles.howTo} summary={t('platforms:elsewhereTitle')}>
           <p className={styles.note}>{t('platforms:elsewhere')}</p>
-        </details>
+        </Disclosure>
       </div>
       {notice && <Banner status={notice.failed ? 'failed' : 'done'}>{notice.text}</Banner>}
     </>

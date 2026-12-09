@@ -13,6 +13,11 @@ import type {
 import {
   Banner,
   Button,
+  Checkbox,
+  Disclosure,
+  Select,
+  SettingsGroup,
+  SettingsRow,
   Sheet,
   Spinner,
   StatusPill,
@@ -21,7 +26,6 @@ import {
   type Status,
 } from '../components/Controls'
 import { ClientProblem, problemText, unwrap } from '../queries/client'
-import { Row, SettingsSection } from './SettingsRow'
 import styles from './Settings.module.css'
 import type { TFunction } from 'i18next'
 import source from '../../shared/locales/zh-Hant/connector'
@@ -336,7 +340,7 @@ export function AgentConnector({
             )}
           </Banner>
         )}
-      <SettingsSection title={t('connector:section.status')}>
+      <SettingsGroup data-frost-children heading={t('connector:section.status')}>
         {feedback('status')}
         {state.isError && (
           <Banner status="unknown">
@@ -354,8 +358,8 @@ export function AgentConnector({
             })}
           </Banner>
         )}
-        <Row
-          title={t('connector:thisComputer', { label })}
+        <SettingsRow
+          label={t('connector:thisComputer', { label })}
           description={
             installation?.paired && installation.admission?.matched === false
               ? t('connector:otherYukiDescription')
@@ -413,10 +417,10 @@ export function AgentConnector({
               {t('connector:useExisting')}
             </Button>
           ) : null}
-        </Row>
+        </SettingsRow>
         {connection && available?.paired && (
-          <Row
-            title={t('connector:serverAddress')}
+          <SettingsRow
+            label={t('connector:serverAddress')}
             description={t('connector:serverAddressDescription')}
           >
             <Button
@@ -429,17 +433,17 @@ export function AgentConnector({
             >
               {t('connector:changeServer')}
             </Button>
-          </Row>
+          </SettingsRow>
         )}
         {existing && (
-          <Row
-            title={t('connector:reuseExisting')}
+          <SettingsRow
+            label={t('connector:reuseExisting')}
             description={t('connector:reuseExistingDescription')}
           />
         )}
         {installation?.updateAvailable && (
-          <Row
-            title={t('connector:updateConnector')}
+          <SettingsRow
+            label={t('connector:updateConnector')}
             description={t('connector:updateDescription', {
               current: installation.version ?? t('connector:currentVersionMissing'),
               bundled: installation.bundledVersion ?? t('connector:bundledVersionMissing'),
@@ -467,46 +471,48 @@ export function AgentConnector({
                 })
             }}
           >
-            <Row title={t('connector:computerName')}>
+            <SettingsRow label={t('connector:computerName')}>
               <TextField
+                className={styles.nameField}
                 aria-label={t('connector:computerNameLabel')}
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
                 required
               />
-            </Row>
+            </SettingsRow>
             {connection ? (
               <>
-                <Row
-                  title={t('connector:consent')}
+                <SettingsRow
+                  label={t('connector:consent')}
                   description={t('connector:consentDescription', {
                     name: connection.name,
                     url: connection.baseUrl,
                   })}
                 >
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={consent}
-                      onChange={(event) => setConsent(event.target.checked)}
-                    />
+                  <Checkbox
+                    checked={consent}
+                    onChange={(event) => setConsent(event.target.checked)}
+                  >
                     {t('connector:consentLabel')}
-                  </label>
-                </Row>
-                <Row title={t('connector:connect')}>
+                  </Checkbox>
+                </SettingsRow>
+                <SettingsRow label={t('connector:connect')}>
                   <Button type="submit" variant="primary" loading={busy} disabled={!consent}>
                     {t('connector:connect')}
                   </Button>
-                </Row>
+                </SettingsRow>
               </>
             ) : (
-              <Row title={t('connector:noYuki')} description={t('connector:noYukiDescription')} />
+              <SettingsRow
+                label={t('connector:noYuki')}
+                description={t('connector:noYukiDescription')}
+              />
             )}
           </form>
         )}
         {available?.paired && (
-          <Row
-            title={
+          <SettingsRow
+            label={
               available.managed === false
                 ? t('connector:independentConnection')
                 : t('connector:localConnection')
@@ -531,7 +537,7 @@ export function AgentConnector({
                 }
               />
             )}
-          </Row>
+          </SettingsRow>
         )}
         {available?.paired && available.managed !== false && (
           <>
@@ -541,8 +547,8 @@ export function AgentConnector({
             {available.supervision?.link === 'protocol_unsupported' && (
               <Banner status="failed">{t('connector:protocolUnsupportedBanner')}</Banner>
             )}
-            <Row
-              title={t('connector:linkStatus')}
+            <SettingsRow
+              label={t('connector:linkStatus')}
               description={
                 available.supervision?.reason
                   ? t('connector:lastReason', { reason: available.supervision.reason })
@@ -550,10 +556,10 @@ export function AgentConnector({
               }
             >
               <span>{linkText(t, available)}</span>
-            </Row>
+            </SettingsRow>
             {available.supervision?.lastExit && (
-              <Row
-                title={t('connector:lastExit')}
+              <SettingsRow
+                label={t('connector:lastExit')}
                 description={date(available.supervision.lastExit.at, {
                   year: 'numeric',
                   month: 'numeric',
@@ -570,18 +576,18 @@ export function AgentConnector({
                         signal: String(available.supervision.lastExit.signal),
                       })}
                 </span>
-              </Row>
+              </SettingsRow>
             )}
-            <Row
-              title={t('connector:autoRestart')}
+            <SettingsRow
+              label={t('connector:autoRestart')}
               description={t('connector:autoRestartDescription')}
             >
               <span>
                 {t('connector:restarts', { count: available.supervision?.restarts ?? 0 })}
               </span>
-            </Row>
-            <Row
-              title={t('connector:exportDiagnostics')}
+            </SettingsRow>
+            <SettingsRow
+              label={t('connector:exportDiagnostics')}
               description={t('connector:exportDiagnosticsDescription')}
             >
               <Button
@@ -595,10 +601,10 @@ export function AgentConnector({
               >
                 {t('connector:exportDiagnostics')}
               </Button>
-            </Row>
+            </SettingsRow>
           </>
         )}
-      </SettingsSection>
+      </SettingsGroup>
       {connection && (
         <Sheet
           title={t('connector:changeServer')}
@@ -657,10 +663,10 @@ export function AgentConnector({
       )}
       {available?.paired && (
         <>
-          <SettingsSection title={t('connector:section.permission')}>
+          <SettingsGroup data-frost-children heading={t('connector:section.permission')}>
             {feedback('permission')}
-            <Row
-              title={t('connector:fullAccess')}
+            <SettingsRow
+              label={t('connector:fullAccess')}
               description={
                 available.fullAccess === undefined
                   ? t('connector:fullAccessUnsupported')
@@ -693,22 +699,22 @@ export function AgentConnector({
                   }
                 />
               )}
-            </Row>
+            </SettingsRow>
             {available.computer?.platform === 'darwin' &&
               available.supervision?.permissions &&
               macPermissions.map((permission) =>
                 available.supervision!.permissions![permission] ? (
-                  <Row
+                  <SettingsRow
                     key={permission}
-                    title={t(`connector:macPermission.${permission}.title`)}
+                    label={t(`connector:macPermission.${permission}.title`)}
                     description={t(`connector:macPermission.${permission}.description`)}
                   >
                     <span>{t('connector:allowed')}</span>
-                  </Row>
+                  </SettingsRow>
                 ) : (
-                  <Row
+                  <SettingsRow
                     key={permission}
-                    title={t(`connector:macPermission.${permission}.title`)}
+                    label={t(`connector:macPermission.${permission}.title`)}
                     description={t(`connector:macPermission.${permission}.denied`)}
                   >
                     <span>{t('connector:notAllowed')}</span>
@@ -721,11 +727,11 @@ export function AgentConnector({
                     >
                       {t('connector:openSystemSettings')}
                     </Button>
-                  </Row>
+                  </SettingsRow>
                 ),
               )}
-          </SettingsSection>
-          <SettingsSection title={t('connector:section.agents')}>
+          </SettingsGroup>
+          <SettingsGroup data-frost-children heading={t('connector:section.agents')}>
             {!editorOpen && !removing && feedback('agents')}
             {available.instances.map((instance) => {
               const remote = available.admission?.instances?.find(
@@ -751,9 +757,9 @@ export function AgentConnector({
                       ? t('connector:claudeOffline')
                       : t('connector:nativeOffline', { driver })
               return (
-                <Row
+                <SettingsRow
                   key={instance.id}
-                  title={instance.label}
+                  label={instance.label}
                   description={t('connector:agentDescription', { driver, status: statusText })}
                 >
                   <Button
@@ -780,18 +786,17 @@ export function AgentConnector({
                     {t('connector:edit')}
                   </Button>
                   <Button
-                    variant="plain"
                     disabled={busy}
                     aria-label={t('connector:deleteName', { name: instance.label })}
                     onClick={() => setRemoving(instance)}
                   >
                     {t('connector:deleteEllipsis')}
                   </Button>
-                </Row>
+                </SettingsRow>
               )
             })}
-            <Row
-              title={t('connector:addAgentTitle')}
+            <SettingsRow
+              label={t('connector:addAgentTitle')}
               description={t('connector:addAgentDescription')}
             >
               <Button
@@ -814,8 +819,8 @@ export function AgentConnector({
               >
                 {t('connector:addAgent')}
               </Button>
-            </Row>
-          </SettingsSection>
+            </SettingsRow>
+          </SettingsGroup>
           <Sheet
             title={
               create
@@ -864,10 +869,9 @@ export function AgentConnector({
               </Banner>
             )}
             {original && (
-              <Row title={t('connector:program')}>
+              <SettingsRow label={t('connector:program')}>
                 {supportsDiscovery && (
                   <Button
-                    variant="plain"
                     disabled={busy}
                     onClick={() =>
                       void perform(async () => {
@@ -879,7 +883,6 @@ export function AgentConnector({
                   </Button>
                 )}
                 <Button
-                  variant="plain"
                   disabled={busy || !original.command}
                   onClick={() =>
                     void perform(async () => {
@@ -889,7 +892,7 @@ export function AgentConnector({
                 >
                   {t('connector:revealProgram')}
                 </Button>
-              </Row>
+              </SettingsRow>
             )}
             <form
               id={editorForm}
@@ -898,8 +901,8 @@ export function AgentConnector({
                 void save()
               }}
             >
-              <Row title={t('connector:agentType')}>
-                <select
+              <SettingsRow label={t('connector:agentType')}>
+                <Select
                   aria-label={t('connector:agentType')}
                   value={original?.driver ?? driver}
                   disabled={busy || !!original}
@@ -925,8 +928,8 @@ export function AgentConnector({
                       {t('connector:originalDriver', { driver: driverName(original.driver) })}
                     </option>
                   )}
-                </select>
-              </Row>
+                </Select>
+              </SettingsRow>
               {supportsDiscovery && (
                 <div className={styles.actions}>
                   <Button
@@ -941,8 +944,8 @@ export function AgentConnector({
                 </div>
               )}
               {candidates.length > 1 && (
-                <Row title={t('connector:programSource')}>
-                  <select
+                <SettingsRow label={t('connector:programSource')}>
+                  <Select
                     aria-label={t('connector:programSource')}
                     value={candidateId}
                     onChange={(event) =>
@@ -955,15 +958,17 @@ export function AgentConnector({
                         {candidateText(item)}
                       </option>
                     ))}
-                  </select>
-                </Row>
+                  </Select>
+                </SettingsRow>
               )}
               {candidates.length === 1 && candidateId && (
-                <Row title={t('connector:found', { name: candidates[0]!.name ?? nativeName })}>
+                <SettingsRow
+                  label={t('connector:found', { name: candidates[0]!.name ?? nativeName })}
+                >
                   <span>{candidateText(candidates[0]!)}</span>
-                </Row>
+                </SettingsRow>
               )}
-              <Row title={t('connector:displayName')}>
+              <SettingsRow label={t('connector:displayName')}>
                 <TextField
                   aria-label={t('connector:displayNameLabel')}
                   value={instanceLabel}
@@ -973,14 +978,13 @@ export function AgentConnector({
                   }}
                   required
                 />
-              </Row>
+              </SettingsRow>
               {(original?.driver ?? driver) === 'acp' ? (
-                <Row title={t('connector:program')}>{executableSelection}</Row>
+                <SettingsRow label={t('connector:program')}>{executableSelection}</SettingsRow>
               ) : (
-                <details>
-                  <summary>{t('connector:advancedProgram')}</summary>
+                <Disclosure summary={t('connector:advancedProgram')}>
                   {executableSelection}
-                </details>
+                </Disclosure>
               )}
               {(original?.driver ?? driver) === 'acp' && (
                 <div className={styles.nativeArguments}>
@@ -988,7 +992,7 @@ export function AgentConnector({
                   <h4>{t('connector:argumentsHeading')}</h4>
                   <p className={styles.notice}>{t('connector:argumentsHint')}</p>
                   {agentArgs.map((value, index) => (
-                    <Row key={index} title={t('connector:argument', { number: index + 1 })}>
+                    <SettingsRow key={index} label={t('connector:argument', { number: index + 1 })}>
                       <TextField
                         aria-label={t('connector:acpArgument', { number: index + 1 })}
                         disabled={busy}
@@ -1013,7 +1017,7 @@ export function AgentConnector({
                       >
                         {t('common:action.remove')}
                       </Button>
-                    </Row>
+                    </SettingsRow>
                   ))}
                   <Button
                     type="button"
@@ -1051,88 +1055,95 @@ export function AgentConnector({
           </Sheet>
         </>
       )}
-      <details>
-        <summary>{t('connector:troubleshooting')}</summary>
-        <SettingsSection title={t('connector:section.technical')}>
+      <Disclosure summary={t('connector:troubleshooting')}>
+        <SettingsGroup data-frost-children heading={t('connector:section.technical')}>
           {feedback('installation')}
           {existing && (
             <>
-              <Row title={t('connector:existingVersion')}>
+              <SettingsRow label={t('connector:existingVersion')}>
                 <span>{existing.state.version ?? t('connector:notProvided')}</span>
-              </Row>
-              <Row title={t('connector:existingIndependent')}>
+              </SettingsRow>
+              <SettingsRow label={t('connector:existingIndependent')}>
                 <span>{runningText(t, existing.state.running)}</span>
-              </Row>
-              <Row title={t('connector:existingServerLink')}>
+              </SettingsRow>
+              <SettingsRow label={t('connector:existingServerLink')}>
                 <span>
                   {existing.state.admission?.connected
                     ? t('connector:state.connected')
                     : t('connector:state.unconfirmed')}
                 </span>
-              </Row>
+              </SettingsRow>
             </>
           )}
           {available && (
             <>
-              <Row title={t('connector:connectorVersion')} description={available.runtime}>
+              <SettingsRow label={t('connector:connectorVersion')} description={available.runtime}>
                 <span>
                   {t('connector:versionProtocol', {
                     version: available.version ?? t('connector:notProvided'),
                     protocol: available.protocol ?? t('connector:notProvided'),
                   })}
                 </span>
-              </Row>
-              <Row title={t('connector:existingData')} description={available.dataDirectory}>
+              </SettingsRow>
+              <SettingsRow
+                label={t('connector:existingData')}
+                description={available.dataDirectory}
+              >
                 <span>{available.deviceId ?? t('connector:notPaired')}</span>
-              </Row>
-              <Row title={t('connector:serverProtocol')}>
+              </SettingsRow>
+              <SettingsRow label={t('connector:serverProtocol')}>
                 <span>{serverProtocol ?? t('connector:serverProtocolMissing')}</span>
-              </Row>
+              </SettingsRow>
               {available.paired && (
-                <Row title={t('connector:authorizationSource')} description={available.server}>
+                <SettingsRow
+                  label={t('connector:authorizationSource')}
+                  description={available.server}
+                >
                   <span>
                     {available.admission?.matched
                       ? t('connector:currentOwner')
                       : t('connector:ownerUnconfirmed')}
                   </span>
-                </Row>
+                </SettingsRow>
               )}
-              <Row title={t('connector:serverAdmission')}>
+              <SettingsRow label={t('connector:serverAdmission')}>
                 <span>
                   {available.admission?.connected
                     ? t('connector:state.connected')
                     : t('connector:state.unconfirmed')}
                 </span>
-              </Row>
+              </SettingsRow>
               {available.computer && (
-                <Row title={t('connector:localRuntime')}>
+                <SettingsRow label={t('connector:localRuntime')}>
                   <span>
                     {available.computer.platform} ·{' '}
                     {available.computer.shell ?? t('connector:noShell')}
                   </span>
-                </Row>
+                </SettingsRow>
               )}
             </>
           )}
-        </SettingsSection>
-        <details>
-          <summary>{t('connector:advancedInstallation')}</summary>
-          <SettingsSection description={t('connector:advancedInstallationDescription')}>
-            <Row title={t('connector:existingPython')}>
+        </SettingsGroup>
+        <Disclosure summary={t('connector:advancedInstallation')}>
+          <SettingsGroup
+            data-frost-children
+            description={t('connector:advancedInstallationDescription')}
+          >
+            <SettingsRow label={t('connector:existingPython')}>
               <TextField
                 aria-label={t('connector:existingPython')}
                 value={externalPython}
                 onChange={(event) => setExternalPython(event.target.value)}
               />
-            </Row>
-            <Row title={t('connector:existingDataDirectory')}>
+            </SettingsRow>
+            <SettingsRow label={t('connector:existingDataDirectory')}>
               <TextField
                 aria-label={t('connector:existingDataDirectory')}
                 value={externalData}
                 onChange={(event) => setExternalData(event.target.value)}
               />
-            </Row>
-            <Row title={t('connector:useExistingInstallation')}>
+            </SettingsRow>
+            <SettingsRow label={t('connector:useExistingInstallation')}>
               <Button
                 disabled={busy || !externalPython || !externalData}
                 onClick={() =>
@@ -1148,22 +1159,21 @@ export function AgentConnector({
               >
                 {t('connector:readAndUseExisting')}
               </Button>
-            </Row>
-          </SettingsSection>
-        </details>
+            </SettingsRow>
+          </SettingsGroup>
+        </Disclosure>
         {available && !available.paired && (
-          <details>
-            <summary>{t('connector:advancedCode')}</summary>
-            <SettingsSection description={t('connector:advancedCodeDescription')}>
-              <Row title={t('connector:manualServer')}>
+          <Disclosure summary={t('connector:advancedCode')}>
+            <SettingsGroup data-frost-children description={t('connector:advancedCodeDescription')}>
+              <SettingsRow label={t('connector:manualServer')}>
                 <TextField
                   aria-label={t('connector:manualServerLabel')}
                   type="url"
                   value={manualServer}
                   onChange={(event) => setManualServer(event.target.value)}
                 />
-              </Row>
-              <Row title={t('connector:computerCode')}>
+              </SettingsRow>
+              <SettingsRow label={t('connector:computerCode')}>
                 <TextField
                   aria-label={t('connector:manualCodeLabel')}
                   type="password"
@@ -1171,8 +1181,8 @@ export function AgentConnector({
                   value={manualCode}
                   onChange={(event) => setManualCode(event.target.value)}
                 />
-              </Row>
-              <Row title={t('connector:useManualCode')}>
+              </SettingsRow>
+              <SettingsRow label={t('connector:useManualCode')}>
                 <Button
                   disabled={busy || !manualServer || !manualCode}
                   onClick={() => {
@@ -1187,13 +1197,13 @@ export function AgentConnector({
                 >
                   {t('connector:connectWithCode')}
                 </Button>
-              </Row>
-            </SettingsSection>
-          </details>
+              </SettingsRow>
+            </SettingsGroup>
+          </Disclosure>
         )}
         {driver !== 'acp' && (
-          <SettingsSection>
-            <Row title={t('connector:installGuide')}>
+          <SettingsGroup data-frost-children>
+            <SettingsRow label={t('connector:installGuide')}>
               <Button
                 disabled={busy}
                 onClick={() =>
@@ -1210,10 +1220,10 @@ export function AgentConnector({
               >
                 {t('connector:installGuideFor', { driver: driverName(driver) })}
               </Button>
-            </Row>
-          </SettingsSection>
+            </SettingsRow>
+          </SettingsGroup>
         )}
-      </details>
+      </Disclosure>
     </>
   )
 }

@@ -4,7 +4,7 @@ import { copyFile, readFile, writeFile, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication } from '@playwright/test'
 import { currentConnection, ledgerEvents, pairUI, yukiFixture } from '../fixtures/backend'
-import { navigate, sidebar } from '../fixtures/navigation'
+import { navigate, sidebar, category } from '../fixtures/navigation'
 import { contentSize } from '../fixtures/visual'
 import { expectPdfPages } from '../fixtures/pdf'
 
@@ -328,7 +328,7 @@ test('plays and seeks both actual media sources, renders local rich text and kee
     // Role sessions intentionally remain mounted; their existing active context owns previews.
     second = await yukiFixture()
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '所有 Yuki', exact: true }).click()
+    await category(page, '所有 Yuki').click()
     await page.getByRole('button', { name: '連接…', exact: true }).click()
     await pairUI(page, second.base, await second.code())
     const oldUrlStatus = await page.evaluate(async (url) => (await fetch(url!)).status, oldUrl)

@@ -7,6 +7,28 @@ const counts = async (page: Page) =>
     segment: number
     button: number
   }
+// How bright a picture is against another of the same place, by the mean of their channels.
+const brightness = (page: Page, before: Buffer, after: Buffer) =>
+  page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async (bytes) => {
+          const image = new Image()
+          image.src = 'data:image/png;base64,' + bytes
+          await image.decode()
+          const canvas = new OffscreenCanvas(image.width, image.height),
+            context = canvas.getContext('2d')!
+          context.drawImage(image, 0, 0)
+          const data = context.getImageData(0, 0, image.width, image.height).data
+          let sum = 0
+          for (let k = 0; k < data.length; k += 4) sum += data[k]! + data[k + 1]! + data[k + 2]!
+          return sum
+        }),
+      )
+      return b! / a!
+    },
+    [before.toString('base64'), after.toString('base64')],
+  )
 test('press feedback never delays the action and clears after rapid clicks, leave and cancellation', async ({
   page,
 }) => {
@@ -15,14 +37,17 @@ test('press feedback never delays the action and clears after rapid clicks, leav
   const button = page.getByRole('button', { name: '次要', exact: true }),
     bounds = (await button.boundingBox())!
   await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await page.waitForTimeout(300)
+  const rest = await button.screenshot()
   await page.mouse.down()
   await expect(button).toHaveAttribute('data-held', 'true')
+  // meniscus-glass 0.2.0, as macOS 27 draws it: a held button does not grow, and its glass turns
+  // evenly darker in the light, 0.1 black laid over it, label and all (196 to 177 over grey 128,
+  // scripts/native-ab).
   await expect
-    .poll(() => button.evaluate((node) => Number.parseFloat(getComputedStyle(node).scale) || 1))
-    .toBeCloseTo(1.03, 2)
-  await expect
-    .poll(() => button.evaluate((node) => Number(node.style.getPropertyValue('--hp'))))
-    .toBeGreaterThan(0.5)
+    .poll(async () => brightness(page, rest, await button.screenshot()))
+    .toBeCloseTo(0.9, 1)
+  expect(await button.boundingBox()).toEqual(bounds)
   await page.screenshot({ path: test.info().outputPath('control-press-held.png') })
   expect((await counts(page)).button).toBe(0)
   await page.mouse.up()
@@ -113,18 +138,18 @@ test('slider follows the pointer with no value spring and survives cancellation,
 }) => {
   await page.goto(gallery)
   const slider = page.getByRole('slider', { name: '測試縮放' }),
-    bounds = (await slider.boundingBox())!
-  // The thumb's centre runs from half its resting width (24) in from either end.
-  const x = (fraction: number) => bounds.x + 12 + (bounds.width - 24) * fraction,
+    bounds = (await slider.boundingBox())!,
+    thumb = slider.locator('[data-glass="slider"]')
+  // meniscus-glass 0.2.1, the look chosen for the Mac (docs/controls.md): iOS's slider at the
+  // Mac's density, its thumb a white capsule resting at 32 by 20 and 50 by 32 held (6/7 of iOS's
+  // 37 by 24 and 59 by 38). Its centre runs from half its resting width in from either end.
+  expect(await thumb.boundingBox()).toMatchObject({ width: 32, height: 20 })
+  const x = (fraction: number) => bounds.x + 16 + (bounds.width - 32) * fraction,
     y = bounds.y + bounds.height / 2
   await page.mouse.move(x(0.5), y)
   await page.mouse.down()
   await expect
-    .poll(() =>
-      slider
-        .locator('[data-glass=slider]')
-        .evaluate((node) => Number(node.style.getPropertyValue('--glass-pressure'))),
-    )
+    .poll(() => thumb.evaluate((node) => Number(node.style.getPropertyValue('--glass-pressure'))))
     .toBeGreaterThan(0.5)
   await expect(slider).toHaveAttribute('aria-valuenow', '250')
   await page.mouse.move(x(0.8), y, { steps: 5 })
@@ -155,10 +180,13 @@ test('slider follows the pointer with no value spring and survives cancellation,
   await expect
     .poll(async () => Number(await slider.getAttribute('aria-valuenow')))
     .toBeCloseTo(370, 0)
-  const thumb = slider.locator('[data-glass="slider"]')
+  // Held with reduced motion it swells to the Mac's 50 by 32 and is never stretched along the drag.
   await expect
-    .poll(() => thumb.evaluate((node) => new DOMMatrix(getComputedStyle(node).transform).a))
-    .toBe(1)
+    .poll(async () => {
+      const box = (await thumb.boundingBox())!
+      return [box.width, box.height]
+    })
+    .toEqual([50, 32])
   await expect
     .poll(() => thumb.evaluate((node) => Number(node.style.getPropertyValue('--glass-pressure'))))
     .toBe(1)
@@ -171,7 +199,7 @@ test('SVG lens really displaces backdrop pixels while foreground text stays shar
 }) => {
   await page.goto(gallery)
   const sample = page.getByTestId('lens-sample'),
-    lens = sample.locator('[data-glass=toolbar]')
+    lens = sample.locator('[data-glass=bar]')
   await expect(lens).toHaveAttribute('data-refracting', 'true')
   const on = await sample.screenshot()
   await page.getByRole('button', { name: '只切換像素折射', exact: true }).click()

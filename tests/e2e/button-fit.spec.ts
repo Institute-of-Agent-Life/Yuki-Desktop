@@ -63,7 +63,9 @@ async function measure(page: Page, view: string) {
     // Buttons with a label: the shared Button, tabs and segments. A list row that is a button
     // (a Works row) truncates its own title by design and is not a label.
     const buttons = [
-      ...scope.querySelectorAll('[data-press="button"], [role="tab"], [role="radio"]'),
+      ...scope.querySelectorAll(
+        '.meniscus-glass-button, [data-press="button"], [role="tab"], [role="radio"]',
+      ),
     ].filter(shown) as HTMLElement[]
     for (const button of buttons) {
       const text = label(button)
@@ -101,7 +103,7 @@ async function measure(page: Page, view: string) {
         }
       }
       if (lines.size > 2) result.push({ kind: 'lines', text, detail: `${lines.size} lines` })
-      const container = dialog ?? button.closest('[data-settings-row]')
+      const container = dialog ?? button.closest('.meniscus-glass-settings-row')
       const bounds = container?.getBoundingClientRect() ?? { left: 0, right: innerWidth }
       if (box.left < bounds.left - 1 || box.right > bounds.right + 1)
         result.push({
@@ -310,8 +312,9 @@ async function clickedRefresh(button: Locator) {
     timeline.push({
       at: Date.now() - started,
       ...(await handle.evaluate((element) => ({
-        busy: element.getAttribute('aria-busy'),
-        spinner: element.querySelector('[data-shown]')?.getAttribute('data-shown') ?? null,
+        busy: element.getAttribute('aria-busy') ?? 'false',
+        // meniscus-glass's Button shows its spinner while `loading` (faded in after 0.3 s).
+        spinner: String(!!element.querySelector('.meniscus-glass-spinner')),
       }))),
     })
   await handle.click()

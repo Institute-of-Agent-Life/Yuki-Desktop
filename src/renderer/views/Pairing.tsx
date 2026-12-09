@@ -236,7 +236,6 @@ export function Pairing({
                 {t('pairing:resume', { name: item.name })}
               </Button>
               <Button
-                variant="plain"
                 onClick={() =>
                   void run(async () => {
                     unwrap(await window.yuki.client.forgetPairing(item.characterId, item.deviceId))
@@ -253,14 +252,10 @@ export function Pairing({
         {step === 'welcome' ? (
           <>
             <div className={styles.entryChoices}>
-              <Button variant="primary" size="xl" onClick={() => setStep('connect')}>
+              <Button variant="primary" size="large" onClick={() => setStep('connect')}>
                 {t('pairing:connectExisting')}
               </Button>
-              {onDeploy && (
-                <Button size="large" onClick={onDeploy}>
-                  {t('pairing:deployLocal')}
-                </Button>
-              )}
+              {onDeploy && <Button onClick={onDeploy}>{t('pairing:deployLocal')}</Button>}
               {onSkip && (
                 <Button variant="plain" onClick={onSkip}>
                   {t('pairing:skip')}
@@ -284,9 +279,7 @@ export function Pairing({
           <>
             {sshForm.fields}
             <div className={styles.actions}>
-              <Button variant="plain" onClick={() => setSsh(false)}>
-                {t('ssh:back')}
-              </Button>
+              <Button onClick={() => setSsh(false)}>{t('ssh:back')}</Button>
               {sshForm.button}
             </div>
           </>
@@ -381,7 +374,6 @@ export function Pairing({
             <div className={styles.actions}>
               <Button
                 type="button"
-                variant="plain"
                 onClick={() => {
                   if (step === 'confirm') {
                     leave()

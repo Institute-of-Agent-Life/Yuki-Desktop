@@ -1,4 +1,4 @@
-import { navigate } from '../fixtures/navigation'
+import { navigate, category } from '../fixtures/navigation'
 import { activeCharacterName } from '../fixtures/active-character'
 import { crashElectron } from '../fixtures/electron-process'
 import { captureViewport, contentSize } from '../fixtures/visual'
@@ -16,7 +16,7 @@ async function selected(page: Page) {
 }
 async function connectionSettings(page: Page) {
   await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: '連線', exact: true }).click()
+  await category(page, '連線').click()
   await expect(page.getByRole('button', { name: '登出…', exact: true })).toBeVisible()
 }
 async function prepare(page: Page) {

@@ -1,9 +1,11 @@
 import type { Locator } from '@playwright/test'
 
 /*
- * What a glass's filter is made of (materials/glass.ts, the macOS Dock's glass): its blur, its
+ * What a glass's filter is made of (meniscus-glass: materials.ts, the macOS Dock's glass): its blur, its
  * bends, its colour, and its rim's added levels, read off the map (held in alpha as 128 + levels)
- * at the top's outermost pixel and 3pt in.
+ * at the top's outermost pixel and 3pt in. A bend is one map's: meniscus-glass 0.2.2 works each
+ * out in four strips, one along each side (chain.ts, docs/design.md §1), so the bends are counted
+ * by the maps they read (`in2`).
  */
 export interface DockGlass {
   backdrop: string
@@ -49,7 +51,11 @@ export function dockGlass(pane: Locator): Promise<DockGlass> {
     return {
       backdrop,
       blur: backdrop.match(/blur\(([\d.]+px)\)/)?.[1] ?? null,
-      bends: filter?.querySelectorAll('feDisplacementMap').length ?? 0,
+      bends: new Set(
+        [...(filter?.querySelectorAll('feDisplacementMap') ?? [])].map((node) =>
+          node.getAttribute('in2'),
+        ),
+      ).size,
       gain: filter ? Number(filter.querySelector('[result="toned"]')!.getAttribute('k3')) : null,
       rim,
       tint: style.backgroundColor,
@@ -96,11 +102,31 @@ export function rimAt(pane: Locator, points: [number, number][]): Promise<number
 }
 
 /**
- * The blur of a pane that carries text (materials/glass.ts: the sidebar and the composer): Apple's
+ * Where a glass's filter lies: on the element itself, or on the plate meniscus-glass lays it on
+ * where the element's own backdrop filter cannot carry it (plate.ts: a held thumb's `ios.lens`,
+ * moved by the thumb's transform), anchored to the element or within it.
+ */
+export async function glassOf(element: Locator): Promise<Locator> {
+  const mark = await element.evaluate((node) => {
+    const name = (node as HTMLElement).style.getPropertyValue('anchor-name')
+    const plate = name
+      ? [...document.querySelectorAll<HTMLElement>('[data-glass-plate]')].find(
+          (candidate) => candidate.style.getPropertyValue('position-anchor') === name,
+        )
+      : node.querySelector<HTMLElement>(':scope > [data-glass-plate]')
+    if (!plate) return null
+    plate.dataset.plateOf = name || 'inside'
+    return plate.dataset.plateOf
+  })
+  return mark ? element.page().locator(`[data-plate-of="${mark}"]`) : element
+}
+
+/**
+ * The blur of a pane that carries text (meniscus-glass: materials.ts, `macos.pane`: the sidebar and the composer): Apple's
  * clear glass at its size, min(20, 0.24 × its short side) pt, to the half
  * point. Small controls keep the Dock's 2pt.
  */
 export const paneBlur = (width: number, height: number) =>
   `${Math.round(2 * Math.min(20, 0.24 * Math.min(width, height))) / 2}px`
 /** The glass that is blurred by its size (`data-glass`). */
-export const sizedGlass = ['sidebar', 'composer']
+export const sizedGlass = ['sidebar', 'field', 'sheet']

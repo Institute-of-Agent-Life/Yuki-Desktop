@@ -2,9 +2,15 @@ import { useEffect, useState } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection } from '../../shared/api'
 import type { ConnectorTerminalControl } from '../../shared/connector'
-import { Banner, Button, Sheet, useRefreshing } from '../components/Controls'
+import {
+  Banner,
+  Button,
+  SettingsGroup,
+  SettingsRow,
+  Sheet,
+  useRefreshing,
+} from '../components/Controls'
 import { hidesPrivateData, unwrap } from '../queries/client'
-import { Row } from './SettingsRow'
 import styles from './Settings.module.css'
 import activityStyles from './LocalComputer.module.css'
 import { useTranslation } from '../i18n'
@@ -103,7 +109,6 @@ export function ConnectorTerminals({
       <div className={activityStyles.toolbar}>
         <h3>{t('connector:terminals.heading')}</h3>
         <Button
-          variant="plain"
           loading={refreshing}
           onClick={() => refresh(directory.refetch(), ...(runId ? [detail.refetch()] : []))}
         >
@@ -114,14 +119,14 @@ export function ConnectorTerminals({
       {directory.isError && (
         <Banner status="unknown">{t('connector:terminals.directoryUnavailable')}</Banner>
       )}
-      <div className={styles.group}>
+      <SettingsGroup>
         {!hidesPrivateData(directory.error) &&
           directory.data?.pages
             .flatMap((page) => page.terminals)
             .map((run) => (
-              <Row
+              <SettingsRow
                 key={run.run_id}
-                title={run.command ?? run.run_id}
+                label={run.command ?? run.run_id}
                 description={`${run.run_id} · ${run.status}`}
               >
                 <Button
@@ -132,9 +137,9 @@ export function ConnectorTerminals({
                 >
                   {t('connector:terminals.viewReceipt')}
                 </Button>
-              </Row>
+              </SettingsRow>
             ))}
-      </div>
+      </SettingsGroup>
       {!hidesPrivateData(directory.error) && directory.hasNextPage && (
         <Button
           loading={directory.isFetchingNextPage}

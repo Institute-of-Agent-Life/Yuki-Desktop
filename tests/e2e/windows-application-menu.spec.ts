@@ -9,6 +9,7 @@ import { pairUI } from '../fixtures/backend'
 import { nativeWindowsMenu } from '../fixtures/windows-application-menu'
 import { windowsFileDialogOwner } from '../fixtures/windows-file-dialog'
 import { nativeWindowsControls } from '../fixtures/windows-window-controls'
+import { category } from '../fixtures/navigation'
 
 test('Windows application commands have a real native menu entry before pairing and retain drafts through native quit', async () => {
   test.skip(process.platform !== 'win32', 'Requires a Windows interactive desktop')
@@ -108,7 +109,7 @@ test('Windows application commands have a real native menu entry before pairing 
     await expect(page.getByRole('region', { name: '設定', exact: true })).toBeVisible()
     await expect(more()).toHaveAttribute('aria-expanded', 'false')
     await geometry('standalone-settings')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     await page.getByRole('radio', { name: '深色', exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await page.getByRole('button', { name: '返回', exact: true }).click()

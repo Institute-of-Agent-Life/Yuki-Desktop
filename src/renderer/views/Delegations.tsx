@@ -129,7 +129,7 @@ export function DelegationRow({
         <small title={line}>{line}</small>
         <time>{formatDateTime(work.updated_at, zone, locale)}</time>
       </button>
-      <Button variant="plain" onClick={() => cancel(work)}>
+      <Button onClick={() => cancel(work)}>
         {t(observes(work) ? 'works:delegation.stop' : 'works:delegation.cancel')}
       </Button>
     </div>
@@ -467,9 +467,7 @@ export function DelegationFacts({
         </p>
       )}
       {work.parent_work_id && (
-        <Button variant="plain" onClick={() => open(work.parent_work_id!)}>
-          {t('works:delegation.parent')}
-        </Button>
+        <Button onClick={() => open(work.parent_work_id!)}>{t('works:delegation.parent')}</Button>
       )}
       {delegation.pending.map((item) => (
         <PendingRequest key={item.permission_id} id={id} work={work} item={item} />
@@ -531,11 +529,7 @@ export function OperationReceipt({
               <NativeRequest key={event.cursor} event={event} />
             ))}
           {detail.hasNextPage && (
-            <Button
-              variant="plain"
-              loading={detail.isFetchingNextPage}
-              onClick={() => void detail.fetchNextPage()}
-            >
+            <Button loading={detail.isFetchingNextPage} onClick={() => void detail.fetchNextPage()}>
               {t('connector:tasks.moreProgress')}
             </Button>
           )}

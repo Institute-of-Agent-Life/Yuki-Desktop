@@ -1,4 +1,4 @@
-import { navigate } from '../fixtures/navigation'
+import { navigate, category } from '../fixtures/navigation'
 import { activeCharacterName } from '../fixtures/active-character'
 import { crashElectron } from '../fixtures/electron-process'
 import { captureViewport, contentSize } from '../fixtures/visual'
@@ -91,17 +91,39 @@ test('palette searches only actual loaded entries and exact-event verification n
     await navigate(page, '桌面對話')
     palette = await open(page, 'QQ 原入口')
     const original = palette.dialog.locator(
-      `[data-item-id="message/${source.conversation_id}/${source.event_id}"]`,
+      `[data-id="message/${source.conversation_id}/${source.event_id}"]`,
     )
     await original.hover()
     await expect(original).toHaveAttribute('aria-selected', 'true')
+    // The app hears of the deletion neither from its stream nor from a read of home: home carries
+    // the conversation's new revision, and its loaded pages, the next event's included, would be
+    // set aside as out of date. (A read of home comes whenever anything refreshes the window, as
+    // the reply to the message sent above arriving does on a slow machine.)
+    const home = '/client/v1/home?works=active'
     proxy.pauseActive('/client/v1/stream?works=active')
+    proxy.faults.holdResponses.add(home)
     await fetch(`${rig.base}/__test/events/${source.event_id}`, { method: 'DELETE' })
     await page.keyboard.press('Enter')
     await expect(palette.dialog.getByRole('alert')).toHaveText('引用的訊息無法讀取')
     await expect(original).toHaveCount(0)
+    // The palette is meniscus-glass's Palette (0.2.1): once the chosen result is gone none is
+    // chosen, and Enter opens nothing until an arrow, the pointer or the query chooses again. The
+    // next event, now in sight, is neither chosen nor opened.
+    const nextResult = palette.dialog.locator(
+      `[data-id="message/${source.conversation_id}/${next.event_id}"]`,
+    )
+    await expect(nextResult).toBeVisible()
+    await expect(palette.dialog.locator('[aria-selected="true"]')).toHaveCount(0)
     await page.keyboard.press('Enter')
-    await expect(palette.dialog.getByRole('alert')).toHaveText('所選項目已更新，請重新選擇。')
+    await expect(palette.dialog).toBeVisible()
+    await expect(palette.dialog.locator('[aria-selected="true"]')).toHaveCount(0)
+    await expect(palette.dialog.getByRole('alert')).toHaveText('引用的訊息無法讀取')
+    // An arrow chooses again: ↓ the first result.
+    await page.keyboard.press('ArrowDown')
+    await expect(palette.dialog.getByRole('option').first()).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     expect(
       proxy.calls.some(
         (call) =>
@@ -110,6 +132,8 @@ test('palette searches only actual loaded entries and exact-event verification n
     ).toBe(true)
     await expect(palette.dialog).toBeVisible()
     proxy.resumeActive('/client/v1/stream?works=active')
+    proxy.faults.holdResponses.delete(home)
+    proxy.releaseResponses(home)
     await page.keyboard.press('Escape')
     await navigate(page, /^QQ 私聊 ·/)
     await expect(page.locator(`article[data-event-id="${source.event_id}"]`)).toHaveCount(0)
@@ -151,9 +175,9 @@ test(
       await page.keyboard.press('ControlOrMeta+2')
       await expect(page.getByRole('button', { name: /原工作整合測試/ }).first()).toBeVisible()
       let palette = await open(page, '原工作整合測試')
-      const work = palette.dialog.locator('[role="option"][data-item-id^="work/"]')
+      const work = palette.dialog.locator('[role="option"][data-id^="work/"]')
       await expect(work).toHaveCount(1)
-      await expect(work).toHaveAttribute('data-item-id', `work/${receipt.work.work_id}`)
+      await expect(work).toHaveAttribute('data-id', `work/${receipt.work.work_id}`)
       await work.hover()
       await page.keyboard.press('ControlOrMeta+Enter')
       await expect(
@@ -168,11 +192,9 @@ test(
       await page.keyboard.press('ControlOrMeta+4')
       await expect(page.getByRole('button', { name: /same\s*\.md/ }).first()).toBeVisible()
       palette = await open(page, 'same.md')
-      let files = palette.dialog.locator('[role="option"][data-item-id^="file/"]')
+      let files = palette.dialog.locator('[role="option"][data-id^="file/"]')
       await expect(files).toHaveCount(2)
-      const ids = await files.evaluateAll((rows) =>
-        rows.map((row) => row.getAttribute('data-item-id')),
-      )
+      const ids = await files.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-id')))
       expect(new Set(ids).size).toBe(2)
       await files.first().hover()
       await page.keyboard.press('Enter')
@@ -181,7 +203,7 @@ test(
         page.getByText(/Original immutable content|Different immutable content/).first(),
       ).toBeVisible()
       palette = await open(page, 'same.md')
-      files = palette.dialog.locator('[role="option"][data-item-id^="file/"]')
+      files = palette.dialog.locator('[role="option"][data-id^="file/"]')
       await files.first().hover()
       await page.keyboard.press('ArrowDown')
       await page.keyboard.press('ControlOrMeta+Enter')
@@ -256,7 +278,7 @@ test('palette navigation preserves the original unsaved prompt guard', async () 
     await open(page, '開啟設定')
     await page.keyboard.press('Enter')
     await guard.getByRole('button', { name: '不儲存', exact: true }).click()
-    await expect(page.getByRole('tab', { name: '一般', exact: true })).toBeVisible()
+    await expect(category(page, '一般')).toBeVisible()
     success = true
   } finally {
     await crashElectron(app).catch(() => {})
@@ -281,7 +303,7 @@ test('palette geometry, keyboard focus and footer remain usable across themes, s
     for (const mode of ['light', 'dark', 'opaque', 'contrast'] as const) {
       await contentSize(app, page, 1440, 900)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radio', { name: mode === 'dark' ? '深色' : '淺色', exact: true })
         .click()
@@ -307,7 +329,8 @@ test('palette geometry, keyboard focus and footer remain usable across themes, s
         const palette = await open(page)
         await expect(palette.dialog).toHaveCSS('width', '640px')
         await expect(palette.dialog).toHaveCSS('top', height < 600 ? '16px' : '120px')
-        await expect(palette.input).toHaveCSS('height', '44px')
+        // The search field is the palette's row of 52pt (meniscus-glass's Spotlight).
+        await expect(palette.input.locator('..')).toHaveCSS('height', '52px')
         await expect(
           palette.dialog.getByText('只搜尋這台電腦已載入的內容', { exact: true }),
         ).toBeInViewport()

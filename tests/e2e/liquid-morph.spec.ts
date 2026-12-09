@@ -151,29 +151,28 @@ async function boxOf(locator: Locator) {
   return (await locator.boundingBox())!
 }
 
-test('a held button bulges and follows the pointer, and rests again without delaying its action', async ({
+test('a held button follows the pointer without growing, and rests again without delaying its action', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto(gallery)
   const icon = page.getByRole('button', { name: '搜尋已載入內容', exact: true }),
     command = page.getByRole('button', { name: '次要', exact: true })
-  const scaleOf = (button: Locator) =>
-    button.evaluate((node) => Number.parseFloat(getComputedStyle(node).scale) || 1)
+  const translateOf = (button: Locator) =>
+    button.evaluate((node) => Number.parseFloat(getComputedStyle(node).translate) || 0)
   const iconBox = await boxOf(icon)
   await page.mouse.move(iconBox.x + iconBox.width / 2, iconBox.y + iconBox.height / 2)
   await page.mouse.down()
-  // 1: an icon bulges past 1.05.
-  await expect.poll(() => scaleOf(icon)).toBeGreaterThan(1.05)
-  // 2: and is drawn toward the pointer.
+  // 2: a held icon (a toolbar button) is drawn toward the pointer.
   await page.mouse.move(iconBox.x + iconBox.width - 2, iconBox.y + iconBox.height / 2)
-  await expect
-    .poll(() => icon.evaluate((node) => Number.parseFloat(getComputedStyle(node).translate) || 0))
-    .toBeGreaterThan(0.5)
+  await expect.poll(() => translateOf(icon)).toBeGreaterThan(0.5)
   evidence.iconHeld = await icon.evaluate((node) => ({
     scale: getComputedStyle(node).scale,
     translate: getComputedStyle(node).translate,
   }))
+  // 1: meniscus-glass 0.2.0, as macOS 27 draws it: a held button does not grow
+  // (scripts/native-ab); pulled sideways it only stretches along the pull, no taller than at rest.
+  expect((await boxOf(icon)).height).toBeLessThanOrEqual(iconBox.height)
   await page.mouse.move(iconBox.x + iconBox.width + 40, iconBox.y + iconBox.height / 2)
   await page.mouse.up()
   await expect(icon).toHaveCSS('scale', 'none')
@@ -183,11 +182,13 @@ test('a held button bulges and follows the pointer, and rests again without dela
   const commandBox = await boxOf(command)
   await page.mouse.move(commandBox.x + commandBox.width / 2, commandBox.y + commandBox.height / 2)
   await page.mouse.down()
-  await expect.poll(() => scaleOf(command)).toBeGreaterThan(1.02)
+  await page.mouse.move(commandBox.x + commandBox.width - 2, commandBox.y + commandBox.height / 2)
+  await expect.poll(() => translateOf(command)).toBeGreaterThan(0.5)
   await page.mouse.up()
   // 12: the click lands at release, not after the spring settles.
   expect(JSON.parse((await page.getByLabel('互動次數').textContent())!).button).toBe(before + 1)
   await expect(command).toHaveCSS('scale', 'none')
+  await expect(command).toHaveCSS('translate', 'none')
 
   // 3: with reduced motion a press changes nothing.
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -211,7 +212,9 @@ test('a dialog grows out of its button and shrinks back into it while focus retu
   const trigger = await boxOf(open)
   await arm(page)
   await open.click()
-  const opening = await film(page, 'dialog[data-glass="sheet"]')
+  // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's sheet is no glass but the window's
+  // opaque face (scripts/native-ab); it still grows out of its button and shrinks back.
+  const opening = await film(page, 'dialog[open]')
   expectGrowsFrom(opening, trigger)
   evidence.dialogOpening = opening
   await release(page)
@@ -225,7 +228,7 @@ test('a dialog grows out of its button and shrinks back into it while focus retu
   await arm(page)
   await page.keyboard.press('Escape')
   // 8 and 12: the dialog has closed and focus is back before any shrinking is seen.
-  expect(await page.evaluate(() => document.querySelector('dialog')!.open)).toBe(false)
+  expect(await page.evaluate(() => document.querySelector('dialog[open]'))).toBeNull()
   await expect(open).toBeFocused()
   const closing = await film(page, '[data-withdrawing]')
   const end = closing.at(-1)!,
@@ -256,10 +259,10 @@ test('a palette opened by shortcut swells from its own centre and settles back i
   await holdMotion(page)
   await page.addInitScript(() => ((window as unknown as MorphWindow).motionHold.armed = true))
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=palette')
-  const frames = await film(page, 'dialog[data-glass="sheet"]')
+  const frames = await film(page, 'dialog[data-glass="palette"]')
   await release(page)
   await arm(page, false)
-  const rest = await boxOf(page.locator('dialog[data-glass="sheet"]'))
+  const rest = await boxOf(page.locator('dialog[data-glass="palette"]'))
   const first = frames[0]!
   // 9: no button opened it, so it starts near full size at its own centre.
   expect(first.scale).toBeGreaterThan(0.9)
@@ -269,7 +272,7 @@ test('a palette opened by shortcut swells from its own centre and settles back i
   // Closing unmounts the palette at once; its glass still settles back into its centre.
   await arm(page)
   await page.keyboard.press('Escape')
-  await expect(page.locator('dialog[data-glass="sheet"]')).toHaveCount(0)
+  await expect(page.locator('dialog[data-glass="palette"]')).toHaveCount(0)
   const closing = await film(page, '[data-withdrawing]')
   expect(closing[0]!.width).toBeCloseTo(rest.width, 0)
   expect(closing.at(-1)!.scale).toBeLessThan(0.97)
@@ -310,74 +313,56 @@ test('the Yuki switcher menu is glass that grows out of the switcher and back', 
   evidence.menu = { opening, closing }
 })
 
-test('a busy button opens room for its spinner on a liquid spring and keeps even spacing', async ({
+test('a busy button shows its spinner beside the label and keeps even spacing', async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await holdMotion(page)
-  await page.addInitScript(() => ((window as unknown as MorphWindow).motionHold.armed = true))
   await page.goto(gallery)
-  // The spinner's status names the button too, so find it by its label text.
+  // The spinner is the package's (meniscus-glass Button `loading`); find the button by its label.
   const busy = page.locator('button[aria-busy="true"]', { hasText: '載入' })
-  // 17: the spinner's place opens on a spring that overshoots, so the button swells and settles.
-  const peak = await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const opening = (window as unknown as MorphWindow).motionHold.held.find(
-          (animation) =>
-            animation.effect instanceof KeyframeEffect &&
-            animation.effect.getKeyframes().some((frame) => '--busy' in frame),
-        )
-        return opening
-          ? Math.max(
-              ...(opening.effect as KeyframeEffect)
-                .getKeyframes()
-                .map((frame) => Number(frame['--busy'])),
-            )
-          : 0
-      }),
-    )
-    // Overshooting as .snappy does (bounce 0.15, hig-audit.md §8).
-    .toBeGreaterThan(1.001)
-    .then(() => 'overshoots')
-  await release(page)
-  await arm(page, false)
   // 18: at rest the spinner sits beside the label with a gap, centred, and padding is even.
-  const spinner = busy.getByRole('status', { name: '載入中' })
+  const spinner = busy.locator('.meniscus-glass-spinner')
   await expect(spinner).toBeVisible()
   const layout = await busy.evaluate((button) => {
     const box = button.getBoundingClientRect()
-    const spin = button.querySelector('[role="status"]')!.getBoundingClientRect()
+    // The spinner is a ring turning about its centre. Its client rect is the turned square's box,
+    // up to √2 as wide at 45°; the ring itself reaches half its laid-out width from the centre at
+    // any angle.
+    const ring = button.querySelector<HTMLElement>('.meniscus-glass-spinner')!,
+      turned = ring.getBoundingClientRect(),
+      centre = turned.left + turned.width / 2,
+      radius = Number.parseFloat(getComputedStyle(ring).width) / 2,
+      spin = { left: centre - radius, right: centre + radius }
+    // The label: the button's last text (the spinner has none).
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+    let label: Node | null = null
+    while (walker.nextNode()) label = walker.currentNode
     const range = document.createRange()
-    range.selectNodeContents(button.lastChild!)
+    range.selectNodeContents(label!)
     const text = range.getBoundingClientRect()
     return {
       leftPad: spin.left - box.left,
       gap: text.left - spin.right,
       rightPad: box.right - text.right,
-      spinMiddle: spin.top + spin.height / 2,
+      spinMiddle: turned.top + turned.height / 2,
       textMiddle: text.top + text.height / 2,
     }
   })
-  evidence.busy = { peak, layout }
+  evidence.busy = { layout }
+  // meniscus-glass's 6pt gap; the label's range starts at its first advance, not its ink.
   expect(layout.gap).toBeGreaterThanOrEqual(5)
   expect(Math.abs(layout.leftPad - layout.rightPad)).toBeLessThanOrEqual(2)
   expect(Math.abs(layout.spinMiddle - layout.textMiddle)).toBeLessThanOrEqual(1.5)
-  // 19: two-character labels keep a button's width, a little air between Han characters,
-  // and a disabled button keeps its glass, so it still looks like the button it was.
+  // 19: Han labels keep the system's tracking, and a disabled button keeps its glass, so it still
+  // looks like the button it was (its width and line are meniscus-glass's).
   const metrics = await page.getByRole('button', { name: '停用', exact: true }).evaluate((node) => {
     const style = getComputedStyle(node)
     return {
-      width: node.getBoundingClientRect().width,
       letterSpacing: style.letterSpacing,
-      lineHeight: style.lineHeight,
       glass: style.backdropFilter,
     }
   })
   evidence.buttonMetrics = metrics
-  expect(metrics.width).toBeGreaterThanOrEqual(64)
   // Han labels keep the system's own tracking (hig-audit.md decision 11).
   expect(metrics.letterSpacing).toBe('normal')
-  expect(metrics.lineHeight).toBe('18px')
   expect(metrics.glass).not.toBe('none')
 })

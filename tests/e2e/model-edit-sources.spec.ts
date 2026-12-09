@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 test('same-name model connections retain separate original profiles and saved credentials', async () => {
   test.setTimeout(120000)
@@ -22,7 +23,7 @@ test('same-name model connections retain separate original profiles and saved cr
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     const savedIds: string[] = []
     let previousIds = Object.keys(before.value.document.profiles)
     for (const key of [state.model_upstream_key, secondKey]) {
@@ -170,7 +171,7 @@ test('editing resolved public environment fields retires only their original ind
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     await page.getByRole('button', { name: /^編輯 fake-model ·/ }).click()
     const edit = page.getByRole('dialog', { name: '編輯模型' })
     await edit.getByText('進階', { exact: true }).click()

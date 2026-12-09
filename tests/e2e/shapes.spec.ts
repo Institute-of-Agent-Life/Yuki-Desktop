@@ -1,4 +1,4 @@
-import { sidebar } from '../fixtures/navigation'
+import { sidebar, category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
@@ -63,6 +63,9 @@ async function square(page: Page, name: string) {
       if (['IMG', 'VIDEO', 'CANVAS', 'IFRAME', 'svg', 'PRE', 'CODE'].includes(node.tagName))
         continue
       if (node.matches('input[type="checkbox"], [role="switch"] *, [data-region="sidebar"]'))
+        continue
+      // meniscus-glass's own pieces keep the package's shapes (its rows, menus, sheets, banners).
+      if (node.matches('[class*="meniscus-glass-"], .meniscus-glass-palette [role="option"]'))
         continue
       const r = node.getBoundingClientRect()
       if (r.width < 6 || r.height < 6) continue
@@ -191,7 +194,7 @@ async function boxy(page: Page, name: string) {
 async function nav(page: Page, label: string | RegExp) {
   if (await page.locator('#settings-panel').count())
     await page.getByRole('button', { name: '返回', exact: true }).click()
-  const toggle = page.locator('[data-region="toolbar"] [data-toggle="sidebar"]')
+  const toggle = page.locator('[data-region="toolbar"] [aria-controls]')
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
   await page
     .locator('[data-region="sidebar"]')
@@ -201,10 +204,20 @@ async function nav(page: Page, label: string | RegExp) {
 }
 async function settings(page: Page, tab: string) {
   if (!(await page.locator('#settings-panel').count())) await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: tab, exact: true }).click()
+  await category(page, tab).click()
   // The unpaired Connector's form moves the troubleshooting card when its IPC reply arrives.
   if (tab === '這台電腦')
     await expect(page.getByRole('button', { name: '連接這台電腦', exact: true })).toBeVisible()
+}
+/**
+ * About's reads (the avatar's state on the server, the memories, the arrangements) lengthen the
+ * page as they land, past the window, and a scroll bar appears; where one takes room (CI's macOS
+ * runners, Windows, Linux) the centred column moves half its width aside, and boxy would read a
+ * block's corner before the move and picture it after. Each loading status leaves as its read lands.
+ */
+async function read(page: Page) {
+  await expect(page.getByRole('heading', { name: '頭像', exact: true })).toBeVisible()
+  await expect(page.locator('[data-region="content"] [role="status"]')).toHaveCount(0)
 }
 async function theme(page: Page, name: '淺色' | '深色') {
   await settings(page, '外觀')
@@ -283,9 +296,11 @@ test('every control is a capsule and every container a large rounded rectangle',
         await nav(page, '這台電腦')
         await scan('this computer')
         await nav(page, /^關於/)
+        await read(page)
         await scan('about')
         const arrange = page.getByRole('tab', { name: '安排', exact: true })
         if (await arrange.count()) await arrange.click()
+        await read(page)
         await scan('about arrangements')
       }
     }

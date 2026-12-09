@@ -1,9 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import type { components } from '../../shared/admin-contract.gen'
 import type { ModelBundle, ModelDocument } from '../../shared/models'
-import { Button, Segmented, Sheet, TextField } from '../components/Controls'
+import {
+  Button,
+  Disclosure,
+  Segmented,
+  Select,
+  SettingsGroup,
+  SettingsRow,
+  Sheet,
+  TextField,
+} from '../components/Controls'
 import { useTranslation } from '../i18n'
-import { Row, SettingsSection } from './SettingsRow'
 import { ModelSchemaFields, schemaDefaults, type JsonSchema } from './ModelSchemaFields'
 import { modelProfileLabel, modelTaskLabel, newKeyAlias, type ModelSave } from './model-document'
 import styles from './ModelSettings.module.css'
@@ -103,10 +111,10 @@ export function ModelPurposes({
   const semanticProviders = data.semantic_providers
   return (
     <>
-      <SettingsSection title={t('models:purposes')}>
+      <SettingsGroup data-frost-children heading={t('models:purposes')}>
         {data.tasks.map((task) => (
-          <Row key={task} title={modelTaskLabel(t, task)}>
-            <select
+          <SettingsRow key={task} label={modelTaskLabel(t, task)}>
+            <Select
               aria-label={modelTaskLabel(t, task)}
               value={document.routes[task]}
               disabled={locked}
@@ -119,13 +127,16 @@ export function ModelPurposes({
                   {profileName(id)}
                 </option>
               ))}
-            </select>
-          </Row>
+            </Select>
+          </SettingsRow>
         ))}
-      </SettingsSection>
-      <SettingsSection title={t('models:webSearch')}>
-        <Row title={t('models:searchModeTitle')} description={t('models:searchModeDescription')}>
-          <select
+      </SettingsGroup>
+      <SettingsGroup data-frost-children heading={t('models:webSearch')}>
+        <SettingsRow
+          label={t('models:searchModeTitle')}
+          description={t('models:searchModeDescription')}
+        >
+          <Select
             aria-label={t('models:searchModeTitle')}
             value={document.search?.mode ?? 'legacy'}
             disabled={locked}
@@ -148,9 +159,9 @@ export function ModelPurposes({
                 {t(`models:searchMode.${mode}`)}
               </option>
             ))}
-          </select>
-        </Row>
-        <Row title={t('models:webToolSource')}>
+          </Select>
+        </SettingsRow>
+        <SettingsRow label={t('models:webToolSource')}>
           <Segmented
             label={t('models:webToolSource')}
             kind="radio"
@@ -164,10 +175,10 @@ export function ModelPurposes({
             }
             disabled={locked}
           />
-        </Row>
+        </SettingsRow>
         {searchBackend === 'model' ? (
-          <Row title={t('models:searchConnection')}>
-            <select
+          <SettingsRow label={t('models:searchConnection')}>
+            <Select
               aria-label={t('models:searchConnection')}
               value={document.search_connection ?? ''}
               disabled={locked}
@@ -179,10 +190,10 @@ export function ModelPurposes({
                   {profileName(id)}
                 </option>
               ))}
-            </select>
-          </Row>
+            </Select>
+          </SettingsRow>
         ) : (
-          <Row title={t('models:tavilyKey')} description={keyState('search')}>
+          <SettingsRow label={t('models:tavilyKey')} description={keyState('search')}>
             <TextField
               type="password"
               autoComplete="off"
@@ -207,12 +218,12 @@ export function ModelPurposes({
             >
               {t('common:action.save')}
             </Button>
-          </Row>
+          </SettingsRow>
         )}
-      </SettingsSection>
-      <SettingsSection title={t('models:semantic')}>
-        <Row title={t('models:semanticRoute')}>
-          <select
+      </SettingsGroup>
+      <SettingsGroup data-frost-children heading={t('models:semantic')}>
+        <SettingsRow label={t('models:semanticRoute')}>
+          <Select
             aria-label={t('models:semanticRoute')}
             value={document.semantic_observation?.route ?? ''}
             disabled={locked}
@@ -231,7 +242,7 @@ export function ModelPurposes({
                 {id}
               </option>
             ))}
-          </select>
+          </Select>
           <Button
             disabled={locked}
             onClick={() => {
@@ -253,12 +264,12 @@ export function ModelPurposes({
           >
             {t('models:addSemantic')}
           </Button>
-        </Row>
+        </SettingsRow>
         {Object.entries(document.semantic_observation?.connections ?? {}).map(
           ([id, connection]) => (
-            <Row
+            <SettingsRow
               key={id}
-              title={id}
+              label={id}
               description={`${connection.provider} · ${connection.request_model} · ${t(data.saved_semantic_keys.includes(id) ? 'models:keyState.saved' : 'models:keyState.env')}`}
             >
               <Button
@@ -270,13 +281,13 @@ export function ModelPurposes({
               >
                 {t('models:edit')}
               </Button>
-            </Row>
+            </SettingsRow>
           ),
         )}
-      </SettingsSection>
-      <SettingsSection title={t('models:otherPurposes')}>
-        <Row
-          title={t('models:use.embedding')}
+      </SettingsGroup>
+      <SettingsGroup data-frost-children heading={t('models:otherPurposes')}>
+        <SettingsRow
+          label={t('models:use.embedding')}
           description={
             document.embedding?.enabled === false
               ? t('models:notUsed')
@@ -285,7 +296,7 @@ export function ModelPurposes({
                 : t('models:keyState.inherit')
           }
         >
-          <select
+          <Select
             aria-label={t('models:use.embedding')}
             value={document.embedding?.enabled === false ? 'none' : 'current'}
             disabled={locked}
@@ -318,7 +329,7 @@ export function ModelPurposes({
               )}
             </option>
             <option value="none">{t('models:notUsed')}</option>
-          </select>
+          </Select>
           <Button
             disabled={locked}
             onClick={() => {
@@ -330,14 +341,14 @@ export function ModelPurposes({
           >
             {t('models:configureEmbedding')}
           </Button>
-        </Row>
+        </SettingsRow>
         {(['vision', 'asr'] as const).map((kind) => (
-          <Row
+          <SettingsRow
             key={kind}
-            title={t(`models:use.${kind}`)}
+            label={t(`models:use.${kind}`)}
             description={`${document[kind]?.model ?? t('models:keyState.inherit')} · ${keyState(kind)}`}
           >
-            <select
+            <Select
               aria-label={t(`models:use.${kind}`)}
               value={currentAux(kind)}
               disabled={locked}
@@ -361,10 +372,10 @@ export function ModelPurposes({
                     {profileName(id)}
                   </option>
                 ))}
-            </select>
-          </Row>
+            </Select>
+          </SettingsRow>
         ))}
-      </SettingsSection>
+      </SettingsGroup>
       <Sheet
         title={t(confirmEmbedding ? 'models:replaceEmbedding' : 'models:use.embedding')}
         open={!!embedding}
@@ -427,7 +438,7 @@ export function ModelPurposes({
               <div className={styles.formFields}>
                 <label className={styles.formField}>
                   {t('models:embeddingPreset')}
-                  <select
+                  <Select
                     aria-label={t('models:embeddingPreset')}
                     value={embeddingPreset}
                     onChange={(event) => {
@@ -446,7 +457,7 @@ export function ModelPurposes({
                         {preset.display_name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <label className={styles.formField}>
                   {t('models:key')}
@@ -464,8 +475,7 @@ export function ModelPurposes({
                   change={setEmbedding}
                   fields={['base_url', 'model', 'dimensions']}
                 />
-                <details className={styles.advanced}>
-                  <summary>{t('models:advanced')}</summary>
+                <Disclosure summary={t('models:advanced')}>
                   <ModelSchemaFields
                     schema={embeddingSchema}
                     value={embedding}
@@ -482,7 +492,7 @@ export function ModelPurposes({
                         ].includes(name),
                     )}
                   />
-                </details>
+                </Disclosure>
               </div>
             </fieldset>
           )
@@ -549,7 +559,7 @@ export function ModelPurposes({
               </label>
               <label className={styles.formField}>
                 {t('models:field.provider')}
-                <select
+                <Select
                   aria-label={t('models:field.provider')}
                   value={semantic.connection.provider}
                   onChange={(event) => {
@@ -574,7 +584,7 @@ export function ModelPurposes({
                       {preset.provider}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               {(
                 [

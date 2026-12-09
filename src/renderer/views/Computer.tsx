@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -28,6 +29,7 @@ import {
   Segmented,
   Sheet,
   Spinner,
+  TextArea,
 } from '../components/Controls'
 import { unwrap, problemText, ClientProblem, useMe, hidesPrivateData } from '../queries/client'
 import styles from './Computer.module.css'
@@ -94,7 +96,8 @@ export function Computer({
     kind: 'return' | 'transfer' | 'sleep'
     snapshot: ComputerState
   } | null>(null)
-  const [note, setNote] = useState('我已處理完畫面上的步驟，控制權交回。')
+  const [note, setNote] = useState('我已處理完畫面上的步驟，控制權交回。'),
+    noteId = useId()
   const control = state?.control,
     held = control?.holder === 'human' && control.device_id === connection.deviceId
   const commands = useQuery({
@@ -140,17 +143,19 @@ export function Computer({
   }
   if (me.data?.is_superuser === false)
     return (
-      <EmptyState title={t('computer:computerOf', { name })}>{t('computer:adminOnly')}</EmptyState>
+      <EmptyState heading={t('computer:computerOf', { name })}>
+        {t('computer:adminOnly')}
+      </EmptyState>
     )
   if (query.isPending || me.isPending)
     return (
-      <EmptyState title={t('computer:reading')}>
+      <EmptyState heading={t('computer:reading')}>
         <Spinner />
       </EmptyState>
     )
   if (!state || !administrator)
     return (
-      <EmptyState title={t('computer:computerOf', { name })}>
+      <EmptyState heading={t('computer:computerOf', { name })}>
         <Banner status="failed">{query.error?.message}</Banner>
         <Button onClick={() => void query.refetch()}>{t('common:action.reload')}</Button>
       </EmptyState>
@@ -378,9 +383,7 @@ export function Computer({
           <span>{t('computer:idleSleep', { count: state.idle_sleep_minutes })}</span>
         )}
         {state.control?.work_id && (
-          <Button variant="plain" onClick={() => work(state.control!.work_id!)}>
-            {t('computer:currentWork')}
-          </Button>
+          <Button onClick={() => work(state.control!.work_id!)}>{t('computer:currentWork')}</Button>
         )}
         {controlSlot}
       </footer>
@@ -390,7 +393,6 @@ export function Computer({
           <Banner key={item.requestId} status="unknown">
             {t('computer:originalUnconfirmed')}
             <Button
-              variant="plain"
               onClick={() =>
                 void window.yuki.client
                   .verifyComputerCommand(id, item.requestId)
@@ -482,10 +484,14 @@ export function Computer({
                   : 'computer:returnDescription',
               )}
             </p>
-            <label className={styles.note}>
-              {t('computer:note')}
-              <textarea value={note} onChange={(event) => setNote(event.target.value)} />
-            </label>
+            <div className={styles.note}>
+              <label htmlFor={noteId}>{t('computer:note')}</label>
+              <TextArea
+                id={noteId}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            </div>
           </>
         )}
       </Sheet>
@@ -775,7 +781,7 @@ export function ComputerInspector({
             <strong>{tab.title || t('computer:untitledTab')}</strong>
             <small>{tab.url_host}</small>
             {tab.work_id ? (
-              <Button variant="plain" onClick={() => work(tab.work_id!)}>
+              <Button onClick={() => work(tab.work_id!)}>
                 {workTitle.data?.works.find((item) => item.work_id === tab.work_id)?.goal ??
                   t('computer:viewWork')}
               </Button>
@@ -788,7 +794,7 @@ export function ComputerInspector({
       <h3>{t('computer:workspaceFiles')}</h3>
       <p>{t('computer:workspaceFilesDescription')}</p>
       {path && (
-        <Button variant="plain" onClick={() => setPath(path.split('/').slice(0, -1).join('/'))}>
+        <Button onClick={() => setPath(path.split('/').slice(0, -1).join('/'))}>
           {t('computer:up')}
         </Button>
       )}
@@ -812,7 +818,6 @@ export function ComputerInspector({
               <small>{t('computer:bytes', { count: file.size })}</small>
               {file.kind === 'file' && (
                 <Button
-                  variant="plain"
                   onClick={() => {
                     setProblem('')
                     void window.yuki.client
@@ -827,9 +832,7 @@ export function ComputerInspector({
             </div>
           ))}
       {!files.error && files.hasNextPage && (
-        <Button variant="plain" onClick={() => void files.fetchNextPage()}>
-          {t('computer:loadMore')}
-        </Button>
+        <Button onClick={() => void files.fetchNextPage()}>{t('computer:loadMore')}</Button>
       )}
     </aside>
   )

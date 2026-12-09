@@ -1,8 +1,12 @@
+import { glassOf } from '../fixtures/dock-glass'
+import { category } from '../fixtures/navigation'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 
 // 液态玻璃组件统一任务书 (2026-11-12), step 2: controls are quiet at rest and rise into glass
-// only while held. Failure cases 10, 11 and 15.
+// only while held. Failure cases 10, 11 and 15. On the Mac too each thumb rises into its lens
+// while held (meniscus-glass 0.2.1, the look chosen for the Mac, docs/controls.md: iOS's
+// `ios.lens` for a switch's and a segmented control's, `ios.slider.lens` for a slider's).
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
   await writeFile(
@@ -21,11 +25,14 @@ const control = (page: Page, kind: (typeof kinds)[number]) =>
     : kind === 'segment'
       ? page.locator('[data-glass="segment"]').first().locator('..').locator('button').first()
       : page.getByRole('slider').first()
-const lens = (glass: Locator) =>
-  glass.evaluate((element) => ({
-    refracting: element.hasAttribute('data-refracting'),
-    filter: getComputedStyle(element).backdropFilter,
-  }))
+// Whether a thumb is refracting, and the filter its glass is drawn with (on a plate, for a held
+// `ios.lens`: dock-glass.ts).
+const lens = async (glass: Locator) => ({
+  refracting: await glass.evaluate((element) => element.hasAttribute('data-refracting')),
+  filter: await (
+    await glassOf(glass)
+  ).evaluate((element) => getComputedStyle(element).backdropFilter),
+})
 const resting = (page: Page) =>
   page.evaluate(
     () =>
@@ -53,7 +60,7 @@ test('controls are quiet at rest and turn to glass only while held', async ({ pa
       .count(),
   }
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=settings')
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   await page.waitForTimeout(500)
   Object.assign(counts, { settings: await resting(page) })
   evidence.resting = counts

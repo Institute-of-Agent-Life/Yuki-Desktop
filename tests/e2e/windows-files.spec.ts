@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { launchShell } from '../fixtures/shell-app'
 import { pairUI } from '../fixtures/backend'
 import { completeWindowsFileDialog, windowsFileDialogOwner } from '../fixtures/windows-file-dialog'
+import { category } from '../fixtures/navigation'
 
 test('Windows native diagnostics export uses the real file dialog and excludes paired conversation data', async () => {
   test.skip(process.platform !== 'win32', 'Requires an actual Windows interactive desktop')
@@ -62,10 +63,10 @@ test('Windows native diagnostics export uses the real file dialog and excludes p
       'page',
     )
     expect(
-      (await page.getByRole('tablist', { name: '設定分類', exact: true }).boundingBox())!.width,
+      (await page.getByRole('navigation', { name: '設定分類', exact: true }).boundingBox())!.width,
     ).toBe(200)
     await expect(page.getByRole('complementary', { name: '詳情', exact: true })).toHaveCount(0)
-    await page.getByRole('tab', { name: '進階', exact: true }).click()
+    await category(page, '進階').click()
     const nativeOwner = await windowsFileDialogOwner(app)
     await page.getByRole('button', { name: '匯出…', exact: true }).click()
     const receipt = await completeWindowsFileDialog(nativeOwner, destination, 'save')

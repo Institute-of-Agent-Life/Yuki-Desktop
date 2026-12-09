@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { launchShell } from '../fixtures/shell-app'
 import { pairUI } from '../fixtures/backend'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 test('macOS native material keeps secondary sidebar text readable in actual window captures', async () => {
   test.skip(process.platform !== 'darwin', 'Requires an actual macOS compositor')
@@ -31,7 +32,7 @@ test('macOS native material keeps secondary sidebar text readable in actual wind
       20000,
     )
     await page.keyboard.press('Meta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const owner = await app.evaluate(({ app, BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]!
       return {

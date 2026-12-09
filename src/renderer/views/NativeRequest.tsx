@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { TFunction } from 'i18next'
 import type { ConnectorOperation, ConnectorTarget } from '../../shared/connector'
-import { Button, TextField } from '../components/Controls'
-import { Row } from './SettingsRow'
+import { Button, Select, SettingsGroup, SettingsRow, TextField } from '../components/Controls'
 import styles from './Settings.module.css'
 import { useTranslation } from '../i18n'
 
@@ -147,7 +146,7 @@ export function NativeRequest({
     )
   }
   return (
-    <div className={styles.group}>
+    <SettingsGroup>
       <p className={styles.notice}>
         {event.kind === 'question'
           ? t('connector:native.question')
@@ -183,7 +182,7 @@ export function NativeRequest({
           respond={(extra) => onRespond({ permission_id: permission, ...extra })}
         />
       )}
-    </div>
+    </SettingsGroup>
   )
 }
 function Controls({
@@ -242,9 +241,12 @@ function Controls({
         const id = question.id
         const choices = Array.isArray(question.options) ? question.options.map(record) : []
         return (
-          <Row key={id} title={typeof question.question === 'string' ? question.question : id}>
+          <SettingsRow
+            key={id}
+            label={typeof question.question === 'string' ? question.question : id}
+          >
             {choices.length ? (
-              <select
+              <Select
                 aria-label={id}
                 value={answers[id] ?? ''}
                 onChange={(input) => setAnswers({ ...answers, [id]: input.target.value })}
@@ -257,7 +259,7 @@ function Controls({
                     </option>
                   ) : null,
                 )}
-              </select>
+              </Select>
             ) : (
               <TextField
                 aria-label={id}
@@ -266,7 +268,7 @@ function Controls({
                 onChange={(input) => setAnswers({ ...answers, [id]: input.target.value })}
               />
             )}
-          </Row>
+          </SettingsRow>
         )
       })}
       {!!questions.length && (

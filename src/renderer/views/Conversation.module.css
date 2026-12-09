@@ -363,7 +363,7 @@
   padding: 8px 24px;
   gap: 8px;
 }
-.search input {
+.searchField {
   flex: 1;
   min-width: 0;
 }

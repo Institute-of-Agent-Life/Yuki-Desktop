@@ -1,9 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import type { ModelBundle, ModelProfile } from '../../shared/models'
-import { Button, Sheet, TextField } from '../components/Controls'
+import {
+  Button,
+  Disclosure,
+  SettingsGroup,
+  SettingsRow,
+  Sheet,
+  TextField,
+} from '../components/Controls'
 import { useTranslation } from '../i18n'
-import { Row, SettingsSection } from './SettingsRow'
 import { ModelConnectionForm, type ConnectionDraft } from './ModelConnectionForm'
 import { ModelSchemaFields, schemaDefaults, type JsonSchema } from './ModelSchemaFields'
 import styles from './ModelSettings.module.css'
@@ -111,8 +117,11 @@ export function ModelConnections({
   }
   return (
     <>
-      <SettingsSection title={t('models:connections')}>
-        <Row title={t('models:connectService')} description={t('models:connectServiceDescription')}>
+      <SettingsGroup data-frost-children heading={t('models:connections')}>
+        <SettingsRow
+          label={t('models:connectService')}
+          description={t('models:connectServiceDescription')}
+        >
           <Button
             onClick={() => {
               setPreset(undefined)
@@ -122,8 +131,8 @@ export function ModelConnections({
           >
             {t('models:addConnection')}
           </Button>
-        </Row>
-      </SettingsSection>
+        </SettingsRow>
+      </SettingsGroup>
       {[...groups.entries()].map(([group, entries]) => {
         const [firstId, first] = entries[0]!,
           address = data.resolved_profiles?.[firstId]?.base_url ?? first.base_url ?? ''
@@ -147,71 +156,59 @@ export function ModelConnections({
           )?.display_name ?? first.provider!
         const used = [...new Set(entries.flatMap(([id]) => references(t, data, id)))]
         return (
-          <section className={styles.card} key={group} aria-label={title}>
-            <header className={styles.cardHeader}>
-              <div>
-                <h3>{title}</h3>
-                <small>{address}</small>
-              </div>
-              <div className={styles.cardActions}>
-                <span>
-                  {t(
-                    entries.some(([id]) => data.saved_api_key_profiles.includes(id))
-                      ? 'models:keyState.saved'
-                      : !first.api_key_env
-                        ? 'models:keyState.none'
-                        : 'models:keyState.env',
-                  )}
-                </span>
-                <Button
-                  aria-label={t('models:deleteConnectionOf', { title })}
-                  title={usedBy(used)}
-                  disabled={busy || pending || used.length > 0}
-                  onClick={() => setDeleting(entries.map(([id]) => id))}
-                >
-                  {t('models:deleteConnection')}
-                </Button>
-              </div>
-            </header>
+          <SettingsGroup data-frost-children key={group} heading={title}>
+            <SettingsRow
+              label={address}
+              description={t(
+                entries.some(([id]) => data.saved_api_key_profiles.includes(id))
+                  ? 'models:keyState.saved'
+                  : !first.api_key_env
+                    ? 'models:keyState.none'
+                    : 'models:keyState.env',
+              )}
+            >
+              <Button
+                aria-label={t('models:deleteConnectionOf', { title })}
+                title={usedBy(used)}
+                disabled={busy || pending || used.length > 0}
+                onClick={() => setDeleting(entries.map(([id]) => id))}
+              >
+                {t('models:deleteConnection')}
+              </Button>
+            </SettingsRow>
             {entries.map(([id, profile]) => {
               const used = references(t, data, id),
                 label = profileLabel(id)
               return (
-                <div className={styles.profileRow} key={id}>
-                  <div className={styles.profileLabel}>
-                    <strong>{label.name}</strong>
-                    <small>{label.detail}</small>
-                  </div>
-                  <div className={styles.cardActions}>
-                    <ModelTest
-                      key={JSON.stringify([profile, data.resolved_profiles?.[id]])}
-                      characterId={characterId}
-                      input={{ profile_id: id }}
-                      disabled={busy || pending}
-                    />
-                    <Button
-                      aria-label={t('models:editProfileOf', label)}
-                      disabled={busy || pending}
-                      onClick={() => {
-                        setKey('')
-                        setEditing({ id, profile: structuredClone(profile) })
-                      }}
-                    >
-                      {t('models:edit')}
-                    </Button>
-                    <Button
-                      aria-label={t('models:deleteProfileOf', label)}
-                      title={usedBy(used)}
-                      disabled={busy || pending || used.length > 0}
-                      onClick={() => setDeleting([id])}
-                    >
-                      {t('models:delete')}
-                    </Button>
-                  </div>
-                </div>
+                <SettingsRow key={id} label={label.name} description={label.detail}>
+                  <ModelTest
+                    key={JSON.stringify([profile, data.resolved_profiles?.[id]])}
+                    characterId={characterId}
+                    input={{ profile_id: id }}
+                    disabled={busy || pending}
+                  />
+                  <Button
+                    aria-label={t('models:editProfileOf', label)}
+                    disabled={busy || pending}
+                    onClick={() => {
+                      setKey('')
+                      setEditing({ id, profile: structuredClone(profile) })
+                    }}
+                  >
+                    {t('models:edit')}
+                  </Button>
+                  <Button
+                    aria-label={t('models:deleteProfileOf', label)}
+                    title={usedBy(used)}
+                    disabled={busy || pending || used.length > 0}
+                    onClick={() => setDeleting([id])}
+                  >
+                    {t('models:delete')}
+                  </Button>
+                </SettingsRow>
               )
             })}
-          </section>
+          </SettingsGroup>
         )
       })}
       <Sheet
@@ -257,7 +254,7 @@ export function ModelConnections({
           </div>
         ) : (
           <>
-            <Button variant="plain" disabled={busy || pending} onClick={() => setPreset(undefined)}>
+            <Button disabled={busy || pending} onClick={() => setPreset(undefined)}>
               {t('models:changePreset')}
             </Button>
             <fieldset className={styles.editor} disabled={busy || pending}>
@@ -275,8 +272,7 @@ export function ModelConnections({
                   />
                 }
               >
-                <details className={styles.advanced}>
-                  <summary>{t('models:advanced')}</summary>
+                <Disclosure summary={t('models:advanced')}>
                   <p>
                     {t('models:apiProtocol', {
                       protocol: data.provider_presets[preset]!.protocol,
@@ -288,7 +284,7 @@ export function ModelConnections({
                     change={setDefaults}
                     fields={extraFields}
                   />
-                </details>
+                </Disclosure>
               </ModelConnectionForm>
             </fieldset>
             <Button
@@ -354,8 +350,7 @@ export function ModelConnections({
               fields={['base_url', 'model']}
               change={(profile) => setEditing({ ...editing, profile: profile as ModelProfile })}
             />
-            <details className={styles.advanced}>
-              <summary>{t('models:advanced')}</summary>
+            <Disclosure summary={t('models:advanced')}>
               <p>
                 {t('models:profileId')}
                 <code>{editing.id}</code>
@@ -369,7 +364,7 @@ export function ModelConnections({
                 )}
                 change={(profile) => setEditing({ ...editing, profile: profile as ModelProfile })}
               />
-            </details>
+            </Disclosure>
           </fieldset>
         )}
       </Sheet>

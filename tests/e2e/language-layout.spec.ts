@@ -61,7 +61,9 @@ async function measure(page: Page, name: string) {
       if (control.scrollWidth > control.clientWidth + 1)
         result.push({ kind: 'overflow', role, text: label(control) })
       const box = control.getBoundingClientRect()
-      const container = control.closest('[data-settings-row], dialog, nav, [role="tablist"]')
+      const container = control.closest(
+        '.meniscus-glass-settings-row, dialog, nav, [role="tablist"]',
+      )
       const bounds = container?.getBoundingClientRect() ?? {
         left: 0,
         top: 0,
@@ -204,18 +206,17 @@ test('every main page in three languages, light and dark, keeps its controls ins
           leftovers[`${key}/files`] = await untranslated(page, language, name)
 
         await command(page, 'settings')
-        const tabs = page.getByRole('tablist', { name: w.settings.categories, exact: true })
+        const tabs = page.getByRole('navigation', { name: w.settings.categories, exact: true })
         const names = Object.entries(w.settings.category)
         for (const [index, [id, title]] of names.entries()) {
-          await tabs.getByRole('tab', { name: title, exact: true }).click()
+          await tabs.getByRole('button', { name: title, exact: true }).click()
           await page.waitForTimeout(300)
           await shot(app, page, directory, `04-settings-${String(index).padStart(2, '0')}-${id}`)
           if (language !== 'zh-Hant')
             leftovers[`${key}/settings-${id}`] = await untranslated(page, language, name)
           if (id === 'connection') {
             await page
-              .locator('[data-settings-row]')
-              .filter({ hasText: w.ssh.transport })
+              .getByRole('group', { name: w.ssh.transport, exact: true })
               .getByRole('button', { name: w.ssh.change, exact: true })
               .click()
             const dialog = page.getByRole('dialog', { name: w.ssh.changeTransportTitle })
@@ -237,7 +238,7 @@ test('every main page in three languages, light and dark, keeps its controls ins
           [2, w.settings.connect, '08-connect-ssh'],
         ] as const) {
           await command(page, 'settings')
-          await tabs.getByRole('tab', { name: w.settings.category.yukis, exact: true }).click()
+          await tabs.getByRole('button', { name: w.settings.category.yukis, exact: true }).click()
           await page.getByRole('button', { name: button, exact: true }).click()
           if (index === 2) await page.getByRole('button', { name: w.ssh.connectOverSsh }).click()
           await page.waitForTimeout(800)

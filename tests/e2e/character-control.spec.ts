@@ -1,4 +1,4 @@
-import { navigate, sidebar } from '../fixtures/navigation'
+import { navigate, sidebar, category } from '../fixtures/navigation'
 import { activeCharacterName } from '../fixtures/active-character'
 import { expect, test } from '@playwright/test'
 import { pairUI, yukiFixture } from '../fixtures/backend'
@@ -26,7 +26,7 @@ test(
         return value.value[0]!
       })
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '所有 Yuki', exact: true }).click()
+      await category(page, '所有 Yuki').click()
       await page.getByRole('button', { name: '連接…', exact: true }).click()
       await pairUI(page, second.base, await second.code())
       await navigate(page, `關於 ${await activeCharacterName(page)}`)

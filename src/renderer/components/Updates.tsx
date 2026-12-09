@@ -2,8 +2,7 @@ import { useState } from 'react'
 import type { Preferences, PreferencesPatch } from '../../shared/desktop'
 import { useUpdates } from '../state/updates'
 import { unwrap } from '../queries/client'
-import { Banner, Button, Capsule, Segmented, Sheet, Spinner } from './Controls'
-import { Row } from '../views/SettingsRow'
+import { Banner, Button, Capsule, Segmented, SettingsRow, Sheet, Spinner } from './Controls'
 import { useTranslation } from '../i18n'
 
 export function UpdateReadyButton() {
@@ -57,7 +56,7 @@ export function UpdatePanel({
     downloading = state?.phase === 'downloading'
   return (
     <>
-      <Row title={t('updates:channel')} description={t('updates:channelDescription')}>
+      <SettingsRow label={t('updates:channel')} description={t('updates:channelDescription')}>
         <Segmented
           kind="radio"
           disabled={busy || state?.phase === 'installing' || state?.phase === 'preparing'}
@@ -69,9 +68,9 @@ export function UpdatePanel({
           ]}
           onChange={(updateChannel) => void run(() => save({ updateChannel }))}
         />
-      </Row>
-      <Row
-        title={t('updates:appUpdates')}
+      </SettingsRow>
+      <SettingsRow
+        label={t('updates:appUpdates')}
         description={
           state ? t('updates:currentVersion', { version: state.currentVersion }) : undefined
         }
@@ -91,18 +90,21 @@ export function UpdatePanel({
             {t('updates:check')}
           </Button>
         )}
-      </Row>
+      </SettingsRow>
       {state?.mode === 'development' && (
-        <Row title={t('updates:development')} description={t('updates:developmentDescription')} />
+        <SettingsRow
+          label={t('updates:development')}
+          description={t('updates:developmentDescription')}
+        />
       )}
       {state?.phase === 'current' && (
-        <Row title={t('updates:status')}>
+        <SettingsRow label={t('updates:status')}>
           <span role="status">{t('updates:upToDate')}</span>
-        </Row>
+        </SettingsRow>
       )}
       {state?.phase === 'available' && (
-        <Row
-          title={t('updates:available', { version: state.version! })}
+        <SettingsRow
+          label={t('updates:available', { version: state.version! })}
           description={state.mode === 'manual' ? t('updates:manual') : t('updates:managed')}
         >
           {state.mode === 'manual' ? (
@@ -122,10 +124,10 @@ export function UpdatePanel({
               {t('updates:download')}
             </Button>
           )}
-        </Row>
+        </SettingsRow>
       )}
       {downloading && (
-        <Row title={t('updates:downloading')}>
+        <SettingsRow label={t('updates:downloading')}>
           <progress
             aria-label={t('updates:progress')}
             max={100}
@@ -134,15 +136,15 @@ export function UpdatePanel({
           <Button onClick={() => void run(() => window.yuki.updates.cancel().then(unwrap))}>
             {t('updates:cancelDownload')}
           </Button>
-        </Row>
+        </SettingsRow>
       )}
       {state?.phase === 'downloaded' && (
-        <Row
-          title={t('updates:downloaded', { version: state.version! })}
+        <SettingsRow
+          label={t('updates:downloaded', { version: state.version! })}
           description={t('updates:downloadedDescription')}
         >
           <UpdateReadyButton />
-        </Row>
+        </SettingsRow>
       )}
       {(error || loadFailed || state?.problem) && (
         <Banner status="failed">

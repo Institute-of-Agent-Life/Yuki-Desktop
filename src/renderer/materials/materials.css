@@ -5,6 +5,12 @@
  * switch, the segmented control and the slider (controls.css). Here: the window's pages over a
  * picture of one's own, content's frost, and the materials without transparency.
  */
+/* A segmented control's segments are one width (meniscus-glass's, iOS's); in a column too narrow
+   for that, each keeps its own label's width rather than running past the column. */
+.meniscus-glass-segment {
+  max-width: 100%;
+  grid-auto-columns: minmax(max-content, 1fr);
+}
 /* Over a picture of one's own, every page lies on it (App.module.css): no page colour of its own,
    but without transparency, where pages are solid and the picture is not shown. */
 :root[data-backdrop='custom']:not([data-opaque='true']) {
@@ -16,6 +22,13 @@
   /* A sidebar that is not glass (flush, off macOS) stays its own solid colour over the picture,
      not the window's thin frost. */
   --mat-sidebar: var(--bg-sidebar);
+}
+/* Off macOS a sidebar is no glass (meniscus-glass: flush, parted by a hairline; floating, an opaque
+   pane of its own). Beside the content it is the sidebar's own colour, so its rows never lie on
+   the bare picture. */
+:root:is([data-platform='win32'], [data-platform='linux'])
+  .meniscus-glass-sidebar:not([data-overlay]) {
+  background: var(--mat-sidebar);
 }
 /*
  * Content over a picture of one's own lies on frost, as a bubble does
@@ -80,7 +93,6 @@
 /* As specific as the dark theme's materials (:root[data-theme='dark']), so opaque wins in dark too. */
 :root[data-opaque='true'] {
   --mat-ground: var(--bg-window);
-  --mat-sidebar: var(--bg-sidebar);
   --mat-sidebar-glass: var(--bg-sidebar);
   --mat-chrome: var(--bg-elevated);
   --mat-sheet: var(--bg-elevated);

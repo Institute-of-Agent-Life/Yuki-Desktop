@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -52,7 +53,7 @@ const variable = (page: Page) =>
 async function openAppearance(page: Page) {
   await page.setViewportSize({ width: 1100, height: 760 })
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=settings')
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   return page.getByRole('slider', { name: '透明度', exact: true })
 }
 
@@ -69,8 +70,10 @@ test('the transparency slider follows the pointer, saves once when let go and is
   await expect(page.getByRole('img', { name: '不透明', exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: '透明', exact: true })).toBeVisible()
   await expect(page.getByText(/向右讓桌面透出更多/)).toBeVisible()
-  // 6: solid and small at rest.
-  expect(await size(thumb)).toEqual([24, 20])
+  // 6: solid and small at rest. meniscus-glass 0.2.1, the look chosen for the Mac
+  // (docs/controls.md): iOS's slider at the Mac's density, its thumb a white capsule resting at 32
+  // by 20 and 50 by 32 held.
+  expect(await size(thumb)).toEqual([32, 20])
   await expect(thumb).not.toHaveAttribute('data-refracting')
   await page.screenshot({ path: test.info().outputPath('slider-rest.png') })
 
@@ -82,7 +85,7 @@ test('the transparency slider follows the pointer, saves once when let go and is
   await expect(slider).toHaveAttribute('aria-valuenow', '70')
   // 6: held, it grows into clear glass.
   await expect(thumb).toHaveAttribute('data-refracting', 'true')
-  await expect.poll(() => size(thumb)).toEqual([37, 33])
+  await expect.poll(() => size(thumb)).toEqual([50, 32])
   await page.screenshot({ path: test.info().outputPath('slider-held.png') })
 
   // 3: twenty small steps, each a new value written to the page, none saved.
@@ -104,7 +107,7 @@ test('the transparency slider follows the pointer, saves once when let go and is
   expect(shown).toBeGreaterThan(70)
   await expect.poll(() => transparencySaves(page)).toEqual([shown])
   // 6: back to its solid resting size within a second.
-  await expect.poll(() => size(thumb), { timeout: 1000 }).toEqual([24, 20])
+  await expect.poll(() => size(thumb), { timeout: 1000 }).toEqual([32, 20])
   await expect(thumb).not.toHaveAttribute('data-refracting', { timeout: 1000 })
 
   // 4: dragged past the left end it is opaque at once, saved before it is let go.
@@ -131,7 +134,7 @@ test('keys move the transparency by steps and save each one', async ({ page }) =
   const slider = await openAppearance(page)
   const thumb = slider.locator('[data-glass="slider"]')
   // 8: reached by the keyboard, it shows the ring.
-  await page.getByRole('tab', { name: '外觀', exact: true }).focus()
+  await category(page, '外觀').focus()
   for (
     let tab = 0;
     tab < 12 && !(await slider.evaluate((e) => e === document.activeElement));
@@ -243,7 +246,7 @@ test('an earlier opaque choice is kept, and the window turns its material off on
     // 11, 12: chosen where a person chooses it, in Appearance.
     await expect(page.getByRole('button', { name: '連接已有 Yuki', exact: true })).toBeVisible()
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     for (const value of [0, 35, 0, 100]) {
       await chooseTransparency(page, value)
       await expect

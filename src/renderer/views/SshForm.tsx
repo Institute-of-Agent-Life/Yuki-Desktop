@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import type { SshAccess, SshAuth, SshProbe } from '../../shared/ssh'
-import { Banner, Button, TextField } from '../components/Controls'
+import { Banner, Button, Disclosure, Select, TextField } from '../components/Controls'
 import { ClientProblem, unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
 import styles from '../App.module.css'
@@ -13,8 +13,7 @@ export function RemoteProblem({ error }: { error: unknown }) {
     <>
       <Banner status="failed">{error instanceof Error ? error.message : String(error)}</Banner>
       {error instanceof ClientProblem && error.reason && (
-        <details open>
-          <summary>{t('ssh:serverOutput')}</summary>
+        <Disclosure open summary={t('ssh:serverOutput')}>
           <pre
             style={{
               whiteSpace: 'pre-wrap',
@@ -26,7 +25,7 @@ export function RemoteProblem({ error }: { error: unknown }) {
           >
             {error.reason}
           </pre>
-        </details>
+        </Disclosure>
       )}
     </>
   )
@@ -146,7 +145,7 @@ export function useSshForm({
         required
       />
       <label htmlFor={`${id}-auth`}>{t('ssh:auth')}</label>
-      <select
+      <Select
         id={`${id}-auth`}
         value={auth}
         onChange={(event) => edit(setAuth)(event.target.value as SshAuth['kind'])}
@@ -154,7 +153,7 @@ export function useSshForm({
         <option value="password">{t('ssh:authPassword')}</option>
         <option value="key">{t('ssh:authKey')}</option>
         <option value="agent">{t('ssh:authAgent')}</option>
-      </select>
+      </Select>
       {auth === 'password' && (
         <>
           <label htmlFor={`${id}-password`}>{t('ssh:password')}</label>
@@ -225,13 +224,12 @@ export function useSshForm({
           <small>{probe.known ? t('ssh:fingerprintKnown') : t('ssh:fingerprintFirst')}</small>
         </>
       )}
-      <details>
-        <summary>{t('ssh:help')}</summary>
+      <Disclosure summary={t('ssh:help')}>
         <p>{t('ssh:addressHint')}</p>
         <p>{t('ssh:secretStored')}</p>
         {showDirectory && <p>{t('ssh:directoryHint')}</p>}
         <p>{t('ssh:limitations')}</p>
-      </details>
+      </Disclosure>
     </form>
   )
   const button: ReactNode = (

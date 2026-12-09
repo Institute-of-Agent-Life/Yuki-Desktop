@@ -65,15 +65,11 @@ export function DisconnectedHome({
         <h1 id="disconnected-heading">{t(`home:heading.${page}`)}</h1>
         <p className={styles.description}>{t(`home:description.${page}`)}</p>
         <div className={styles.actions}>
-          <Button variant="primary" size="xl" onClick={connect}>
+          <Button variant="primary" size="large" onClick={connect}>
             {t('home:connect')}
           </Button>
-          <Button size="large" onClick={deploy}>
-            {t('home:deploy')}
-          </Button>
-          <Button size="large" onClick={deployRemote}>
-            {t('remoteDeploy:deploy')}
-          </Button>
+          <Button onClick={deploy}>{t('home:deploy')}</Button>
+          <Button onClick={deployRemote}>{t('remoteDeploy:deploy')}</Button>
         </div>
         <p className={styles.hint}>{t('home:hint')}</p>
         <Button variant="plain" onClick={help}>

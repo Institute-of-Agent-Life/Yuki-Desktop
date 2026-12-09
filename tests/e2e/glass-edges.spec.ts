@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -24,18 +25,32 @@ import { closeUps, enlarge, pixels, type Pixels } from '../fixtures/edges'
  *      and blue (so it keeps the colour within), within 5 levels at the outermost device pixel:
  *      the top and bottom brighten, dark as a screen (a 0.33, c +76: over the dark page 66 over
  *      the face, over mid grey only 39), light by +65 nearly alone (a 0.04); a side mixes toward
- *      black, 36% dark (c −3.5) or 26% light (c −13); 7pt in more than 2.5 from the face (a
- *      sheet's shadow nearby shades the page a little); over blue inside an orange outside, the
- *      top rim is not blue;
+ *      black, 36% dark (c −3.5) or 26% light (c −13); 7pt in more than 2.5 from the face; over
+ *      blue inside an orange outside, the top rim is not blue;
  *   4a. the rim is as thick as the Dock's own rather than thinner (dock.ts): the bright band is
  *      more than the outermost device pixel (the next one, 0.5pt in at 2x, keeps half of its lift
  *      or more), or the tail within still adds more than 2.5 levels 2.25pt in (the Dock's adds
  *      about 11 there) on a pane, or 1.25pt in on a control of 28pt;
  *   5. colours are parted: over a grey grid the 99th percentile of chroma in the band exceeds 4;
  *   6. a line bent across the band steps and breaks: the band's finest detail over a grid (99th
- *      percentile of each pixel's distance from its 3×3 mean) exceeds 2.6 levels on a pane, 9.5 on
- *      a held control;
+ *      percentile of each pixel's distance from its 3×3 mean) exceeds 2.6 levels (a held switch's
+ *      or segmented control's thumb is no glass on the Mac: meniscus-glass 0.2.0, as macOS 27
+ *      draws it);
  *   7. nothing joins the bent pixels again: no smoothing after the bend.
+ * A button and a toolbar's group are the Mac's own glass instead (meniscus-glass 0.2.0, macos.ts:
+ * macos.button and macos.toolbar, as macOS 27 draws them, scripts/native-ab), failing when:
+ *   1b. the face is not their tone within 2.5 levels: a button light 139.7 + 0.44·B, dark 76.9 +
+ *       0.473·B; a toolbar's group light 118.6 + 0.524·B, dark 44.1 + 0.805·B;
+ *   2b. beside a side the pixel just outside is not the native's dark line within 2.5 levels (the
+ *       page times 0.5 beside a button; beside a group 0.75 light, 0.36 dark), or anything else is
+ *       drawn from 1pt to 4pt out;
+ *   4b. the top and bottom are not lit as the native's, (1 − a)·face + c within 5 levels at the
+ *       outermost device pixel (light a 0.177, c +55.7; dark a 0.131, c +47.9), or a side is lit:
+ *       its outer 2pt brighter than the face by 5 levels (the native's side lifts nothing; its
+ *       outermost pixel shows a little of the line beside it through the edge's smoothing);
+ *   4c. the bright band is more than the outermost device pixel, or the tail within outlasts the
+ *       native's (light +3 a point in, dark +7, +4, +1): more than 2.5 levels left 2pt in (light)
+ *       or 4pt (dark).
  * The real app's close-ups (6x: the sidebar's pane, toolbar, composer, sheet, the held slider and
  * the segmented control, light, dark and over a line-art backdrop) are written as the test's output.
  */
@@ -100,15 +115,38 @@ interface Glass {
   height: number
   radius: number
 }
-const panes = ['button', 'toolbar', 'composer', 'card', 'sheet', 'folder']
-// The Dock's glass: every pane but a sheet (which opens over the page, thicker, to be read).
-const docked = panes.filter((name) => name !== 'sheet')
-// The Dock's tone over grey, in levels (dock.ts): light 48.4 + 0.695·Y, dark 11 + 0.919·Y −
-// 0.000992·Y².
-const tone = {
-  light: (y: number) => 48.4 + 0.695 * y,
-  dark: (y: number) => 11 + 0.919 * y - 0.000992 * y * y,
-} as const
+// meniscus-glass 0.2.0, as macOS 27 draws it: a sheet is no glass on the Mac but the window's
+// opaque face (roles.ts: `sheet`), so the set holds none.
+const panes = ['button', 'toolbar', 'composer', 'card', 'folder']
+// Each pane's glass on the Mac (meniscus-glass 0.2.0, roles.ts): a pane that carries text is the
+// Dock's (macos.pane); a button (`control`) and a toolbar's group (`bar`) are the Mac's own,
+// macos.button and macos.toolbar, measured on macOS 27 (macos.ts, scripts/native-ab).
+const glassOf: Record<string, 'dock' | 'button' | 'toolbar'> = {
+  button: 'button',
+  toolbar: 'toolbar',
+  composer: 'dock',
+  card: 'dock',
+  folder: 'dock',
+}
+type Theme = 'light' | 'dark'
+// The tone over grey, in levels: the Dock's (dock.ts) light 48.4 + 0.695·Y, dark 11 + 0.919·Y −
+// 0.000992·Y²; a button's light 139.7 + 0.44·Y, dark 76.9 + 0.473·Y, and a toolbar group's light
+// 118.6 + 0.524·Y, dark 44.1 + 0.805·Y (macos.ts).
+const tone: Record<'dock' | 'button' | 'toolbar', Record<Theme, (y: number) => number>> = {
+  dock: {
+    light: (y) => 48.4 + 0.695 * y,
+    dark: (y) => 11 + 0.919 * y - 0.000992 * y * y,
+  },
+  button: { light: (y) => 139.7 + 0.44 * y, dark: (y) => 76.9 + 0.473 * y },
+  toolbar: { light: (y) => 118.6 + 0.524 * y, dark: (y) => 44.1 + 0.805 * y },
+}
+// The dark line a pt wide down each side of a button and a toolbar's group, black at this share
+// (macos.ts: `lines`); the Dock's glass draws nothing outside.
+const beside: Record<'dock' | 'button' | 'toolbar', Record<Theme, number>> = {
+  dock: { light: 0, dark: 0 },
+  button: { light: 0.5, dark: 0.5 },
+  toolbar: { light: 0.25, dark: 0.64 },
+}
 
 async function scene(
   page: Page,
@@ -181,44 +219,63 @@ test.describe('the edges of the glass', () => {
         ['white', 255],
       ] as const) {
         const { glass, image } = await scene(page, theme, background, 2)
-        for (const name of docked) {
+        for (const name of panes) {
           const { x, y, width, height } = glass[name]!
+          const kind = glassOf[name]!
           const face = luminance(image, x + width / 2, y + height / 2)
-          // The page within 4pt of the left edge (away from the sheet's shadow), against the
-          // page 8pt out.
+          // The page within 4pt of the left edge, against the page 8pt out: the device pixel
+          // just outside (a button's line), then from 1pt out (nothing).
           const profile = across(image, x, y + height / 2, -1, 0, 8, 0),
             ground = profile[0]!.value
+          const line = profile.find((point) => point.depth === -0.5)!.value - ground
           const drawn = Math.max(
             ...profile
-              .filter((point) => point.depth >= -4 && point.depth < 0)
+              .filter((point) => point.depth >= -4 && point.depth < (kind === 'dock' ? 0 : -1))
               .map((point) => Math.abs(point.value - ground)),
           )
-          found[`${background} ${name}`] = { face, drawn }
+          found[`${background} ${name}`] = { face, line, drawn }
           expect
             .soft(face, `${theme} over ${level}: ${name}'s face`)
-            .toBeCloseTo(tone[theme](level), -0.7)
+            .toBeCloseTo(tone[kind][theme](level), -0.7)
+          expect
+            .soft(line, `${theme} over ${level}: ${name}'s line beside`)
+            .toBeCloseTo(-beside[kind][theme] * ground, -0.7)
           expect.soft(drawn, `${theme} over ${level}: ${name} draws outside`).toBeLessThanOrEqual(1)
         }
       }
       // 4: over the dark page and mid grey, the rim against the face, in levels: what the law
-      // gives, (1 − a)·face + c, less the face.
-      const law = {
+      // gives, (1 − a)·face + c, less the face. The Dock's (dock.ts) mixes a side toward black;
+      // a button's and a toolbar group's (macos.ts) light no side.
+      const dockLaw = {
         dark: { top: [0.33, 76], side: [0.36, -3.5] },
         light: { top: [0.04, 65], side: [0.26, -13] },
+      }[theme]
+      const controlLaw = {
+        dark: { top: [0.131, 47.9], side: [0, 0] },
+        light: { top: [0.177, 55.7], side: [0, 0] },
       }[theme]
       const over = (face: number, [a, c]: number[]) => (1 - a!) * face + c! - face
       for (const background of ['dark', 'gray'] as const) {
         const lit = await scene(page, theme, background, 2)
-        for (const name of docked) {
+        for (const name of panes) {
           const { x, y, width, height } = lit.glass[name]!
+          const dock = glassOf[name] === 'dock',
+            law = dock ? dockLaw : controlLaw
           const face = luminance(lit.image, x + width / 2, y + height / 2)
           const at = (px: number, py: number) => luminance(lit.image, px, py) - face
+          // Where the tail within is gone: the Dock's thin rim's by 1.25pt on a control of 28pt
+          // or less, 2.25pt on more; the native's, a point at a time, by 2pt light, 4pt dark.
+          const gone = dock ? (height <= 28 ? 1.25 : 2.25) : theme === 'light' ? 2 : 4
           const rim = {
             top: at(x + width / 2, y + 0.25),
             bottom: at(x + width / 2, y + height - 0.25),
-            side: at(x + 0.25, y + height / 2),
+            // A side's outermost device pixel (the Dock's); the brightest of a side's outer 2pt
+            // (a button's, as scripts/native-ab reads a side's highlight).
+            side: dock
+              ? at(x + 0.25, y + height / 2)
+              : Math.max(...[0.25, 0.75, 1.25, 1.75].map((d) => at(x + d, y + height / 2))),
             next: at(x + width / 2, y + 0.75),
-            tail: at(x + width / 2, y + (height <= 28 ? 1.25 : 2.25)),
+            tail: at(x + width / 2, y + gone),
             past: at(x + width / 2, y + 7),
           }
           found[`rim ${background} ${name}`] = { face, ...rim }
@@ -226,7 +283,7 @@ test.describe('the edges of the glass', () => {
           expect.soft(rim.top, `${where}: the top`).toBeCloseTo(over(face, law.top), -1)
           expect.soft(rim.bottom, `${where}: the bottom`).toBeCloseTo(over(face, law.top), -1)
           expect.soft(rim.side, `${where}: a side`).toBeCloseTo(over(face, law.side), -1)
-          // 4a. (Against 7pt in, as a sheet's shadow nearby shades the folder's face a little.)
+          // 4a, 4c. (Against 7pt in.)
           expect.soft(rim.next, `${where}: one device pixel`).toBeLessThan(0.5 * rim.top)
           expect
             .soft(Math.abs(rim.tail - rim.past), `${where}: the top's tail`)
@@ -341,12 +398,12 @@ test.describe('the edges of the glass', () => {
     test('a line bent across the bevel stays smooth', async ({ page }) => {
       const { glass, image } = await scene(page, 'light', 'grid', 2)
       const found: Record<string, number> = {}
-      for (const name of [...panes.filter((name) => name !== 'sheet'), 'segment']) {
+      for (const name of panes) {
         const { x, y, width, height, radius } = glass[name]!
         const band: number[] = []
-        // Within the band, past the rim and its tail (gone by 2.25pt: dock.ts): from 2.5pt in to
-        // 13pt (a held control's: from 2pt to 0.45 of its radius).
-        const [shallowest, deepest] = name === 'segment' ? [2, 0.45 * radius] : [2.5, 13]
+        // Within the band, past the rim and its tail (gone by 2.25pt: dock.ts; a button's, light,
+        // by 2pt): from 2.5pt in to 13pt.
+        const [shallowest, deepest] = [2.5, 13]
         for (let i = Math.floor(y * 2); i < (y + height) * 2; i++)
           for (let j = Math.floor(x * 2); j < (x + width) * 2; j++) {
             const px = (j + 0.5) / 2 - x - width / 2,
@@ -369,7 +426,7 @@ test.describe('the edges of the glass', () => {
       // 7
       for (const [name, detail] of Object.entries(found))
         // (The rim's tail falls a few levels across the band, which this counts too.)
-        expect(detail, name).toBeLessThanOrEqual(name === 'segment' ? 9.5 : 2.6)
+        expect(detail, name).toBeLessThanOrEqual(2.6)
       // 7: a half pixel's blur after the bend.
       const order = await page.locator('[data-name="card"]').evaluate((element) => {
         const id = getComputedStyle(element).backdropFilter.match(/#([^")]+)/)![1]!
@@ -412,7 +469,7 @@ test('glass edges in the real app', async () => {
     // The theme is chosen in Appearance, as a person would: the page does not hear a preference
     // written behind its back once it has saved its own.
     const appearance = async (theme: 'light' | 'dark') => {
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page
         .getByRole('radiogroup', { name: '主題', exact: true })
         .getByRole('radio', { name: theme === 'dark' ? '深色' : '淺色', exact: true })
@@ -430,12 +487,12 @@ test('glass edges in the real app', async () => {
         }
         await shoot(
           page,
-          page.locator('[data-region="composer"]'),
+          page.locator('[data-region="composer"] > [data-glass="field"]'),
           `composer-${background}-${theme}`,
         )
         await shoot(
           page,
-          page.locator('[data-region="toolbar"] [data-glass="toolbar"]').first(),
+          page.locator('[data-region="toolbar"] [data-glass="bar"]').first(),
           `toolbar-${background}-${theme}`,
         )
       }
@@ -460,11 +517,17 @@ test('glass edges in the real app', async () => {
       await shoot(page, thumb, `slider-held-${theme}`)
       await page.mouse.up()
       await page.waitForTimeout(600)
-      await page.getByRole('tab', { name: '連線', exact: true }).click()
+      await category(page, '連線').click()
       await page.getByRole('button', { name: '登出…', exact: true }).click()
       const dialog = page.getByRole('dialog')
-      if (opaque) await expect(dialog).toBeVisible()
-      else await expect(dialog).toHaveAttribute('data-refracting', 'true')
+      await expect(dialog).toBeVisible()
+      // meniscus-glass 0.2.0, as macOS 27 draws it: a sheet is no glass but the window's opaque
+      // face, white or 31, 29, 29 in the dark, the page not seen through it (scripts/native-ab).
+      await expect(dialog).toHaveCSS(
+        'background-color',
+        theme === 'dark' ? 'rgb(31, 29, 29)' : 'rgb(255, 255, 255)',
+      )
+      await expect(dialog).toHaveCSS('backdrop-filter', 'none')
       await page.waitForTimeout(900)
       await shoot(page, dialog, `sheet-${theme}`)
       await shoot(
@@ -476,7 +539,7 @@ test('glass edges in the real app', async () => {
       await expect(dialog).toBeHidden()
     }
 
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const lineart = join(test.info().outputPath(), 'lineart.png')
     await writeFile(lineart, await picture(page, 'lineart'))
     await answerWith(app, lineart)

@@ -41,10 +41,8 @@ export default {
       command: 'Commands',
     },
     search: 'Search loaded conversations, work, and files',
-    results: 'Search Results',
     empty: 'Nothing loaded matches.',
     scope: 'Searches only what this computer has loaded',
-    stale: 'The selected item changed. Choose it again.',
     openFailed: 'This item can’t be opened.',
   },
   switcher: {

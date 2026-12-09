@@ -117,12 +117,27 @@ test('the frost shows through every page in light and dark, and only where the s
 }) => {
   test.setTimeout(120000)
   await open(page)
+  // Kept as measured, so a failing run leaves its numbers too.
   const seen: Record<string, unknown> = {}
+  evidence.surfaces = seen
   const check = async (where: string) => {
     for (const theme of ['light', 'dark']) {
       const frosted = await measure(page, theme, 'vibrancy')
       seen[`${where}-${theme}`] = frosted
       for (const [surface, { ratio, onGrey }] of Object.entries(frosted)) {
+        if (surface === 'sidebar' || surface === 'settingsCategories') {
+          // The workspace's sidebar and the settings' categories, one sidebar: meniscus-glass
+          // 0.2.1's `macos.pane` (the look chosen for the Mac, docs/controls.md), a pane of the
+          // Dock's glass, the wallpaper through it as the Dock's tone takes it (dock.ts): light
+          // 48.4 + 0.695·Y, dark 11 + 0.919·Y − 0.000992·Y².
+          const tone = (y: number) =>
+            theme === 'light' ? 48.4 + 0.695 * y : 11 + 0.919 * y - 0.000992 * y * y
+          const [gain, grey] = [(tone(225) - tone(30)) / (225 - 30), tone(128)]
+          const name = `${where} ${surface} ${theme}`
+          expect(Math.abs(ratio - gain), `${name}: ${ratio}`).toBeLessThanOrEqual(0.02)
+          expect(Math.abs(onGrey - grey), `${name} over grey: ${onGrey}`).toBeLessThanOrEqual(3)
+          continue
+        }
         // 1: the wallpaper comes through; 2: a wash of the page's own colour stays over it.
         expect(ratio, `${where} ${surface} ${theme}`).toBeGreaterThanOrEqual(0.4)
         expect(ratio, `${where} ${surface} ${theme}`).toBeLessThanOrEqual(0.9)
@@ -153,7 +168,6 @@ test('the frost shows through every page in light and dark, and only where the s
   await go(page, '設定')
   await check('設定')
   await page.screenshot({ path: test.info().outputPath('frost-settings.png') })
-  evidence.surfaces = seen
 })
 
 test('conversation backdrops lay only their pattern over the frost', async ({ page }) => {

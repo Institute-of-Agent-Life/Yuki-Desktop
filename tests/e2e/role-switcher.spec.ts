@@ -44,16 +44,22 @@ test('an unselected role menu focuses its first actual item without selecting a 
   await artifact(page, 'unselected-yuki-menu')
 })
 
-test('a role menu still prefers its existing selected item and Escape preserves the selection', async ({
+test('a role menu opens on its first item with the existing selection checked, and Escape preserves the selection', async ({
   page,
 }) => {
   await page.goto('http://127.0.0.1:4178/role-switcher.html?selected=second')
   const toggle = page.getByRole('button', { name: '切換 Yuki', exact: true })
   await toggle.press('Enter')
   const menu = page.getByRole('menu', { name: 'Yuki', exact: true }),
+    first = menu.getByRole('menuitemradio', { name: /First role/ }),
     selected = menu.getByRole('menuitemradio', { name: /Second role/ })
-  await expect(selected).toBeFocused()
+  // meniscus-glass 0.2.0, as the Mac's menus open (scripts/native-ab): the focus on the first
+  // item, not the checked one; the checked one is next.
+  await expect(first).toBeFocused()
+  await expect(first).toHaveAttribute('aria-checked', 'false')
   await expect(selected).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('ArrowDown')
+  await expect(selected).toBeFocused()
   await expect(page.getByTestId('selection-count')).toHaveText('0')
   const connect = menu.getByRole('menuitem', { name: '連接另一個 Yuki', exact: true }),
     deploy = menu.getByRole('menuitem', { name: '在這台電腦部署 Yuki', exact: true }),
@@ -69,7 +75,7 @@ test('a role menu still prefers its existing selected item and Escape preserves 
   await page.keyboard.press('ArrowDown')
   await expect(connect).toBeFocused()
   await page.keyboard.press('Home')
-  await expect(menu.getByRole('menuitemradio', { name: /First role/ })).toBeFocused()
+  await expect(first).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(about).toBeFocused()
   await page.keyboard.press('Escape')

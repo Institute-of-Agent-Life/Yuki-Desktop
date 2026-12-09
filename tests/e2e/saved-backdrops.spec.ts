@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isolatedDesktop } from '../fixtures/isolated-desktop'
 import { picture } from '../fixtures/pictures'
+import { category } from '../fixtures/navigation'
 
 /*
  * Several pictures of one's own, kept side by side in Appearance → 對話背景. Failure cases,
@@ -49,7 +50,7 @@ const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
 async function appearance(page: Page) {
   await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   await page
     .getByRole('radiogroup', { name: '主題', exact: true })
     .getByRole('radio', { name: '淺色', exact: true })

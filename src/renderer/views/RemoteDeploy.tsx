@@ -5,7 +5,7 @@ import type { ProviderPreset } from '../../shared/models'
 import type { RemoteCheck, RemoteDeployState, RemoteDeployStep, SshAccess } from '../../shared/ssh'
 import { ModelConnectionForm, type ConnectionDraft } from './ModelConnectionForm'
 import { RemoteProblem, useSshForm } from './SshForm'
-import { Banner, Button, TextField } from '../components/Controls'
+import { Banner, Button, Disclosure, Select, TextField } from '../components/Controls'
 import { unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
 import styles from '../App.module.css'
@@ -137,14 +137,11 @@ export function RemoteDeploy({
         {!server ? (
           <>
             {ssh.fields}
-            <details>
-              <summary>{t('remoteDeploy:introSummary')}</summary>
+            <Disclosure summary={t('remoteDeploy:introSummary')}>
               <p>{t('remoteDeploy:introDetails')}</p>
-            </details>
+            </Disclosure>
             <div className={styles.actions}>
-              <Button variant="plain" onClick={back}>
-                {t('remoteDeploy:back')}
-              </Button>
+              <Button onClick={back}>{t('remoteDeploy:back')}</Button>
               {ssh.button}
             </div>
           </>
@@ -187,7 +184,7 @@ export function RemoteDeploy({
                   required
                 />
                 <label htmlFor="remote-preset">{t('remoteDeploy:preset')}</label>
-                <select
+                <Select
                   id="remote-preset"
                   value={preset}
                   disabled={busy}
@@ -207,7 +204,7 @@ export function RemoteDeploy({
                       {item.display_name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
                   <ModelConnectionForm
                     value={model}
@@ -217,7 +214,7 @@ export function RemoteDeploy({
                   />
                 </fieldset>
                 <label htmlFor="remote-sandbox">{t('remoteDeploy:sandbox')}</label>
-                <select
+                <Select
                   id="remote-sandbox"
                   value={sandboxProfile}
                   disabled={busy}
@@ -226,12 +223,12 @@ export function RemoteDeploy({
                   <option value="desktop">{t('remoteDeploy:sandboxDesktop')}</option>
                   <option value="headless">{t('remoteDeploy:sandboxHeadless')}</option>
                   <option value="lite">{t('remoteDeploy:sandboxLite')}</option>
-                </select>
+                </Select>
                 <small>{t('remoteDeploy:sandboxRecommended')}</small>
               </>
             )}
             <div className={styles.actions}>
-              <Button type="button" variant="plain" onClick={back}>
+              <Button type="button" onClick={back}>
                 {t('remoteDeploy:back')}
               </Button>
               {usable && !check!.docker && mirror && (

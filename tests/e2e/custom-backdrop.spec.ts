@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -69,7 +70,7 @@ test('a picture of ones own is kept once, fitted, blurred, dimmed per theme and 
     await writeFile(files.gradient, gradient)
     const ids = { lineart: sha(lineart), gradient: sha(gradient) }
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const pictures = page.getByRole('radiogroup', { name: '對話背景', exact: true })
     const themes = page.getByRole('radiogroup', { name: '主題', exact: true })
     await themes.getByRole('radio', { name: '淺色', exact: true }).click()

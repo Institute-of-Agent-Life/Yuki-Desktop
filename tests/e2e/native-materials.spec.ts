@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { launchShell } from '../fixtures/shell-app'
 import { pairUI } from '../fixtures/backend'
 import { chooseTransparency } from '../fixtures/transparency'
+import { category } from '../fixtures/navigation'
 
 async function snapshot(app: ElectronApplication, page: Page) {
   const renderer = await page.evaluate(() => {
@@ -83,7 +84,7 @@ test('native material shows through every surface and follows actual appearance 
       20000,
     )
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const native = await app.evaluate(({ app, BrowserWindow }) => ({
       platform: process.platform,
       os: process.getBuiltinModule('node:os').release(),
@@ -182,7 +183,7 @@ test('native material shows through every surface and follows actual appearance 
     ).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-material', 'none')
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     await expect(page.getByRole('slider', { name: '透明度', exact: true })).toHaveAttribute(
       'aria-valuetext',
       '不透明',

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Connection, LogoutSummary } from '../../shared/api'
-import { Banner, Button, Sheet } from '../components/Controls'
+import { Banner, Button, SettingsRow, Sheet } from '../components/Controls'
 import { unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
-import { Row } from './SettingsRow'
 
 export function LogoutFlow({
   connection,
@@ -78,8 +77,8 @@ export function LogoutFlow({
   return (
     <>
       {error && <Banner status="failed">{error}</Banner>}
-      <Row
-        title={t('connection:logout.named', { name: connection.name })}
+      <SettingsRow
+        label={t('connection:logout.named', { name: connection.name })}
         description={
           connection.logout
             ? t('connection:logout.credentialExpired')
@@ -93,7 +92,7 @@ export function LogoutFlow({
         >
           {connection.logout ? t('connection:logout.resume') : t('connection:logout.start')}
         </Button>
-      </Row>
+      </SettingsRow>
       <Sheet
         title={t('connection:logout.confirmTitle')}
         open={confirm}

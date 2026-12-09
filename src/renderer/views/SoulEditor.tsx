@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { diffLines } from 'diff'
 import { ArrowLeft, Info } from 'lucide-react'
 import type { SoulCommand, SoulCommandItem, SoulDocument, SoulDraft } from '../../shared/api'
-import { Banner, Button, EmptyState, Sheet } from '../components/Controls'
+import { Banner, Button, EmptyState, Sheet, Tooltip } from '../components/Controls'
 import { SoulCode } from '../components/SoulCode'
 import { unwrap, ClientProblem, problemText } from '../queries/client'
 import { guardNavigation, requestNavigation, type NavigationAttempt } from '../state/navigation'
@@ -33,8 +33,6 @@ export function SoulEditor({
   const { timeLabel, locale } = useDisplayTime()
   const { t } = useTranslation(['soul', 'common'])
   const active = useSessionActive()
-  const hintId = useId()
-  const [hintDismissed, setHintDismissed] = useState(false)
   const [drafts, setDrafts] = useState<SoulDraft[]>([])
   const current = useRef(drafts)
   const versions = useRef(0)
@@ -313,12 +311,7 @@ export function SoulEditor({
     : ''
   const header = (
     <div className={styles.toolbar}>
-      <Button
-        variant="plain"
-        className={styles.back}
-        title={t('soul:aboutName', { name })}
-        onClick={returnToAbout}
-      >
+      <Button className={styles.back} title={t('soul:aboutName', { name })} onClick={returnToAbout}>
         <ArrowLeft size={14} />
         <span>{t('soul:aboutName', { name })}</span>
       </Button>
@@ -333,30 +326,12 @@ export function SoulEditor({
             ? t('soul:savedAt', { time: timeLabel(savedAt) })
             : ''}
       </span>
-      <div
-        className={styles.compactHint}
-        data-dismissed={hintDismissed}
-        onMouseEnter={() => setHintDismissed(false)}
-      >
-        <Button
-          variant="plain"
-          className={styles.infoButton}
-          aria-label={t('soul:effectInfo')}
-          aria-describedby={hintId}
-          onFocus={() => setHintDismissed(false)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              setHintDismissed(true)
-            }
-          }}
-        >
-          <Info size={16} aria-hidden="true" />
-        </Button>
-        <span id={hintId} role="tooltip" className={styles.hintText}>
-          {effectExplanation} {cacheExplanation}
-        </span>
+      <div className={styles.compactHint}>
+        <Tooltip text={`${effectExplanation} ${cacheExplanation}`}>
+          <Button variant="plain" className={styles.infoButton} aria-label={t('soul:effectInfo')}>
+            <Info size={16} aria-hidden="true" />
+          </Button>
+        </Tooltip>
       </div>
       <Button
         disabled={!changed || readOnly}
@@ -385,7 +360,7 @@ export function SoulEditor({
   if (!draft)
     return (
       <EmptyState
-        title="SOUL.md"
+        heading="SOUL.md"
         action={<Button onClick={() => void load(true)}>{t('common:action.reload')}</Button>}
       >
         {error || t('common:reading')}
@@ -403,7 +378,7 @@ export function SoulEditor({
       {applied && (
         <Banner>
           {t('soul:fileDiffers')}
-          <Button variant="plain" loading={busy} onClick={() => void run({ kind: 'reload' })}>
+          <Button loading={busy} onClick={() => void run({ kind: 'reload' })}>
             {t('soul:reloadSoul')}
           </Button>
         </Banner>
@@ -411,11 +386,7 @@ export function SoulEditor({
       {pending.map((item) => (
         <Banner key={item.requestId}>
           {t('soul:pending')}
-          <Button
-            variant="plain"
-            loading={busy}
-            onClick={() => void run(item.command, item.requestId)}
-          >
+          <Button loading={busy} onClick={() => void run(item.command, item.requestId)}>
             {t('soul:verify')}
           </Button>
         </Banner>
@@ -431,13 +402,11 @@ export function SoulEditor({
           >
             {t('soul:conflict')}
           </span>
-          <Button variant="plain" onClick={() => setComparing(true)}>
-            {t('soul:compare')}
-          </Button>
-          <Button variant="plain" disabled={readOnly} onClick={() => setOverwrite(draft)}>
+          <Button onClick={() => setComparing(true)}>{t('soul:compare')}</Button>
+          <Button disabled={readOnly} onClick={() => setOverwrite(draft)}>
             {t('soul:overwriteMine')}
           </Button>
-          <Button variant="plain" disabled={readOnly} onClick={() => void discard(draft)}>
+          <Button disabled={readOnly} onClick={() => void discard(draft)}>
             {t('soul:discardMine')}
           </Button>
         </div>

@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
@@ -32,7 +33,7 @@ async function choose(app: ElectronApplication, page: Page, kind: Picture, first
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as never
   }, path)
   await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: '外觀', exact: true }).click()
+  await category(page, '外觀').click()
   await page
     .getByRole('radiogroup', { name: '主題', exact: true })
     .getByRole('radio', { name: '淺色', exact: true })

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Ellipsis } from 'lucide-react'
+import { Glass } from 'meniscus-glass/react'
 import { Capsule, IconButton } from './Controls'
 import styles from './ApplicationMenu.module.css'
 import { useTranslation } from '../i18n'
@@ -55,9 +56,9 @@ export function ApplicationMenu({
         </IconButton>
       </Capsule>
       {error && (
-        <span role="alert" className={styles.error}>
+        <Glass as="span" role="menu" ariaRole="alert" className={styles.error}>
           {t('workspace:menuFailed')}
-        </span>
+        </Glass>
       )}
     </span>
   )

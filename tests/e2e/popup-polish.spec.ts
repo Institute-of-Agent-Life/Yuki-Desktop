@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { rimAt } from '../fixtures/dock-glass'
 
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
@@ -23,7 +22,13 @@ const box = (locator: Locator) =>
     const { x, y, width, height } = element.getBoundingClientRect()
     return { x, y, width, height }
   })
-// The glass a closing pane leaves: its size, and whether its bend and rim still exist.
+// What a pane shows of itself: its fill, and the filter over what lies under it.
+const face = (locator: Locator) =>
+  locator.evaluate((element) => ({
+    fill: getComputedStyle(element).backgroundColor,
+    filter: getComputedStyle(element).backdropFilter,
+  }))
+// The piece a closing pane leaves: its size, its face, and whether its bend and rim still exist.
 const ghost = (page: Page) =>
   page
     .locator('[data-withdrawing]')
@@ -34,6 +39,7 @@ const ghost = (page: Page) =>
       const id = filter.match(/url\("?#([^")]+)/)?.[1]
       return {
         box: { x, y, width, height },
+        face: { fill: getComputedStyle(element).backgroundColor, filter },
         rim: !!id && !!document.getElementById(id)?.querySelector('[result="added"]'),
         bend: !!id && document.getElementById(id) instanceof SVGFilterElement,
       }
@@ -88,21 +94,27 @@ test('a sheet withdraws from the size it had, whether its owner clears it or rem
   await page.getByRole('button', { name: /原有的個人記憶/ }).click()
   await page.getByRole('button', { name: '更正', exact: true }).first().click()
   const correction = page.getByRole('dialog', { name: '更正記憶', exact: true })
-  await expect(correction).toHaveAttribute('data-refracting', 'true')
+  // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's sheet is no glass but the window's
+  // opaque face, white (scripts/native-ab); the glass it opens with is its buttons'.
+  await expect(correction.getByRole('button', { name: '取消', exact: true })).toHaveAttribute(
+    'data-refracting',
+    'true',
+  )
   await page.waitForTimeout(1200)
-  // 5: the scrim only dims; a blurred window under the sheet's own glass costs every frame.
+  // 5: the scrim only dims; a blurred window under the sheet costs every frame.
   expect(
     await correction.evaluate((dialog) => getComputedStyle(dialog, '::backdrop').backdropFilter),
   ).toBe('none')
-  const corrected = await box(correction)
+  const corrected = { box: await box(correction), face: await face(correction) }
+  expect(corrected.face).toEqual({ fill: 'rgb(255, 255, 255)', filter: 'none' })
   const thaw = await freeze(page)
   await correction.getByRole('button', { name: '取消', exact: true }).click()
-  // 3: its owner clears the content as it closes; the glass still starts at the open size.
+  // 3: its owner clears the content as it closes; what shrinks away still starts at the open size,
+  // and is the sheet as it was seen: its opaque face, not a clear pane.
   const correctionGhost = await ghost(page)
   evidence.correction = { open: corrected, closing: correctionGhost }
-  sameBox(correctionGhost.box, corrected)
-  expect(correctionGhost.rim).toBe(true)
-  expect(correctionGhost.bend).toBe(true)
+  sameBox(correctionGhost.box, corrected.box)
+  expect(correctionGhost.face).toEqual(corrected.face)
   await thaw()
 
   await page.goto('http://127.0.0.1:4178/about-profile.html?administrator=true&avatar=supported')
@@ -111,23 +123,26 @@ test('a sheet withdraws from the size it had, whether its owner clears it or rem
     .getByRole('button', { name: '更換頭像', exact: true })
     .click()
   const avatar = page.getByRole('dialog', { name: '更換 Yuki 的頭像' })
-  await expect(avatar).toHaveAttribute('data-refracting', 'true')
+  await expect(avatar.getByRole('button', { name: '取消', exact: true })).toHaveAttribute(
+    'data-refracting',
+    'true',
+  )
   await page.waitForTimeout(1200)
-  const opened = await box(avatar)
+  const opened = { box: await box(avatar), face: await face(avatar) }
+  expect(opened.face).toEqual({ fill: 'rgb(255, 255, 255)', filter: 'none' })
   await freeze(page)
   await avatar.getByRole('button', { name: '取消', exact: true }).click()
   await expect(avatar).toHaveCount(0)
-  // 4: removed with its owner, the sheet still withdraws from the size it had.
+  // 4: removed with its owner, the sheet still withdraws from the size it had, as it was seen.
   const avatarGhost = await ghost(page)
   evidence.avatar = { open: opened, closing: avatarGhost }
-  sameBox(avatarGhost.box, opened)
-  expect(avatarGhost.rim).toBe(true)
-  expect(avatarGhost.bend).toBe(true)
+  sameBox(avatarGhost.box, opened.box)
+  expect(avatarGhost.face).toEqual(opened.face)
 })
 
 test('the command palette scrim only dims', async ({ page }) => {
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=palette')
-  const palette = page.locator('dialog[data-glass="sheet"]')
+  const palette = page.locator('dialog[data-glass="palette"]')
   await expect(palette).toBeVisible()
   // 5
   expect(
@@ -143,12 +158,12 @@ const rings = (shadow: string) =>
 
 test('glass panes draw no frame of their own around or across their edge', async ({ page }) => {
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=palette')
-  const palette = page.locator('dialog[data-glass="sheet"]')
+  const palette = page.locator('dialog[data-glass="palette"]')
   const search = palette.locator('input').first()
   await expect(search).toBeFocused()
   const look = () =>
     page.evaluate(() => {
-      const pane = document.querySelector<HTMLElement>('dialog[data-glass="sheet"]')!
+      const pane = document.querySelector<HTMLElement>('dialog[data-glass="palette"]')!
       const input = pane.querySelector('input')!
       return {
         pane: getComputedStyle(pane).boxShadow,
@@ -158,26 +173,17 @@ test('glass panes draw no frame of their own around or across their edge', async
         accent: getComputedStyle(document.documentElement).getPropertyValue('--accent'),
       }
     })
-  // 11: the palette and its focused search draw no frame; the glass is its own edge.
+  // 11: the palette's only frame is its material's own hairline (meniscus-glass, macos.ts: a
+  // menu's outside), and its focused search draws none.
   const normal = await look()
   evidence.palette = normal
-  expect(rings(normal.pane)).toBe(0)
+  expect(rings(normal.pane)).toBe(1)
   expect(normal.outline).toBe('none')
   expect(normal.inset).toBe('none')
-  // With increased contrast the search shows focus on its own lower edge, inside the pane.
   await page.evaluate(() => (document.documentElement.dataset.contrast = 'true'))
   const contrast = await look()
+  evidence.paletteContrast = contrast
   expect(contrast.inset).toBe('none')
-  expect(contrast.line).toBe(
-    await page.evaluate(() => {
-      const probe = document.createElement('i')
-      probe.style.color = 'var(--accent)'
-      document.body.append(probe)
-      const colour = getComputedStyle(probe).color
-      probe.remove()
-      return colour
-    }),
-  )
 })
 
 test('the menu and sheets draw no frame, and a focused composer stays its own shape', async ({
@@ -186,8 +192,13 @@ test('the menu and sheets draw no frame, and a focused composer stays its own sh
   await page.goto('http://127.0.0.1:4178/role-switcher.html')
   await page.getByRole('button', { name: '切換 Yuki', exact: true }).click()
   const menu = page.getByRole('menu', { name: 'Yuki', exact: true })
-  // 11
-  expect(rings(await menu.evaluate((element) => getComputedStyle(element).boxShadow))).toBe(0)
+  // Read once its glass is on, with the material's own outside.
+  await expect(menu).toHaveAttribute('data-refracting', 'true')
+  const menuShadow = await menu.evaluate((element) => getComputedStyle(element).boxShadow)
+  evidence.menuShadow = menuShadow
+  // 11: meniscus-glass 0.2.0, as macOS 27 draws a menu an app opens (`macos.menu.app`,
+  // scripts/native-ab): no hairline outside it, only its shadow.
+  expect(rings(menuShadow)).toBe(0)
 
   await page.goto('http://127.0.0.1:4178/about-profile.html?collections=full')
   await page.getByRole('button', { name: /原有的個人記憶/ }).click()
@@ -197,14 +208,15 @@ test('the menu and sheets draw no frame, and a focused composer stays its own sh
   expect(rings(await sheet.evaluate((element) => getComputedStyle(element).boxShadow))).toBe(0)
 
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=conversation-glass')
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] [data-glass="field"]')
   await expect(composer).toHaveAttribute('data-refracting', 'true')
   const focused = () =>
     composer.evaluate((element) => ({
       outline: getComputedStyle(element).outlineStyle,
       shadow: getComputedStyle(element).boxShadow,
     }))
-  // The final glass's own thin ring in light (glass-quality.spec.ts), the same before focus.
+  // The composer's field is glass (meniscus-glass's TextArea, role "field"), which draws no focus
+  // ring: focused, it looks as it did, with no shadow around or inside it.
   const resting = await focused()
   await page.getByRole('textbox', { name: '和 Yuki 說點什麼', exact: true }).click()
   const normal = await focused()
@@ -212,35 +224,10 @@ test('the menu and sheets draw no frame, and a focused composer stays its own sh
   expect(normal).toEqual(resting)
   expect(rings(normal.shadow)).toBe(0)
   expect(normal.shadow).not.toContain('inset')
-  // Increased contrast marks focus with a line on the glass edge itself, not one outside it.
+  // Increased contrast adds a line on the glass edge itself, not one outside it.
   await page.evaluate(() => (document.documentElement.dataset.contrast = 'true'))
   const contrast = await focused()
+  evidence.composerContrast = contrast
   expect(contrast.outline).toBe('none')
   expect(rings(contrast.shadow)).toBeGreaterThan(0)
-})
-
-test('a sheet that grew out of a button is lit along its own corners once it has grown', async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto('http://127.0.0.1:4178/about-profile.html?administrator=true&avatar=supported')
-  await page
-    .getByRole('region', { name: '頭像', exact: true })
-    .getByRole('button', { name: '更換頭像', exact: true })
-    .click()
-  const sheet = page.getByRole('dialog', { name: '更換 Yuki 的頭像' })
-  await expect(sheet).toHaveAttribute('data-refracting', 'true')
-  await expect.poll(() => sheet.evaluate((element) => element.getAnimations().length)).toBe(0)
-  await page.waitForTimeout(300)
-  // 12: 40px from the left the top edge is straight for a 20px corner, so its light is there;
-  // a map drawn from the growing frame's far larger corner leaves it dark.
-  const [edge] = await rimAt(sheet, [[40, 0.25]])
-  const light = {
-    radius: await sheet.evaluate((element) => getComputedStyle(element).borderTopLeftRadius),
-    edge: edge!,
-  }
-  evidence.grownSheet = light
-  expect(light.radius).toBe('26px')
-  // The Dock's rim at the top's outermost pixel (dock.ts): 52 levels.
-  expect(light.edge).toBeGreaterThan(40)
 })

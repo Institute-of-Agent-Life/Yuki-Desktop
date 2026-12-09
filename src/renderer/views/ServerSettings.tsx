@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection, Me, ProactiveRoute, CharacterCommandItem } from '../../shared/api'
-import { Banner, Button, useRefreshing } from '../components/Controls'
+import {
+  Banner,
+  Button,
+  Disclosure,
+  Select,
+  SettingsGroup,
+  SettingsRow,
+  useRefreshing,
+} from '../components/Controls'
 import { unwrap, problemText, hidesPrivateData } from '../queries/client'
 import { useTranslation } from '../i18n'
-import { PendingRequest, Row, SettingsSection } from './SettingsRow'
+import { PendingRequest } from './SettingsRow'
 import { LogoutFlow } from './LogoutFlow'
 import { ServerManagement, TransportSettings } from './TransportSettings'
 import styles from './Settings.module.css'
@@ -139,12 +147,12 @@ export function ServerSettings({
         <Banner status="failed">{(me.error ?? route.error)?.message}</Banner>
       ) : (
         <>
-          <SettingsSection title={t('connection:server')}>
+          <SettingsGroup data-frost-children heading={t('connection:server')}>
             {(info.error || me.error) && (
               <Banner status="failed">{(info.error ?? me.error)?.message}</Banner>
             )}
             <TransportSettings connection={connection} onConnection={onConnection} />
-            <Row title={t('connection:status')}>
+            <SettingsRow label={t('connection:status')}>
               <span role="status">
                 {info.isPending || me.isPending || rechecking
                   ? t('connection:checking')
@@ -157,10 +165,10 @@ export function ServerSettings({
                   {t('connection:recheck')}
                 </Button>
               )}
-            </Row>
+            </SettingsRow>
             {connection.transport?.kind === 'ssh' && <ServerManagement connection={connection} />}
-          </SettingsSection>
-          <SettingsSection title={t('connection:proactive')}>
+          </SettingsGroup>
+          <SettingsGroup data-frost-children heading={t('connection:proactive')}>
             {route.isError && <Banner status="failed">{route.error.message}</Banner>}
             {error && <Banner status="failed">{error}</Banner>}
             {notice && (
@@ -168,12 +176,12 @@ export function ServerSettings({
                 {notice}
               </p>
             )}
-            <Row
-              title={t('connection:proactiveTo', { name: connection.name })}
+            <SettingsRow
+              label={t('connection:proactiveTo', { name: connection.name })}
               description={route.data?.paused ? t('connection:paused') : undefined}
             >
               {busy && draft && <span role="status">{t('connection:updating')}</span>}
-              <select
+              <Select
                 aria-label={t('connection:entryLabel')}
                 disabled={!route.data || !me.data || busy || pending.length > 0}
                 value={draft?.binding ?? route.data?.binding_id ?? ''}
@@ -205,8 +213,8 @@ export function ServerSettings({
                       )}
                     </option>
                   ))}
-              </select>
-            </Row>
+              </Select>
+            </SettingsRow>
             {pending.map((item) => (
               <PendingRequest
                 key={item.requestId}
@@ -215,26 +223,25 @@ export function ServerSettings({
                 onVerify={() => void run(item.requestId)}
               />
             ))}
-          </SettingsSection>
-          <SettingsSection title={t('connection:data')}>
-            <Row title={t('connection:about', { name: connection.name })}>
+          </SettingsGroup>
+          <SettingsGroup data-frost-children heading={t('connection:data')}>
+            <SettingsRow label={t('connection:about', { name: connection.name })}>
               <Button onClick={about}>{t('common:action.open')}</Button>
-            </Row>
-          </SettingsSection>
-          <details className={styles.section}>
-            <summary>{t('connection:technical')}</summary>
-            <Row title={t('connection:serverVersion')}>
+            </SettingsRow>
+          </SettingsGroup>
+          <Disclosure className={styles.section} summary={t('connection:technical')}>
+            <SettingsRow label={t('connection:serverVersion')}>
               <span>{info.data?.server_version ?? '—'}</span>
-            </Row>
-            <Row title={t('connection:apiVersion')}>
+            </SettingsRow>
+            <SettingsRow label={t('connection:apiVersion')}>
               <span>{info.data?.api_revision ?? '—'}</span>
-            </Row>
-          </details>
+            </SettingsRow>
+          </Disclosure>
         </>
       )}
-      <SettingsSection title={t('connection:logout.title')} danger>
+      <SettingsGroup data-frost-children heading={t('connection:logout.title')}>
         <LogoutFlow connection={connection} onConnection={onConnection} onLoggedOut={onLoggedOut} />
-      </SettingsSection>
+      </SettingsGroup>
     </>
   )
 }

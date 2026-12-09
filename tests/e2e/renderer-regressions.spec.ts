@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { navigate, sidebar } from '../fixtures/navigation'
+import { navigate, sidebar, category } from '../fixtures/navigation'
 
 interface ConversationScrollFixture {
   imagePending(eventId: number): boolean
@@ -159,7 +159,7 @@ for (const position of ['reader', 'quoted-history'] as const) {
     await navigate(page, '設定')
     await expect(log).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: '主要導覽', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await expect(log).toHaveCount(1)
     await renderedFrames(page)
@@ -189,7 +189,7 @@ test('full-window settings hide the mounted workspace and return through the Set
   await expect(settings).toBeVisible()
   await expect(navigation).not.toBeVisible()
   await expect(page.getByRole('button', { name: '側邊欄', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
   const workspace = page.getByTestId('workspace-session')
   await expect(workspace).toBeAttached()
   await expect(workspace).not.toBeVisible()
@@ -201,7 +201,17 @@ test('full-window settings hide the mounted workspace and return through the Set
   await page.screenshot({ path: test.info().outputPath('settings-replaces-workspace.png') })
   await writeFile(
     test.info().outputPath('settings-replaces-workspace.json'),
-    JSON.stringify({ mounted, tabs: await settings.getByRole('tab').allTextContents() }, null, 2),
+    JSON.stringify(
+      {
+        mounted,
+        categories: await settings
+          .getByRole('navigation', { name: '設定分類', exact: true })
+          .locator('button:not([aria-haspopup])')
+          .allTextContents(),
+      },
+      null,
+      2,
+    ),
   )
   await settings.getByRole('button', { name: '返回', exact: true }).click()
   await expect(settings).toHaveCount(0)
@@ -260,14 +270,8 @@ test('logout recovery opens Connection before a retained Computer category', asy
   await page.goto(
     'http://127.0.0.1:4178/renderer-regressions.html?case=settings&category=computer&logout=true',
   )
-  await expect(page.getByRole('tab', { name: '連線', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
-  await expect(page.getByRole('tab', { name: '這台電腦', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'false',
-  )
+  await expect(category(page, '連線')).toHaveAttribute('aria-current', 'page')
+  await expect(category(page, '這台電腦')).not.toHaveAttribute('aria-current')
   await expect(page.getByRole('dialog', { name: '處理本機內容', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '保留並登出', exact: true })).toBeVisible()
 })
@@ -587,8 +591,8 @@ test('unpaired settings use one full-window navigation and keep both Yuki connec
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=settings')
   const settings = page.getByRole('region', { name: '設定', exact: true })
-  const pane = page.getByRole('tabpanel', { name: '一般', exact: true })
-  await expect(pane).toBeVisible()
+  const pane = page.locator('#settings-panel')
+  await expect(pane.getByRole('heading', { name: '一般', exact: true })).toBeVisible()
   const bounds = await pane.boundingBox()
   const settingsBounds = await settings.boundingBox()
   expect(bounds!.width).toBeGreaterThan(680)
@@ -597,8 +601,8 @@ test('unpaired settings use one full-window navigation and keep both Yuki connec
   ).toBeLessThanOrEqual(1)
   expect(await pane.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await expect(page.getByRole('navigation', { name: '主要導覽', exact: true })).toHaveCount(0)
-  const tabs = page.getByRole('tablist', { name: '設定分類', exact: true })
-  await expect(tabs.getByRole('tab')).toHaveText([
+  const tabs = page.getByRole('navigation', { name: '設定分類', exact: true })
+  await expect(tabs.getByRole('button')).toHaveText([
     '一般',
     '外觀',
     '通知',
@@ -606,10 +610,10 @@ test('unpaired settings use one full-window navigation and keep both Yuki connec
     '所有 Yuki',
     '進階',
   ])
-  await expect(page.getByRole('tab', { name: '這台電腦', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: '連線', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('tab', { name: '裝置', exact: true })).toHaveCount(0)
-  await tabs.getByRole('tab', { name: '所有 Yuki', exact: true }).click()
+  await expect(category(page, '這台電腦')).toHaveCount(0)
+  await expect(category(page, '連線')).toHaveCount(0)
+  await expect(category(page, '裝置')).toHaveCount(0)
+  await category(page, '所有 Yuki').click()
   await page.getByRole('button', { name: '連接…', exact: true }).click()
   await expect(page.getByTestId('settings-action')).toHaveText('connect')
   await page.getByRole('button', { name: '部署與管理…', exact: true }).click()
@@ -617,6 +621,10 @@ test('unpaired settings use one full-window navigation and keep both Yuki connec
   await page.screenshot({ path: test.info().outputPath('settings-full-column.png') })
   await writeFile(
     test.info().outputPath('settings-full-column.json'),
-    JSON.stringify({ tabs: await tabs.getByRole('tab').allTextContents(), pane: bounds }, null, 2),
+    JSON.stringify(
+      { categories: await tabs.getByRole('button').allTextContents(), pane: bounds },
+      null,
+      2,
+    ),
   )
 })

@@ -7,6 +7,7 @@ import {
   waitForMainEnded,
   yukiFixture,
 } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 test('keeps real flowchart edges and arrowheads visible across existing light and dark themes', async () => {
   test.setTimeout(90000)
@@ -46,7 +47,7 @@ test('keeps real flowchart edges and arrowheads visible across existing light an
       ['dark', '深色'],
     ] as const) {
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page.getByRole('radio', { name: label, exact: true }).click()
       await page.getByRole('button', { name: '返回', exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)

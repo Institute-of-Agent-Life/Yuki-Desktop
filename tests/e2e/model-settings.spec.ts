@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 test('model connections add grouped profiles with write-only keys and edit real schema fields', async () => {
   test.setTimeout(120000)
@@ -31,7 +32,7 @@ test('model connections add grouped profiles with write-only keys and edit real 
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     await expect(page.getByRole('heading', { name: '模型連接' })).toBeVisible()
     const add = page.getByRole('button', { name: '新增連接', exact: true })
     await writeFile(
@@ -69,9 +70,8 @@ test('model connections add grouped profiles with write-only keys and edit real 
       test.info().outputPath('model-connections-submitted.json'),
       JSON.stringify(submitted, null, 2),
     )
-    await expect(
-      sheet.getByRole('button', { name: '儲存', exact: true, includeHidden: true }),
-    ).toHaveAttribute('aria-busy', 'false')
+    // A saved connection closes its sheet, which unmounts (meniscus-glass Sheet).
+    await expect(sheet).toBeHidden()
     await page.screenshot({ path: test.info().outputPath('model-connections-first-save.png') })
     await writeFile(
       test.info().outputPath('model-connections-first-save.json'),
@@ -81,7 +81,6 @@ test('model connections add grouped profiles with write-only keys and edit real 
         2,
       ),
     )
-    expect(await sheet.isVisible()).toBe(false)
     const group = page.getByRole('region', { name: '自訂（OpenAI 相容）', exact: true })
     await expect(group.getByText('已儲存', { exact: true })).toBeVisible()
     await expect(group.getByText('fixture-chat-a', { exact: true })).toBeVisible()
@@ -127,8 +126,8 @@ test('model settings exposes three pages and ordinary people see the actual deni
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await expect(page.getByRole('tablist', { name: '設定分類' })).toBeVisible()
-    const models = page.getByRole('tab', { name: '模型', exact: true })
+    await expect(page.getByRole('navigation', { name: '設定分類' })).toBeVisible()
+    const models = category(page, '模型')
     await writeFile(
       test.info().outputPath('model-settings-shell-entry.json'),
       JSON.stringify({ models: await models.count() }),
@@ -148,7 +147,7 @@ test('model settings exposes three pages and ordinary people see the actual deni
     await other.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await other.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(other, '模型').click()
     await expect(other.getByText('只有 Yuki 的管理員可以修改模型設定')).toBeVisible()
     await expect(other.getByRole('button', { name: '新增連接', exact: true })).toHaveCount(0)
     await other.screenshot({ path: test.info().outputPath('model-settings-ordinary.png') })

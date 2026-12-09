@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -24,7 +25,7 @@ import {
 } from 'lucide-react'
 import { columns, centerColumnMinimum } from '../../main/geometry'
 import { useSessionActive, useWorkspace } from '../state/workspace'
-import { Button, Capsule, IconButton, Segmented, SelectionPill } from './Controls'
+import { Button, Capsule, IconButton, Segmented } from './Controls'
 import { UpdateReadyButton } from './Updates'
 import { PresenceCard } from './PresenceCard'
 import type { View } from '../../shared/desktop'
@@ -33,7 +34,7 @@ import { useCommands } from '../state/commands'
 import { requestNavigation } from '../state/navigation'
 import { useWorkspaceMotion } from '../motion/workspace'
 import { ApplicationMenu } from './ApplicationMenu'
-import { useGlass } from '../materials/glass'
+import { Sidebar, SidebarGroup, SidebarItem, Splitter, useGlass } from 'meniscus-glass/react'
 import { EdgeFade, useScrolledUnder } from './EdgeFade'
 import { useTranslation } from '../i18n'
 
@@ -76,11 +77,6 @@ export function Workspace(props: Props) {
       else state.setView(view)
     })
   const [width, setWidth] = useState(window.innerWidth)
-  const stopDrag = useRef<(() => void) | undefined>(undefined)
-  useLayoutEffect(
-    () => () => stopDrag.current?.(),
-    [active, width, state.sidebar, inspector, focusMode],
-  )
   const [overlaySidebar, setOverlaySidebar] = useState(false)
   const toggleSidebar = () => {
     if (focusMode)
@@ -139,12 +135,8 @@ export function Workspace(props: Props) {
   const detailPage = inspector && detailLayer
   const left = focusMode ? 0 : layout.sidebar
   const right = focusMode ? 0 : layout.inspector
-  // On macOS the sidebar floats as the Dock's glass (beside the page it is flush, and opaque).
-  const sidebarRef = useGlass<HTMLElement>(
-    'sidebar',
-    false,
-    !layout.overlaySidebar && document.documentElement.dataset.platform === 'darwin',
-  ).ref
+  const sidebarRef = useRef<HTMLElement>(null)
+  const sidebarId = useId()
   const inspectorRef = useRef<HTMLElement>(null)
   const showInspector = useWorkspaceMotion(root, sidebarRef, inspectorRef, {
     active,
@@ -162,132 +154,6 @@ export function Workspace(props: Props) {
   useLayoutEffect(() => {
     if (detailPage && active) detailHeader.current?.querySelector('button')?.focus()
   }, [active, detailPage])
-  const drag = (
-    kind: 'sidebarWidth' | 'inspectorWidth',
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => {
-    stopDrag.current?.()
-    const target = event.currentTarget,
-      pointerId = event.pointerId
-    target.setPointerCapture(pointerId)
-    const start = event.clientX
-    const initial = kind === 'sidebarWidth' ? layout.sidebar : layout.inspector
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== pointerId) return
-      const value = initial + (e.clientX - start) * (kind === 'sidebarWidth' ? 1 : -1)
-      const max =
-        kind === 'sidebarWidth'
-          ? Math.min(320, width - layout.inspector - centerColumnMinimum)
-          : Math.min(560, width - layout.sidebar - centerColumnMinimum)
-      state.setWidth(kind, Math.max(kind === 'sidebarWidth' ? 220 : 320, Math.min(max, value)))
-    }
-    const finish = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', finish)
-      window.removeEventListener('blur', finish)
-      target.removeEventListener('lostpointercapture', finish)
-      if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId)
-      if (stopDrag.current === finish) stopDrag.current = undefined
-    }
-    stopDrag.current = finish
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', finish, { once: true })
-    window.addEventListener('pointercancel', finish, { once: true })
-    window.addEventListener('blur', finish, { once: true })
-    target.addEventListener('lostpointercapture', finish, { once: true })
-  }
-  const divider = (kind: 'sidebarWidth' | 'inspectorWidth') => (
-    <div
-      className={styles.divider}
-      style={{ gridColumn: kind === 'sidebarWidth' ? 2 : focusMode ? 2 : 4, gridRow: 1 }}
-    >
-      <button
-        aria-label={
-          kind === 'sidebarWidth' ? t('workspace:resizeSidebar') : t('workspace:resizeInspector')
-        }
-        role="separator"
-        aria-orientation="vertical"
-        aria-valuenow={kind === 'sidebarWidth' ? layout.sidebar : layout.inspector}
-        onPointerDown={(event) => drag(kind, event)}
-        onDoubleClick={() => state.setWidth(kind, null)}
-        onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
-          event.preventDefault()
-          const delta = (event.key === 'ArrowRight' ? 4 : -4) * (kind === 'sidebarWidth' ? 1 : -1)
-          const next = Math.max(
-            kind === 'sidebarWidth' ? 220 : 320,
-            Math.min(
-              kind === 'sidebarWidth'
-                ? Math.min(320, width - layout.inspector - centerColumnMinimum)
-                : Math.min(560, width - layout.sidebar - centerColumnMinimum),
-              (kind === 'sidebarWidth' ? layout.sidebar : layout.inspector) + delta,
-            ),
-          )
-          state.setWidth(kind, next)
-        }}
-      />
-    </div>
-  )
-  const sidebarContent = (
-    <>
-      {props.roleSwitcher ?? (
-        <PresenceCard
-          name={props.name}
-          status={props.status}
-          color={props.presence}
-          avatar={props.avatar}
-        />
-      )}
-      <div className={styles.group}>{t('workspace:group.chat')}</div>
-      <button
-        className={styles.nav}
-        aria-current={
-          selectedView === 'chat' && props.mainConversation !== false ? 'page' : undefined
-        }
-        onClick={() => selectView('chat')}
-      >
-        <MessageCircle size={16} />
-        {t('workspace:view.chat')}
-      </button>
-      {props.entries}
-      <div className={styles.group}>{t('workspace:group.workspace')}</div>
-      {workspaceViews.map(([view, Icon]) => (
-        <button
-          className={styles.nav}
-          key={view}
-          aria-current={selectedView === view ? 'page' : undefined}
-          onClick={() => selectView(view)}
-        >
-          <Icon size={16} />
-          {view === 'computer'
-            ? t('workspace:computerOf', { name: props.name })
-            : t(`workspace:view.${view}`)}
-        </button>
-      ))}
-      <div className={styles.navSpacer} />
-      <button
-        className={styles.nav}
-        aria-current={selectedView === 'about' ? 'page' : undefined}
-        onClick={() => selectView('about')}
-      >
-        <Snowflake size={16} />
-        {t('workspace:aboutOf', { name: props.name })}
-      </button>
-      <button
-        className={styles.nav}
-        onClick={() => {
-          requestNavigation(() => {
-            if (props.onSettings) props.onSettings()
-            else state.setView('settings')
-          })
-        }}
-      >
-        <Settings2 size={16} />
-        {t('workspace:view.settings')}
-      </button>
-    </>
-  )
   return (
     <div
       ref={root}
@@ -299,18 +165,9 @@ export function Workspace(props: Props) {
           '--workspace-right': `${right}px`,
         } as CSSProperties
       }
-      onPointerDown={(event) => {
-        const target = event.target as HTMLElement
-        if (target.closest('dialog,[role="dialog"]')) return
-        if (
-          layout.overlaySidebar &&
-          overlaySidebar &&
-          !target.closest('[data-region="sidebar"],button[data-toggle="sidebar"]')
-        )
-          setOverlaySidebar(false)
-      }}
       onKeyDown={(event) => {
-        if ((event.target as HTMLElement).closest('dialog')) return
+        // A floating sidebar closes on Escape within it, and prevents it.
+        if (event.defaultPrevented || (event.target as HTMLElement).closest('dialog')) return
         if (event.key === 'Escape') {
           if (inspector || focusMode) closeInspector()
           else if (layout.overlaySidebar && overlaySidebar) setOverlaySidebar(false)
@@ -338,24 +195,80 @@ export function Workspace(props: Props) {
     >
       {!focusMode && (
         <>
-          <nav
+          <Sidebar
             ref={sidebarRef}
+            id={sidebarId}
+            label={t('workspace:navigation')}
+            open={sidebar}
+            overlay={layout.overlaySidebar}
+            onOpenChange={setOverlaySidebar}
             data-region="sidebar"
-            data-glass="sidebar"
-            data-pane-open={sidebar}
-            aria-label={t('workspace:navigation')}
-            inert={!sidebar}
-            className={`${styles.sidebar} ${layout.overlaySidebar ? styles.sidebarOverlay : ''}`}
-            onClick={(event) => {
-              if (layout.overlaySidebar && (event.target as HTMLElement).closest('button'))
-                setOverlaySidebar(false)
-            }}
+            className={styles.sidebar}
             style={{ gridColumn: 1, gridRow: 1 }}
           >
-            <SelectionPill selected={selectedView} selector="button[aria-current=page]" />
-            {sidebarContent}
-          </nav>
-          {layout.sidebar > 0 && divider('sidebarWidth')}
+            {props.roleSwitcher ?? (
+              <PresenceCard
+                name={props.name}
+                status={props.status}
+                color={props.presence}
+                avatar={props.avatar}
+              />
+            )}
+            <SidebarGroup label={t('workspace:group.chat')}>
+              <SidebarItem
+                icon={<MessageCircle size={16} />}
+                selected={selectedView === 'chat' && props.mainConversation !== false}
+                onClick={() => selectView('chat')}
+              >
+                {t('workspace:view.chat')}
+              </SidebarItem>
+              {props.entries}
+            </SidebarGroup>
+            <SidebarGroup label={t('workspace:group.workspace')}>
+              {workspaceViews.map(([view, Icon]) => (
+                <SidebarItem
+                  key={view}
+                  icon={<Icon size={16} />}
+                  selected={selectedView === view}
+                  onClick={() => selectView(view)}
+                >
+                  {view === 'computer'
+                    ? t('workspace:computerOf', { name: props.name })
+                    : t(`workspace:view.${view}`)}
+                </SidebarItem>
+              ))}
+            </SidebarGroup>
+            <div className={styles.navSpacer} />
+            <SidebarItem
+              icon={<Snowflake size={16} />}
+              selected={selectedView === 'about'}
+              onClick={() => selectView('about')}
+            >
+              {t('workspace:aboutOf', { name: props.name })}
+            </SidebarItem>
+            <SidebarItem
+              icon={<Settings2 size={16} />}
+              onClick={() => {
+                requestNavigation(() => {
+                  if (props.onSettings) props.onSettings()
+                  else state.setView('settings')
+                })
+              }}
+            >
+              {t('workspace:view.settings')}
+            </SidebarItem>
+          </Sidebar>
+          {layout.sidebar > 0 && (
+            <Splitter
+              aria-label={t('workspace:resizeSidebar')}
+              value={layout.sidebar}
+              min={220}
+              max={Math.min(320, width - layout.inspector - centerColumnMinimum)}
+              onChange={(value) => state.setWidth('sidebarWidth', value)}
+              onReset={() => state.setWidth('sidebarWidth', null)}
+              style={{ gridColumn: 2, gridRow: 1 }}
+            />
+          )}
         </>
       )}
       <section
@@ -373,7 +286,7 @@ export function Workspace(props: Props) {
           <Capsule>
             <IconButton
               label={t('workspace:sidebar')}
-              data-toggle="sidebar"
+              aria-controls={sidebarId}
               aria-expanded={!focusMode && sidebar}
               onClick={toggleSidebar}
             >
@@ -422,7 +335,18 @@ export function Workspace(props: Props) {
       </section>
       {showInspector && (
         <>
-          {!focusMode && layout.inspector > 0 && divider('inspectorWidth')}
+          {!focusMode && layout.inspector > 0 && (
+            <Splitter
+              aria-label={t('workspace:resizeInspector')}
+              edge="left"
+              value={layout.inspector}
+              min={320}
+              max={Math.min(560, width - layout.sidebar - centerColumnMinimum)}
+              onChange={(value) => state.setWidth('inspectorWidth', value)}
+              onReset={() => state.setWidth('inspectorWidth', null)}
+              style={{ gridColumn: 4, gridRow: 1 }}
+            />
+          )}
           <aside
             ref={inspectorRef}
             style={{ gridColumn: focusMode || detailLayer ? 3 : 5, gridRow: 1 }}
@@ -505,7 +429,7 @@ export function useBackdrop() {
 /** The toolbar's title: over a picture of one's own it sits on a capsule of the Dock's glass. */
 function ToolbarTitle({ children }: { children: ReactNode }) {
   const custom = useBackdrop() === 'custom'
-  const glass = useGlass<HTMLSpanElement>('toolbar', false, custom)
+  const glass = useGlass<HTMLSpanElement>({ role: 'bar' }, custom)
   return (
     <span
       ref={glass.ref}

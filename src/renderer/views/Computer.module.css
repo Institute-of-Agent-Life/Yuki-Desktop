@@ -26,7 +26,7 @@
   font-weight: 600;
   margin: 0 0 5px;
 }
-.header span,
+.state,
 .status {
   color: var(--text-secondary);
   font-size: 12px;
@@ -132,10 +132,6 @@
   flex-direction: column;
   gap: 8px;
 }
-.note textarea {
-  resize: vertical;
-  min-height: 80px;
-}
 .screenProblem {
   position: absolute;
   top: 12px;
@@ -219,7 +215,7 @@
   min-width: 0;
 }
 .tab strong,
-.tab span {
+.tab > span {
   font-weight: 400;
   max-width: 100%;
   overflow: hidden;
@@ -252,11 +248,8 @@
   line-height: 18px;
   margin: 0;
 }
-.toolbarHeader span {
+.toolbarHeader .state {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 11px;
   line-height: 15px;
 }
@@ -270,11 +263,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.header .returnLabel {
-  color: inherit;
-  font: inherit;
-}
 .toolbarHeader .returnLabel {
+  display: block;
   max-width: 180px;
 }
 

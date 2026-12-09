@@ -90,13 +90,13 @@
   white-space: nowrap;
 }
 .light {
-  --accent-on: #fff;
+  --avatar-ink: #fff;
   background: #fff;
   color: #636366;
   --separator: rgba(0, 0, 0, 0.1);
 }
 .dark {
-  --accent-on: #0e1a33;
+  --avatar-ink: #0e1a33;
   background: #1b1d22;
   color: #a1a1a6;
   --separator: rgba(255, 255, 255, 0.1);

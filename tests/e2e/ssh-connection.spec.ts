@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { Connection, EventsPage } from '../../src/shared/api'
 import { currentConnection, yukiFixture } from '../fixtures/backend'
-import { navigate } from '../fixtures/navigation'
+import { navigate, category } from '../fixtures/navigation'
 import { fillSsh, sshHost } from '../fixtures/ssh-host'
 
 // Failure cases 18–21 and 24 of the 2026-11-13 usability task book: SSH is only the path to the
@@ -249,7 +249,7 @@ test('SSH: switching between SSH and direct keeps the original connection and mo
 
     const switchTo = async (kind: 'direct' | 'ssh', name: string) => {
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '連線', exact: true }).click()
+      await category(page, '連線').click()
       await page.getByRole('button', { name: '更改…', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: '更改連線方式', exact: true })
       if (kind === 'direct') {
@@ -267,9 +267,9 @@ test('SSH: switching between SSH and direct keeps the original connection and mo
       }
       await expect(dialog).toHaveCount(0, { timeout: 60000 })
       // The one 連線方式 row names the address, or the SSH login, now in use.
-      await expect(
-        page.locator('[data-settings-row]').filter({ hasText: '連線方式' }),
-      ).toContainText(kind === 'direct' ? rig.base : 'yuki@127.0.0.1')
+      await expect(page.getByRole('group', { name: '連線方式', exact: true })).toContainText(
+        kind === 'direct' ? rig.base : 'yuki@127.0.0.1',
+      )
       await page.screenshot({ path: test.info().outputPath(`${name}-done.png`) })
       await page.keyboard.press('Escape')
       return currentConnection(page)

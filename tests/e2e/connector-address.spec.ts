@@ -7,6 +7,7 @@ import type { Connection } from '../../src/shared/api'
 import type { ConnectorState } from '../../src/shared/connector'
 import { pairUI, yukiFixture } from '../fixtures/backend'
 import { forwardProxy } from '../fixtures/forward-proxy'
+import { category } from '../fixtures/navigation'
 
 test('the original computer keeps its identity as the client address moves it and its own address is set apart', async () => {
   test.setTimeout(120000)
@@ -137,7 +138,7 @@ test('the original computer keeps its identity as the client address moves it an
     ).toBe(newRoute.base)
 
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '這台電腦', exact: true }).click()
+    await category(page, '這台電腦').click()
     await page.getByRole('button', { name: '修改連接器位址', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '修改連接器位址', exact: true }),
       address = dialog.getByRole('textbox', { name: '連接器伺服器位址', exact: true })

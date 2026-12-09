@@ -124,7 +124,7 @@ test('Windows native onboarding keeps artwork and pairing controls reachable and
     await expect(pair).toBeDisabled()
     await input.fill(`綁定碼：${code}（10 分鐘內有效）`)
     await expect(pair).toBeEnabled()
-    await expect(input).toHaveCSS('height', '36px')
+    await expect(input).toHaveCSS('height', '28px')
     await expect(input).toHaveCSS('font-size', '13px')
     const paste = page.getByRole('button', { name: '貼上', exact: true })
     await expect(paste).toHaveCSS('height', '28px')

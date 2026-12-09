@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { TFunction } from 'i18next'
-import { Button, TextField, Toggle } from '../components/Controls'
+import { Button, Checkbox, Disclosure, Select, TextField, Toggle } from '../components/Controls'
 import { useTranslation } from '../i18n'
 import source from '../../shared/locales/zh-Hant/models'
 import styles from './ModelSettings.module.css'
@@ -65,20 +65,19 @@ function Field({
         <legend>{title}</legend>
         <div className={styles.checks}>
           {item.enum!.map((option) => (
-            <label key={option}>
-              <input
-                type="checkbox"
-                checked={(current as string[] | undefined)?.includes(String(option)) === true}
-                onChange={(event) =>
-                  change(
-                    event.target.checked
-                      ? [...((current as string[] | undefined) ?? []), option]
-                      : (current as string[]).filter((value) => value !== option),
-                  )
-                }
-              />
+            <Checkbox
+              key={option}
+              checked={(current as string[] | undefined)?.includes(String(option)) === true}
+              onChange={(event) =>
+                change(
+                  event.target.checked
+                    ? [...((current as string[] | undefined) ?? []), option]
+                    : (current as string[]).filter((value) => value !== option),
+                )
+              }
+            >
               {modelLabel(t, String(option))}
-            </label>
+            </Checkbox>
           ))}
         </div>
       </fieldset>
@@ -86,8 +85,7 @@ function Field({
   }
   if (schema.type === 'object')
     return (
-      <details className={styles.advanced}>
-        <summary>{title}</summary>
+      <Disclosure summary={title}>
         {nullable && (
           <Button onClick={() => change(current == null ? schemaDefaults(schema) : null)}>
             {t(current == null ? 'models:set' : 'models:unset')}
@@ -101,7 +99,7 @@ function Field({
             change={change}
           />
         )}
-      </details>
+      </Disclosure>
     )
   if (schema.type === 'boolean' && !nullable)
     return (
@@ -117,7 +115,7 @@ function Field({
         {required && <small aria-hidden="true">{t('models:required')}</small>}
       </span>
       {schema.enum || schema.const !== undefined || schema.type === 'boolean' ? (
-        <select
+        <Select
           id={id}
           aria-label={title}
           value={current == null ? '' : String(current)}
@@ -139,7 +137,7 @@ function Field({
               </option>
             ),
           )}
-        </select>
+        </Select>
       ) : (
         <TextField
           id={id}

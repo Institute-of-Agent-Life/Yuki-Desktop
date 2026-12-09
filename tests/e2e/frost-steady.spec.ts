@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type CDPSession, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
@@ -101,7 +102,7 @@ for (const scale of [1, 2] as const)
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as never
       }, path)
       await page.keyboard.press('ControlOrMeta+,')
-      await page.getByRole('tab', { name: '外觀', exact: true }).click()
+      await category(page, '外觀').click()
       await page.getByRole('button', { name: '加入圖片…', exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-backdrop', 'custom')
       await page.waitForTimeout(1500)
@@ -127,9 +128,9 @@ for (const scale of [1, 2] as const)
       await page.waitForTimeout(500)
       const switches: [string, () => Promise<unknown>][] = [
         ['settings', () => page.keyboard.press('ControlOrMeta+,')],
-        ['settings 一般', () => page.getByRole('tab', { name: '一般', exact: true }).click()],
-        ['settings 通知', () => page.getByRole('tab', { name: '通知', exact: true }).click()],
-        ['settings 外觀', () => page.getByRole('tab', { name: '外觀', exact: true }).click()],
+        ['settings 一般', () => category(page, '一般').click()],
+        ['settings 通知', () => category(page, '通知').click()],
+        ['settings 外觀', () => category(page, '外觀').click()],
         ['back to chat', () => page.getByRole('button', { name: '返回', exact: true }).click()],
         [
           'works',

@@ -6,7 +6,7 @@ import glassStyles from '../materials/ConversationGlass.module.css'
 import { reducedMotion, sampleSpring, springs } from 'meniscus-glass'
 import { animateBubble, releaseDraft } from '../motion/bubble'
 import { glide, gliding, movedByApp, movedByOther, place } from '../motion/glide'
-import { useGlass } from '../materials/glass'
+import { SearchField, SidebarItem, useGlass } from 'meniscus-glass/react'
 import { importBackdrop } from '../materials/backdrop'
 import {
   Fragment,
@@ -50,7 +50,6 @@ import { unwrap, problemText, hidesPrivateData, ClientProblem, useMe } from '../
 import { useWorkspace, useSessionActive } from '../state/workspace'
 import { useCommands } from '../state/commands'
 import styles from './Conversation.module.css'
-import appStyles from '../App.module.css'
 import { parseMessage, referencedMessage, type MessageReference } from '../../shared/message'
 import { AttachmentPreview, DraftAttachments, MessageAttachment } from './Media'
 import { VoiceRecorder } from './VoiceRecorder'
@@ -99,7 +98,7 @@ function useDraft() {
 type Draft = ReturnType<typeof useDraft>
 // The way back to the newest message floats over the conversation as a lens.
 function NewMessagesPill(props: ButtonHTMLAttributes<HTMLButtonElement>) {
-  const glass = useGlass<HTMLButtonElement>('toolbar')
+  const glass = useGlass<HTMLButtonElement>({ role: 'control' })
   return <button ref={glass.ref} type="button" data-glass="toolbar" {...props} />
 }
 function DraftField({ draft, children }: { draft: Draft; children(text: string): ReactNode }) {
@@ -223,7 +222,7 @@ export function Conversation({
   })
   // Each sent request remembers where its words were typed, the start of its bubble.
   const sentMessages = useRef(new Map<string, DOMRect | undefined>())
-  const readonlyGlass = useGlass<HTMLDivElement>('composer')
+  const readonlyGlass = useGlass<HTMLDivElement>({ role: 'field' })
   const liveMessage = useRef<Home['main']>(undefined)
   const home = useQuery({ queryKey: [id, 'home'], queryFn: () => read<Home>(id, { kind: 'home' }) })
   const me = useMe(id)
@@ -328,9 +327,7 @@ export function Conversation({
   const upgradeNotice = updateRequired && (
     <Banner status="failed">
       {problemText('client_upgrade_required')}
-      <Button variant="plain" onClick={() => onSettings('updates')}>
-        {t('conversation:viewUpdates')}
-      </Button>
+      <Button onClick={() => onSettings('updates')}>{t('conversation:viewUpdates')}</Button>
     </Banner>
   )
   const eventData = accessLost || hidesPrivateData(events.error) ? undefined : events.data,
@@ -704,31 +701,23 @@ export function Conversation({
   }, [jump, conversation, events.data, t])
   useEffect(() => {
     const accent = profileData?.accent
-    if (!active || !accent) return
+    // A Yuki left at the backend's default accent has chosen none: the window keeps the system's
+    // blue (meniscus-glass's), as a Mac app follows the system's accent.
+    if (
+      !active ||
+      !accent ||
+      (accent.light.toLowerCase() === '#3a6bd6' && accent.dark.toLowerCase() === '#7fa4ff')
+    )
+      return
     const root = document.documentElement
-    const update = () => {
-      const dark = root.dataset.theme === 'dark'
-      root.style.setProperty('--accent', dark ? accent.dark : accent.light)
-      root.style.setProperty(
-        '--accent-strong',
-        `color-mix(in srgb, ${dark ? accent.dark : accent.light} 85%, ${dark ? 'white' : 'black'})`,
-      )
-      root.style.setProperty(
-        '--accent-subtle',
-        (dark ? accent.dark : accent.light).toLowerCase() === (dark ? '#7fa4ff' : '#3a6bd6')
-          ? dark
-            ? '#263252'
-            : '#e8eefc'
-          : `color-mix(in srgb, ${dark ? accent.dark : accent.light} 12%, var(--bg-content))`,
-      )
-    }
+    const update = () =>
+      root.style.setProperty('--accent', root.dataset.theme === 'dark' ? accent.dark : accent.light)
     update()
     const observer = new MutationObserver(update)
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
     return () => {
       observer.disconnect()
-      for (const key of ['--accent', '--accent-strong', '--accent-subtle'])
-        root.style.removeProperty(key)
+      root.style.removeProperty('--accent')
     }
   }, [profileData?.accent, preferences.theme, active])
   const choose = (next: string) =>
@@ -1112,24 +1101,21 @@ export function Conversation({
             {homeData?.entries
               .filter((item) => item.conversation_id !== connection.conversationId)
               .map((item) => (
-                <button
-                  className={appStyles.nav}
+                <SidebarItem
                   key={item.conversation_id}
-                  aria-current={
-                    view === 'chat' && item.conversation_id === conversation ? 'page' : undefined
-                  }
+                  icon={<MessageCircle size={16} />}
+                  selected={view === 'chat' && item.conversation_id === conversation}
                   onClick={() =>
                     requestNavigation(() => {
                       choose(item.conversation_id)
                     })
                   }
                 >
-                  <MessageCircle size={16} />
                   {t('conversation:privateChat', {
                     platform: item.platform.toUpperCase(),
                     name: item.display_name,
                   })}
-                </button>
+                </SidebarItem>
               ))}
           </>
         }
@@ -1212,7 +1198,7 @@ export function Conversation({
             <div className={styles.inspector} data-frost>
               <h3>{t('conversation:noFile')}</h3>
               <p>{t('conversation:noFileDescription')}</p>
-              <Button variant="plain" onClick={() => workspace.setView('files')}>
+              <Button onClick={() => workspace.setView('files')}>
                 {t('conversation:openFiles')}
               </Button>
             </div>
@@ -1220,7 +1206,7 @@ export function Conversation({
             <div className={styles.inspector} data-frost>
               <h3>{t('conversation:noWork')}</h3>
               <p>{t('conversation:noWorkDescription')}</p>
-              <Button variant="plain" onClick={() => workspace.setView('works')}>
+              <Button onClick={() => workspace.setView('works')}>
                 {t('conversation:openWorks')}
               </Button>
               {outbox.data
@@ -1301,7 +1287,7 @@ export function Conversation({
               />
             )
           ) : (
-            <EmptyState title={name}>{profile.error?.message ?? t('common:reading')}</EmptyState>
+            <EmptyState heading={name}>{profile.error?.message ?? t('common:reading')}</EmptyState>
           )
         ) : (
           <div
@@ -1369,19 +1355,16 @@ export function Conversation({
                       (connectionProblem
                         ? problemText(connectionProblem)
                         : t('conversation:connecting'))}
-                    <Button variant="plain" onClick={() => void reconnect()}>
-                      {t('conversation:reconnect')}
-                    </Button>
+                    <Button onClick={() => void reconnect()}>{t('conversation:reconnect')}</Button>
                     {(events.error || home.error || profile.error) && (
-                      <Button variant="plain" onClick={onPairAgain}>
-                        {t('conversation:pairAgain')}
-                      </Button>
+                      <Button onClick={onPairAgain}>{t('conversation:pairAgain')}</Button>
                     )}
                   </Banner>
                 )}
               {search !== null && (
                 <div className={styles.search}>
-                  <input
+                  <SearchField
+                    className={styles.searchField}
                     autoFocus
                     aria-label={t('conversation:search')}
                     value={search}
@@ -1390,9 +1373,7 @@ export function Conversation({
                       if (event.key === 'Escape') setSearch(null)
                     }}
                   />
-                  <Button variant="plain" onClick={() => setSearch(null)}>
-                    {t('common:action.done')}
-                  </Button>
+                  <Button onClick={() => setSearch(null)}>{t('common:action.done')}</Button>
                   <small>{t('conversation:searchScope')}</small>
                 </div>
               )}
@@ -1413,7 +1394,7 @@ export function Conversation({
               }}
             >
               {eventData?.has_more && (
-                <Button variant="plain" loading={loadingEarlier} onClick={() => void more()}>
+                <Button loading={loadingEarlier} onClick={() => void more()}>
                   {t('conversation:loadEarlier')}
                 </Button>
               )}
@@ -1692,7 +1673,6 @@ function Pending({ item, verify }: { item: Receipt; verify(): Promise<void> }) {
       <span>{label}</span>
       {item.state !== 'result' && !item.sending && (
         <Button
-          variant="plain"
           loading={busy}
           onClick={() => {
             setBusy(true)
@@ -1877,6 +1857,7 @@ export const Message = memo(function Message({
         {event && (
           <div className={styles.messageActions} data-message-actions>
             <IconButton
+              variant="borderless"
               label={t('conversation:copyMessage')}
               onClick={(click) => {
                 click.stopPropagation()
@@ -1886,6 +1867,7 @@ export const Message = memo(function Message({
               <Copy size={15} />
             </IconButton>
             <IconButton
+              variant="borderless"
               label={t('conversation:quoteReply')}
               onClick={(click) => {
                 click.stopPropagation()

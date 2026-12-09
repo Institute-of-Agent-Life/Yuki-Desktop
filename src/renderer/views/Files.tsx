@@ -3,7 +3,14 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Download, FolderOpen, Copy, ArrowUpRight, X } from 'lucide-react'
 import type { DiffRow } from '../../shared/diff'
 import type { ArtifactPage, ArtifactSource, CachedContent, Home } from '../../shared/api'
-import { Banner, Button, EmptyState, IconButton, Segmented } from '../components/Controls'
+import {
+  Banner,
+  Button,
+  Disclosure,
+  EmptyState,
+  IconButton,
+  Segmented,
+} from '../components/Controls'
 import { FileName, FileRow } from '../components/Content'
 import { unwrap } from '../queries/client'
 import { renderCode } from '../text/markdown'
@@ -166,9 +173,7 @@ export function Files({
         {page.error && (
           <Banner status="failed">
             {page.error.message}
-            <Button variant="plain" onClick={() => void page.refetch()}>
-              {t('common:action.retry')}
-            </Button>
+            <Button onClick={() => void page.refetch()}>{t('common:action.retry')}</Button>
           </Banner>
         )}
         {items.map((item, index) => (
@@ -201,16 +206,12 @@ export function Files({
           </Fragment>
         ))}
         {page.hasNextPage && (
-          <Button
-            variant="plain"
-            loading={page.isFetchingNextPage}
-            onClick={() => void page.fetchNextPage()}
-          >
+          <Button loading={page.isFetchingNextPage} onClick={() => void page.fetchNextPage()}>
             {t('files:earlier')}
           </Button>
         )}
         {!page.isPending && !page.error && !items.length && (
-          <EmptyState title={t('files:empty')}>{t('files:emptyDescription')}</EmptyState>
+          <EmptyState heading={t('files:empty')}>{t('files:emptyDescription')}</EmptyState>
         )}
       </section>
       <section className={styles.stage} aria-label={t('files:preview')} data-frost-children>
@@ -218,13 +219,11 @@ export function Files({
         {content.error && (
           <Banner status="failed">
             {content.error.message}
-            <Button variant="plain" onClick={() => void content.refetch()}>
-              {t('common:action.reload')}
-            </Button>
+            <Button onClick={() => void content.refetch()}>{t('common:action.reload')}</Button>
           </Banner>
         )}
         {!selected && (
-          <EmptyState title={t('files:selectOne')}>{t('files:selectDescription')}</EmptyState>
+          <EmptyState heading={t('files:selectOne')}>{t('files:selectDescription')}</EmptyState>
         )}
         {selected && content.isPending && <p role="status">{t('files:reading')}</p>}
         {selected && data && (
@@ -271,8 +270,7 @@ export function Files({
                 )}
               </div>
               <section className={styles.info} aria-label={t('files:info')}>
-                <details>
-                  <summary>{t('files:details')}</summary>
+                <Disclosure summary={t('files:details')}>
                   <p>
                     <span>{t('files:artifactId')}</span> <code>{selected.artifactId}</code>
                   </p>
@@ -286,10 +284,9 @@ export function Files({
                       ? (item.published_path ?? t('files:notProvided'))
                       : t('files:publishNotRead')}
                   </p>
-                </details>
+                </Disclosure>
                 <div className={styles.actions}>
                   <Button
-                    variant="plain"
                     disabled={!data.saved}
                     title={data.saved ? t('files:reveal') : t('files:saveFirst')}
                     onClick={() =>
@@ -313,8 +310,7 @@ export function Files({
                   </IconButton>
                 </div>
                 {!!item?.references.length && (
-                  <details>
-                    <summary>{t('files:sentMessages')}</summary>
+                  <Disclosure summary={t('files:sentMessages')}>
                     {item.references.map((ref) => (
                       <button
                         key={`${ref.ref.event_id}/${ref.ref.part_index}`}
@@ -324,10 +320,9 @@ export function Files({
                         {date(ref.created_at)} · {label(ref)}
                       </button>
                     ))}
-                  </details>
+                  </Disclosure>
                 )}
-                <details>
-                  <summary>{t('files:compareOther')}</summary>
+                <Disclosure summary={t('files:compareOther')}>
                   <p>{t('files:compareNote')}</p>
                   {items
                     .filter(
@@ -341,21 +336,20 @@ export function Files({
                           {other.name} · {date(other.created_at)} · {other.artifact_id} ·{' '}
                           {shortVersion(other.version)}
                         </span>
-                        <Button variant="plain" onClick={() => setComparison(source(other))}>
+                        <Button onClick={() => setComparison(source(other))}>
                           {t('files:compareThis')}
                         </Button>
                       </div>
                     ))}
                   {page.hasNextPage && (
                     <Button
-                      variant="plain"
                       loading={page.isFetchingNextPage}
                       onClick={() => void page.fetchNextPage()}
                     >
                       {t('files:earlier')}
                     </Button>
                   )}
-                </details>
+                </Disclosure>
               </section>
             </div>
           </>
@@ -399,9 +393,7 @@ export function ArtifactInspector({
             >
               {t('files:saveTo')}
             </Button>
-            <Button variant="plain" onClick={library}>
-              {t('files:viewInLibrary')}
-            </Button>
+            <Button onClick={library}>{t('files:viewInLibrary')}</Button>
           </div>
           <Content
             id={id}
@@ -409,12 +401,11 @@ export function ArtifactInspector({
             content={data}
             open={() => void act(window.yuki.client.openArtifact(id, source).then(unwrap))}
           />
-          <details>
-            <summary>{t('files:details')}</summary>
+          <Disclosure summary={t('files:details')}>
             <code title={source.version}>
               {source.artifactId} · {shortVersion(source.version)}
             </code>
-          </details>
+          </Disclosure>
         </>
       )}
     </div>
@@ -448,7 +439,6 @@ function Content({ id, content, open }: { id: string; content: CachedContent; op
         {problem && <Banner>{problem}</Banner>}
         <div className={styles.contentActions}>
           <Button
-            variant="plain"
             onClick={() =>
               void window.yuki.client
                 .copy(text)
@@ -481,7 +471,7 @@ function Content({ id, content, open }: { id: string; content: CachedContent; op
       </>
     )
   return (
-    <EmptyState title={t('files:openElsewhere')}>
+    <EmptyState heading={t('files:openElsewhere')}>
       {open && (
         <Button onClick={open}>
           <ArrowUpRight size={16} />

@@ -12,6 +12,7 @@ import { currentConnection, pairUI } from '../fixtures/backend'
 import { forwardProxy } from '../fixtures/forward-proxy'
 import { soulBackend } from '../fixtures/soul-backend'
 import { captureViewport, contentSize } from '../fixtures/visual'
+import { category } from '../fixtures/navigation'
 
 const timezone = 'Asia/Taipei'
 const fixtureContext = {
@@ -112,7 +113,7 @@ async function usage(page: Page) {
   await page.evaluate(() =>
     window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
   )
-  await page.getByRole('tab', { name: '模型', exact: true }).click()
+  await category(page, '模型').click()
   await page.getByRole('tab', { name: '用量', exact: true }).click()
 }
 const region = (page: Page) => page.getByRole('region', { name: '模型用量', exact: true })
@@ -267,7 +268,7 @@ test('model usage keeps original sources, ranges, same-sample cache and each Yuk
       await expect(total(page)).toHaveText('2.09 K')
       await captureViewport(app, page, test.info().outputPath(`model-usage-${width}.png`))
       const geometry = await region(page).evaluate((node) => {
-        const panel = node.closest('[role="tabpanel"]')!,
+        const panel = node.closest('#settings-panel')!,
           rect = node.getBoundingClientRect()
         return {
           width: innerWidth,
@@ -280,18 +281,18 @@ test('model usage keeps original sources, ranges, same-sample cache and each Yuk
           pixelRight: Math.round(rect.right * devicePixelRatio),
           panelWidth: panel.clientWidth,
           panelScrollWidth: panel.scrollWidth,
-          values: [...node.querySelectorAll('output, select, summary > div:last-of-type')].map(
-            (element) => {
-              const bounds = element.getBoundingClientRect()
-              return {
-                text: element.textContent,
-                left: bounds.left,
-                right: bounds.right,
-                pixelLeft: Math.round(bounds.left * devicePixelRatio),
-                pixelRight: Math.round(bounds.right * devicePixelRatio),
-              }
-            },
-          ),
+          values: [
+            ...node.querySelectorAll('output, select, summary > div > div:last-of-type'),
+          ].map((element) => {
+            const bounds = element.getBoundingClientRect()
+            return {
+              text: element.textContent,
+              left: bounds.left,
+              right: bounds.right,
+              pixelLeft: Math.round(bounds.left * devicePixelRatio),
+              pixelRight: Math.round(bounds.right * devicePixelRatio),
+            }
+          }),
           text: (node as HTMLElement).innerText,
         }
       })
@@ -474,7 +475,7 @@ test('ordinary people receive real model usage denial without loaded totals', as
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     await expect(page.getByText('只有 Yuki 的管理員可以修改模型設定')).toBeVisible()
     await expect(total(page)).toHaveCount(0)
     await page.screenshot({ path: test.info().outputPath('model-usage-ordinary.png') })

@@ -16,11 +16,13 @@ import { WorkCard, StepRow, middleTruncate } from '../components/Content'
 import {
   Banner,
   Button,
+  Disclosure,
   EmptyState,
   IconButton,
   Segmented,
   Sheet,
   StatusPill,
+  TextArea,
   type Status,
 } from '../components/Controls'
 import { hidesPrivateData, problemText, unwrap } from '../queries/client'
@@ -299,7 +301,6 @@ export function WorkList({
         <Banner status="failed">
           {failed.message}
           <Button
-            variant="plain"
             onClick={() => {
               void active.refetch()
               void ended.refetch()
@@ -315,7 +316,7 @@ export function WorkList({
         delegations.error.message !== failed?.message && (
           <Banner status="failed">
             {t('works:delegation.unreadable', { problem: delegations.error.message })}
-            <Button variant="plain" onClick={() => void delegations.refetch()}>
+            <Button onClick={() => void delegations.refetch()}>
               {t('works:delegation.reload')}
             </Button>
           </Banner>
@@ -367,20 +368,12 @@ export function WorkList({
         </section>
       )}
       {active.hasNextPage && (
-        <Button
-          variant="plain"
-          loading={active.isFetchingNextPage}
-          onClick={() => void active.fetchNextPage()}
-        >
+        <Button loading={active.isFetchingNextPage} onClick={() => void active.fetchNextPage()}>
           {t('works:moreActive')}
         </Button>
       )}
       {ended.hasNextPage && (
-        <Button
-          variant="plain"
-          loading={ended.isFetchingNextPage}
-          onClick={() => void ended.fetchNextPage()}
-        >
+        <Button loading={ended.isFetchingNextPage} onClick={() => void ended.fetchNextPage()}>
           {t('works:earlier')}
         </Button>
       )}
@@ -389,7 +382,7 @@ export function WorkList({
         !failed &&
         !activeWorks.length &&
         !endedWorks.length && (
-          <EmptyState title={t('works:empty')}>{t('works:emptyDescription')}</EmptyState>
+          <EmptyState heading={t('works:empty')}>{t('works:emptyDescription')}</EmptyState>
         )}
       <CancelWorkSheet id={id} work={cancel} close={() => setCancel(null)} />
     </div>
@@ -490,9 +483,7 @@ export function WorkDetail({
       {failure && (
         <Banner status="failed">
           {failure.message}
-          <Button variant="plain" onClick={refresh}>
-            {t('common:action.retry')}
-          </Button>
+          <Button onClick={refresh}>{t('common:action.retry')}</Button>
         </Banner>
       )}
       {data && (
@@ -546,11 +537,7 @@ export function WorkDetail({
               (data.help_requested ||
                 allSteps.some((step) =>
                   ['browser', 'computer'].includes(step.kind ?? step.category),
-                )) && (
-                <Button variant="plain" onClick={computer}>
-                  {t('works:viewOnComputer')}
-                </Button>
-              )}
+                )) && <Button onClick={computer}>{t('works:viewOnComputer')}</Button>}
             {allSteps.map((step) => (
               <div key={step.step_id}>
                 <StepRow
@@ -577,10 +564,7 @@ export function WorkDetail({
                       <SubtaskState id={id} workId={step.detail.subtask_id} open={open} />
                     )}
                     {step.detail.operation_id && (
-                      <Button
-                        variant="plain"
-                        onClick={() => setOperation(step.detail!.operation_id!)}
-                      >
+                      <Button onClick={() => setOperation(step.detail!.operation_id!)}>
                         {t('works:operation', { id: step.detail.operation_id })}
                       </Button>
                     )}
@@ -589,11 +573,7 @@ export function WorkDetail({
               </div>
             ))}
             {steps.hasNextPage && (
-              <Button
-                variant="plain"
-                loading={steps.isFetchingNextPage}
-                onClick={() => void steps.fetchNextPage()}
-              >
+              <Button loading={steps.isFetchingNextPage} onClick={() => void steps.fetchNextPage()}>
                 {t('works:moreSteps')}
               </Button>
             )}
@@ -605,7 +585,7 @@ export function WorkDetail({
             <section>
               <h3>{t('works:children')}</h3>
               {latest.children.map((child) => (
-                <Button key={child.work_id} variant="plain" onClick={() => open(child.work_id)}>
+                <Button key={child.work_id} onClick={() => open(child.work_id)}>
                   {child.goal} · {stateLabel(t, child.state)}
                 </Button>
               ))}
@@ -630,7 +610,7 @@ export function WorkDetail({
           {questionDrafts.error && (
             <Banner status="failed">
               {t('works:draftsUnreadable')}
-              <Button variant="plain" onClick={() => void questionDrafts.refetch()}>
+              <Button onClick={() => void questionDrafts.refetch()}>
                 {t('works:reloadDrafts')}
               </Button>
             </Banner>
@@ -655,8 +635,7 @@ export function WorkDetail({
               readOnly={terminal(data)}
             />
           )}
-          <details className={styles.secondary}>
-            <summary>{t('works:usage')}</summary>
+          <Disclosure className={styles.secondary} summary={t('works:usage')}>
             {t('works:usageModels', {
               used: data.budget.models,
               limit: data.budget.model_limit ?? t('works:unlimited'),
@@ -668,7 +647,7 @@ export function WorkDetail({
                   used: data.budget.tools,
                   limit: data.budget.tool_limit,
                 })}
-          </details>
+          </Disclosure>
           {(commands.data ?? [])
             .filter(
               (item) => item.command.workId === workId && (item.state !== 'result' || item.problem),
@@ -746,14 +725,12 @@ function RetainedAnswers({ drafts }: { drafts: WorkQuestionDraft[] }) {
           key={`${question.conversationId}/${question.eventId}`}
           data-question-event={question.eventId}
         >
-          <textarea
-            className={styles.inlineField}
+          <TextArea
             readOnly
             aria-label={t('works:unsentAnswer', { index: index + 1 })}
             value={text}
           />
           <Button
-            variant="plain"
             onClick={() =>
               void window.yuki.client
                 .copy(text)
@@ -821,14 +798,12 @@ function QuestionBox({
           }}
         />
       ) : (
-        <>
+        <div className={styles.questionActions}>
           <Button data-answer onClick={() => setAnswer(true)}>
             {t('works:reply')}
           </Button>
-          <Button variant="plain" onClick={() => replyInChat(work)}>
-            {t('works:answerInChat')}
-          </Button>
-        </>
+          <Button onClick={() => replyInChat(work)}>{t('works:answerInChat')}</Button>
+        </div>
       )}
     </div>
   )
@@ -863,7 +838,6 @@ export function WorkReply({
     [problem, setProblem] = useState(''),
     [sending, setSending] = useState(false),
     current = useRef('')
-  const input = useRef<HTMLTextAreaElement>(null)
   const edited = useRef(0)
   useEffect(() => {
     let active = true
@@ -884,12 +858,6 @@ export function WorkReply({
       active = false
     }
   }, [id, work.work_id, question?.conversationId, question?.eventId])
-  useEffect(() => {
-    if (inline && input.current) {
-      input.current.style.height = 'auto'
-      input.current.style.height = `${Math.max(28, input.current.scrollHeight + 2)}px`
-    }
-  }, [inline, draft])
   const update = (text: string) => {
     edited.current++
     current.current = text
@@ -946,10 +914,8 @@ export function WorkReply({
         <>
           {!question && <div className={styles.inputLabel}>{t('works:addition')}</div>}
           <div className={styles.inputRow}>
-            <textarea
-              ref={input}
+            <TextArea
               className={styles.inlineField}
-              rows={1}
               autoFocus={autoFocus}
               aria-label={
                 question ? t('works:answerQuestion') : t('works:addTo', { goal: work.goal })
@@ -1035,7 +1001,6 @@ function CommandStatus({ id, item }: { id: string; item: WorkCommandItem }) {
       {item.command.kind === 'input' && <p>{item.command.text}</p>}
       {item.state !== 'result' && (
         <Button
-          variant="plain"
           loading={busy}
           onClick={() => {
             setBusy(true)

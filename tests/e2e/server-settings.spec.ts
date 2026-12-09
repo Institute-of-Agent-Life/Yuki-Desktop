@@ -5,10 +5,11 @@ import { writeFile } from 'node:fs/promises'
 import { ledgerEvents, pairUI, waitForMainEnded, yukiFixture } from '../fixtures/backend'
 import { forwardProxy } from '../fixtures/forward-proxy'
 import type { Connection, Me, EventsPage, ProactiveRoute } from '../../src/shared/api'
+import { category } from '../fixtures/navigation'
 async function settings(page: Page) {
   await page.bringToFront()
   await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: '連線', exact: true }).click()
+  await category(page, '連線').click()
   await expect(
     page.getByRole('region', { name: '設定', exact: true }).getByText('已連線', { exact: true }),
   ).toBeVisible()
@@ -110,7 +111,7 @@ test('new server address proves real identity before bearer and resumes the orig
     const original = await connection(page)
     await settings(page)
     // One row names how this desktop reaches the Yuki; its one button opens the one dialog.
-    const way = page.locator('[data-settings-row]').filter({ hasText: '連線方式' })
+    const way = page.getByRole('group', { name: '連線方式', exact: true })
     await expect(way).toContainText(old.base)
     await expect(page.getByRole('button', { name: '更改連線方式…', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: '更改…', exact: true }).click()
@@ -210,7 +211,7 @@ test('new server address proves real identity before bearer and resumes the orig
 async function settingsWithoutWaiting(page: Page) {
   await page.bringToFront()
   await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: '連線', exact: true }).click()
+  await category(page, '連線').click()
 }
 
 test('two actual devices keep proactive route CAS and recover the original lost response after a cold App restart', async () => {

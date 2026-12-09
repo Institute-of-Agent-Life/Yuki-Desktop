@@ -29,11 +29,9 @@
   --bg-sidebar: #e6eaf0;
   --bg-elevated: #ffffff;
   /* Every field: its fill and its line (thinned over the window's frost). */
-  --field: var(--bg-elevated);
-  --field-line: var(--separator-strong);
   --fill-hover: rgba(20, 34, 64, 0.05);
   --fill-pressed: rgba(20, 34, 64, 0.09);
-  --fill-selected: rgba(58, 107, 214, 0.14);
+  --fill-selected: color-mix(in srgb, var(--accent) 14%, transparent);
   --fill-inactive: rgba(20, 34, 64, 0.07);
   --fill-code: rgba(20, 34, 64, 0.055);
   /* A grouped inset list's fill (settings, forms), and a plain control on it. */
@@ -53,10 +51,11 @@
   --separator: rgba(20, 30, 50, 0.1);
   --separator-strong: rgba(20, 30, 50, 0.17);
   --line: 1px;
-  --accent: #3a6bd6;
-  --accent-strong: #2c57b8;
-  --accent-subtle: #e8eefc;
-  --accent-on: #ffffff;
+  /* The accent is meniscus-glass's: the system's blue, the Mac's #007aff in both appearances; a
+     Yuki's own, chosen, laid on the root over it (Conversation). What is tinted with it follows. */
+  --accent-subtle: color-mix(in srgb, var(--accent) 12%, var(--bg-content));
+  /* A monogram's letter on a Yuki's own accent (Avatar). */
+  --avatar-ink: #ffffff;
   --status-running: #335fc4;
   --status-waiting: #8f5600;
   --status-done: #187334;
@@ -82,14 +81,11 @@
   --r-container-m: 22px;
   --r-container-l: 26px;
   /* A check box keeps the rounded square macOS draws: a capsule would read as a radio. */
-  --r-checkbox: 5px;
   --h-small: 20px;
   --h-regular: 24px;
   --h-large: 28px;
-  --h-xl: 36px;
   --space-1: 2px;
   --space-2: 4px;
-  --space-3: 6px;
   --space-4: 8px;
   --space-5: 12px;
   --space-6: 16px;
@@ -108,10 +104,6 @@
   --motion-pop: 240ms;
   --shadow-popover: 0 0 0 0.5px rgba(20, 30, 50, 0.12), 0 10px 28px rgba(16, 24, 40, 0.14);
   --shadow-sheet: 0 0 0 0.5px rgba(20, 30, 50, 0.12), 0 24px 60px rgba(16, 24, 40, 0.22);
-  /* A floating glass pane: its lit rim is its edge (iOS 26 draws no ring around it), so only
-     increased contrast draws one. */
-  --shadow-pane:
-    0 0 0 var(--line) var(--glass-hairline, transparent), 0 24px 60px rgba(16, 24, 40, 0.22);
   font-family: var(--font-ui);
   font-size: 13px;
   line-height: 18px;
@@ -126,20 +118,19 @@
   --fill-control: rgba(20, 34, 64, 0.065);
   --focus-ring: color-mix(in srgb, var(--accent) 45%, transparent);
   --mat-ground: rgba(229, 234, 242, 0.84);
-  --mat-sidebar: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.48));
-  /* The macOS sidebar floats as the Dock's glass, untinted. */
+  /* The sidebar is the Dock's glass, untinted; off macOS it is no glass, but its own colour. */
   --mat-sidebar-glass: transparent;
+  --mat-sidebar: var(--bg-sidebar);
   --mat-chrome: rgba(255, 255, 255, 0.66);
   --mat-sheet: rgba(255, 255, 255, 0.97);
   /* The Dock's glass carries no tint (materials.css); only without transparency is it filled. */
   --mat-glass: transparent;
   --mat-pane: transparent;
-  /* Glass that opens over the page (dialogs, the palette, menus): thicker, so the page's text
-     beneath cannot be read through its own. */
+  /* A dialog over the page: tinted, so the page's text beneath cannot be read through its own. */
   --mat-sheet-glass: rgb(255 255 255 / 0.5);
   --glass-blur: 2px;
   /* The bubbles' frost, blurred once (materials/backdrop.ts) as Apple's clear glass blurs a pane of
-     a one- or two-line bubble's size (materials/glass.ts: 0.24 × 42pt). */
+     a one- or two-line bubble's size (meniscus-glass: materials.ts, `macos.pane`: 0.24 × 42pt). */
   --bubble-blur: 10px;
   /* How much of the desktop shows through the window, 0–1 (the Transparency setting; App.tsx). The
      frost's washes below are today's at 0.7, thinner above it and thicker below. */
@@ -231,10 +222,6 @@
     0 6px 18px rgba(16, 24, 40, 0.08);
   --scrim: rgba(24, 30, 44, 0.16);
   --hl: rgba(255, 255, 255, 0.28);
-  --track: rgba(20, 34, 64, 0.14);
-  --toggle-off: rgba(20, 34, 64, 0.16);
-  /* The chosen segment: a raised pill of glass, a little lighter than what it lies on. */
-  --seg-thumb: rgb(255 255 255 / 0.24);
 }
 /*
  * The window's own corner, measured on the system: macOS 26 and later round an Electron window
@@ -291,7 +278,7 @@
   --bg-elevated: #26282e;
   --fill-hover: rgba(255, 255, 255, 0.06);
   --fill-pressed: rgba(255, 255, 255, 0.1);
-  --fill-selected: rgba(127, 164, 255, 0.18);
+  --fill-selected: color-mix(in srgb, var(--accent) 20%, transparent);
   --fill-inactive: rgba(255, 255, 255, 0.08);
   --fill-code: rgba(255, 255, 255, 0.07);
   --grouped: rgb(255 255 255 / 0.05);
@@ -305,10 +292,7 @@
   --text-disabled: #55585f;
   --separator: rgba(255, 255, 255, 0.1);
   --separator-strong: rgba(255, 255, 255, 0.18);
-  --accent: #7fa4ff;
-  --accent-strong: #a9c3ff;
-  --accent-subtle: #263252;
-  --accent-on: #0e1a33;
+  --avatar-ink: #0e1a33;
   --status-running: #7fa4ff;
   --status-waiting: #ffb340;
   --status-done: #4cd964;
@@ -317,13 +301,10 @@
   --status-offline: #a0a3ab;
   --shadow-popover: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 10px 30px rgba(0, 0, 0, 0.5);
   --shadow-sheet: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.58);
-  --shadow-pane:
-    0 0 0 var(--line) var(--glass-hairline, transparent), 0 24px 60px rgba(0, 0, 0, 0.58);
   --bg-raised: #212328;
   --bg-stage: #16181c;
   --fill-control: rgba(255, 255, 255, 0.09);
   --mat-ground: rgba(14, 15, 19, 0.88);
-  --mat-sidebar: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.05));
   --mat-chrome: rgba(46, 48, 55, 0.62);
   --mat-sheet: rgba(38, 40, 46, 0.97);
   --mat-sheet-glass: rgb(30 32 50 / 0.74);
@@ -344,14 +325,11 @@
     0 6px 18px rgba(0, 0, 0, 0.32);
   --scrim: rgba(0, 0, 0, 0.34);
   --hl: rgba(255, 255, 255, 0.16);
-  --track: rgba(255, 255, 255, 0.16);
-  --toggle-off: rgba(255, 255, 255, 0.18);
-  --seg-thumb: rgb(255 255 255 / 0.12);
 }
 /*
  * Transparent frost: the system material behind the window shows through every page, as in a
- * Finder sidebar. The window lays nothing over it, the sidebar barely anything; pages keep a thin
- * wash of their own colour, light or dark, and cards a little more.
+ * Finder sidebar. The window lays nothing over it, a sidebar that is not glass barely anything;
+ * pages keep a thin wash of their own colour, light or dark, and cards a little more.
  */
 :root:is([data-material='vibrancy'], [data-material='mica']) {
   background: transparent;
@@ -365,12 +343,10 @@
   --wash-pane: max(0%, 100% - 75% * var(--window-transparency) / 0.7);
   --bg-raised: rgb(255 255 255 / 0.4);
   --bg-stage: rgb(20 30 50 / 0.03);
-  --field: rgb(255 255 255 / 0.55);
 }
 :root:is([data-material='vibrancy'], [data-material='mica'])[data-theme='dark'] {
   --bg-raised: rgb(255 255 255 / 0.05);
   --bg-stage: rgb(0 0 0 / 0.1);
-  --field: rgb(255 255 255 / 0.07);
 }
 :root[data-contrast='true'] {
   --focus-ring: var(--accent);
@@ -413,131 +389,14 @@ select {
   font: inherit;
   color: inherit;
 }
-/*
- * One field, one check box and one disclosure everywhere (液态玻璃组件统一 §2.1.1). They weigh
- * nothing (:where), so a field drawn otherwise on purpose, like the composer's, keeps its look.
- */
-:where(
-  select,
-  textarea,
-  input:not([type]),
-  input[type='text'],
-  input[type='url'],
-  input[type='password'],
-  input[type='number'],
-  input[type='search'],
-  input[type='email']
-) {
-  min-height: var(--h-regular);
-  padding: var(--space-1) var(--space-5);
-  border: var(--line) solid var(--field-line);
-  border-radius: var(--r-capsule);
-  background: var(--field);
-}
-/* A field of several lines is a container, its corner a little rounder than the rows around it. */
-:where(textarea) {
-  border-radius: var(--r-container-s);
-}
-/* A select is a small piece of glass, as a button is (Controls.module.css): the Dock's colour over
-   2pt of blur, its edge the field's hairline. Inside other glass it is drawn on that glass with a
-   quiet fill, and without transparency it is a field of the theme. */
-select {
-  background: transparent;
-  backdrop-filter: blur(var(--glass-blur)) var(--glass-native) var(--seal,);
-}
-[data-glass] select {
-  background: var(--fill-control);
-  backdrop-filter: none;
-}
-:root[data-opaque='true'] select {
-  background: var(--field);
-  backdrop-filter: none;
-}
-/* One line of text is a regular control's height on every platform, whatever its font's metrics. */
-:where(
-  select,
-  input:not([type]),
-  input[type='text'],
-  input[type='url'],
-  input[type='password'],
-  input[type='number'],
-  input[type='search'],
-  input[type='email']
-) {
-  height: var(--h-regular);
-}
-:where(input[type='checkbox']) {
-  appearance: none;
-  display: inline-grid;
-  place-content: center;
-  flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  margin: 0 6px 0 0;
-  vertical-align: -3px;
-  border: var(--line) solid var(--field-line);
-  border-radius: var(--r-checkbox);
-  background: var(--field);
-  transition: background var(--motion-fast) var(--ease-standard);
-}
-:where(input[type='checkbox']:checked) {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-/* The tick springs in as it is checked. */
-:where(input[type='checkbox'])::before {
-  content: '';
-  width: 8px;
-  height: 4px;
-  border-left: 2px solid var(--accent-on);
-  border-bottom: 2px solid var(--accent-on);
-  rotate: -45deg;
-  translate: 0 -1px;
-  scale: 0;
-  transition: scale var(--motion-pop) var(--ease-pop);
-}
-:where(input[type='checkbox']:checked)::before {
-  scale: 1;
-}
-@media (forced-colors: active) {
-  :where(input[type='checkbox']) {
-    appearance: auto;
-  }
-}
-:where(summary) {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  list-style: none;
-  cursor: pointer;
-}
-:where(summary)::-webkit-details-marker {
-  display: none;
-}
-/* Opened by the same arrow, turning down as it opens. A row that opens (a usage group) keeps
-   the arrow at its end instead. */
-:where(summary)::before {
-  content: '';
-  flex-shrink: 0;
-  width: 5px;
-  height: 5px;
-  margin: 0 2px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  rotate: -45deg;
-  transition: rotate var(--motion-fast) var(--ease-standard);
-}
-:where(details[open] > summary)::before {
-  rotate: 45deg;
-}
-:where([data-disclosure='row'] > summary)::before {
-  content: none;
-}
 button {
   cursor: pointer;
 }
 button:disabled {
   cursor: default;
+}
+/* The app's own plain buttons; meniscus-glass's draw their own hover, press and disabled ink. */
+button:not([class*='meniscus-glass-']):disabled {
   opacity: 0.4;
 }
 button,
@@ -562,10 +421,10 @@ button {
   border: 0;
   background: none;
 }
-button:hover {
+button:not([class*='meniscus-glass-']):hover {
   background: var(--fill-hover);
 }
-button:active {
+button:not([class*='meniscus-glass-']):active {
   background: var(--fill-pressed);
 }
 a {

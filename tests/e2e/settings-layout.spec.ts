@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { activeCharacterName } from '../fixtures/active-character'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
-import { sidebar } from '../fixtures/navigation'
+import { sidebar, category } from '../fixtures/navigation'
 import { captureViewport, contentSize, workspaceSizes } from '../fixtures/visual'
 
 test('settings have one navigation column and keep the selected category across actual Yuki switches', async () => {
@@ -18,7 +18,7 @@ test('settings have one navigation column and keep the selected category across 
     await pairUI(page, first.base, await first.code())
     const firstConnection = await currentConnection(page)
     await page.keyboard.press('ControlOrMeta+,')
-    await page.getByRole('tab', { name: '外觀', exact: true }).click()
+    await category(page, '外觀').click()
     const reducedMotion = page.getByRole('switch', { name: '減少動態', exact: true })
     if ((await reducedMotion.getAttribute('aria-checked')) !== 'true') await reducedMotion.click()
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
@@ -53,9 +53,9 @@ test('settings have one navigation column and keep the selected category across 
               name: button.getAttribute('aria-label') ?? button.textContent?.trim(),
               current: button.getAttribute('aria-current'),
             })),
-            groups: [...nav.children]
-              .filter((element) => String(element.className).includes('group'))
-              .map((element) => element.textContent?.trim()),
+            groups: [...nav.querySelectorAll('[role="group"] > :first-child')].map((heading) =>
+              heading.textContent?.trim(),
+            ),
             trigger: {
               name: description.querySelector('strong')!.textContent,
               status: description.querySelector('small')!.textContent,
@@ -109,15 +109,17 @@ test('settings have one navigation column and keep the selected category across 
     for (const [width, height] of workspaceSizes) {
       const viewportMethod = await contentSize(app, page, width, height)
       await page.keyboard.press('ControlOrMeta+,')
-      const tabs = page.getByRole('tablist', { name: '設定分類', exact: true })
+      const tabs = page.getByRole('navigation', { name: '設定分類', exact: true })
       await expect(tabs).toBeVisible()
       await expect(page.getByRole('navigation', { name: '主要導覽', exact: true })).toBeHidden()
       await expect(page.locator('section[aria-label="設定"] > header > strong')).toHaveText('設定')
-      await expect(tabs.getByRole('tab')).toHaveText(categories.map(([, label]) => label))
+      await expect(tabs.locator('button:not([aria-haspopup])')).toHaveText(
+        categories.map(([, label]) => label),
+      )
       for (const [id, label] of categories) {
-        const selected = tabs.getByRole('tab', { name: label, exact: true })
+        const selected = category(page, label)
         await selected.click()
-        await expect(selected).toHaveAttribute('aria-selected', 'true')
+        await expect(selected).toHaveAttribute('aria-current', 'page')
         const heading = page.getByRole('heading', {
           name: id === 'connection' ? `${secondName} 的連線` : label,
           exact: true,
@@ -137,24 +139,6 @@ test('settings have one navigation column and keep the selected category across 
           ),
         )
         await expect(heading).toBeInViewport()
-        await expect
-          .poll(() =>
-            tabs.evaluate((nav) => {
-              const pill = nav
-                .querySelector(':scope > span[aria-hidden="true"]')!
-                .getBoundingClientRect()
-              const tab = nav
-                .querySelector('[role="tab"][aria-selected="true"]')!
-                .getBoundingClientRect()
-              return Math.max(
-                Math.abs(pill.x - tab.x),
-                Math.abs(pill.y - tab.y),
-                Math.abs(pill.width - tab.width),
-                Math.abs(pill.height - tab.height),
-              )
-            }),
-          )
-          .toBeLessThanOrEqual(1)
         await captureViewport(
           app,
           page,
@@ -165,11 +149,13 @@ test('settings have one navigation column and keep the selected category across 
         requested: { width, height },
         viewportMethod,
         ...(await tabs.evaluate((nav) => ({
-          tabs: [...nav.querySelectorAll<HTMLElement>('[role="tab"]')].map((tab) => ({
-            id: tab.id,
-            text: tab.textContent?.trim(),
-            group: tab.parentElement?.querySelector('div')?.textContent?.trim() ?? '',
-          })),
+          tabs: [...nav.querySelectorAll<HTMLElement>('button:not([aria-haspopup])')].map(
+            (tab) => ({
+              text: tab.textContent?.trim(),
+              current: tab.getAttribute('aria-current'),
+              group: tab.closest('[role="group"]')?.firstElementChild?.textContent?.trim() ?? '',
+            }),
+          ),
           pane: (() => {
             const box = document.getElementById('settings-panel')!.getBoundingClientRect()
             return { x: box.x, y: box.y, width: box.width, height: box.height }
@@ -179,24 +165,24 @@ test('settings have one navigation column and keep the selected category across 
       await page.getByRole('button', { name: '返回', exact: true }).click()
     }
     await page.keyboard.press('ControlOrMeta+,')
-    const connectionTab = page.getByRole('tab', { name: '連線', exact: true })
+    const connectionTab = category(page, '連線')
     await connectionTab.click()
     await page.getByRole('button', { name: '切換 Yuki', exact: true }).click()
     await page.getByRole('menuitemradio').filter({ hasText: firstConnection.name }).click()
-    await expect(page.getByRole('tablist', { name: '設定分類', exact: true })).toBeVisible()
-    await expect(connectionTab).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('navigation', { name: '設定分類', exact: true })).toBeVisible()
+    await expect(connectionTab).toHaveAttribute('aria-current', 'page')
     await expect(
       page.getByRole('heading', { name: `${firstConnection.name} 的連線`, exact: true }),
     ).toBeVisible()
     await page.getByRole('button', { name: '切換 Yuki', exact: true }).click()
     await page.getByRole('menuitemradio').filter({ hasText: secondName }).click()
-    await expect(connectionTab).toHaveAttribute('aria-selected', 'true')
+    await expect(connectionTab).toHaveAttribute('aria-current', 'page')
     await expect(
       page.getByRole('heading', { name: `${secondName} 的連線`, exact: true }),
     ).toBeVisible()
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await page.keyboard.press('ControlOrMeta+,')
-    await expect(connectionTab).toHaveAttribute('aria-selected', 'true')
+    await expect(connectionTab).toHaveAttribute('aria-current', 'page')
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await page.keyboard.press('ControlOrMeta+1')
     const composer = page.getByRole('textbox', {
@@ -206,7 +192,7 @@ test('settings have one navigation column and keep the selected category across 
     const draft = '切換分類與全窗口設定後仍保留的草稿'
     await composer.fill(draft)
     await page.keyboard.press('ControlOrMeta+,')
-    await expect(connectionTab).toHaveAttribute('aria-selected', 'true')
+    await expect(connectionTab).toHaveAttribute('aria-current', 'page')
     await page.getByRole('button', { name: '返回', exact: true }).click()
     await expect(composer).toHaveValue(draft)
     await writeFile(

@@ -248,7 +248,9 @@ test('clear lenses bend the backdrop and a sent message rises from the composer 
 
   const motion = () => page.evaluate(() => (window as unknown as GlassWindow).glassMotion)
   expect(await motion()).toEqual([])
-  const field = (await page.locator('[data-region="composer"]').boundingBox())!
+  const field = (await page
+    .locator('[data-region="composer"] > [data-glass="field"]')
+    .boundingBox())!
   const outgoing = await filmEntry(page, '[data-message-request]', () => send.click())
   await expect(draft).toHaveValue('')
   expect(await motion()).toHaveLength(1)
@@ -362,7 +364,7 @@ test('the floating composer lets the conversation backdrop through in both theme
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openConversation(page)
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   const draft = composer.getByRole('textbox')
   const backgroundOpacity = () =>
     composer.evaluate((element) => {
@@ -403,7 +405,7 @@ test('narrow details return to the same draft and reading position with reduced 
   })
   const draft = page.getByRole('textbox', { name: '和 Yuki 說點什麼', exact: true })
   const log = page.getByRole('log', { name: '對話訊息' })
-  const composer = page.locator('[data-region="composer"]')
+  const composer = page.locator('[data-region="composer"] > [data-glass="field"]')
   expect((await composer.boundingBox())!.height).toBeLessThan(68)
   await draft.fill('返回後繼續寫這段草稿')
   const work = page.getByRole('button', { name: '查看詳情', exact: true }).first()

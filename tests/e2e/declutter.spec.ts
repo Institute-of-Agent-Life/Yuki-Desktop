@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
-import { navigate } from '../fixtures/navigation'
+import { navigate, category } from '../fixtures/navigation'
 
 test('long work titles leave each factual status on one line without overflowing', async ({
   page,
@@ -200,7 +200,7 @@ test('editing a model keeps its original profile parameters key and server-only 
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     await expect(page.getByText('pro-existing-16k', { exact: true })).toHaveCount(0)
     await expect(
       page.getByRole('button', { name: /^編輯 fixture-chat-a ·.*輸出 16,384 tokens/ }),

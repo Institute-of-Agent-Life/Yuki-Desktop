@@ -1,3 +1,4 @@
+import { category } from '../fixtures/navigation'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pairUI, yukiFixture } from '../fixtures/backend'
@@ -11,11 +12,19 @@ import { picture } from '../fixtures/pictures'
  * even fill: with its ink hidden its face is flat (a spread of a level or less) where what lies
  * behind it there (measured with it hidden) varies (a spread of at least 12 levels: the small
  * glass's lens and blur can smooth a spread of 6–8 down to 1–3); or, over what varies little
- * (content's frost), its face is flat and 60 levels or more from what lies behind (the glass's own
- * tone, and a tint laid through it, move it at most about 45). A toggle's
- * knob is the system's own white and is not counted. Where the window is opaque (no picture is
- * shown) the scan does not apply. Without GPU compositing a frosted content row itself is an
- * opaque fill. Controls over that row are still checked wherever the background varies.
+ * (content's frost), its face is flat and 60 levels or more both from what lies behind (a control
+ * with no fill of its own shows that) and from the tone the Mac's button glass takes over it
+ * (meniscus-glass 0.2.0's, fitted to macOS 27 in scripts/native-ab: light 139.7 + 0.44·Y, dark
+ * 76.9 + 0.473·Y, which lifts a dark frost 80 levels and more; a tint laid through it moves it at
+ * most about 45). The selected row of a sidebar is held to the same, and is meniscus-glass 0.2.2's
+ * neutral fill on the sidebar's glass (the look chosen for the Mac, docs/controls.md:
+ * `--fill-selected-neutral`, black at 0.25 in the light and white at 0.25 in the dark, as distinct
+ * as iOS's list selection over a host's picture; its label semibold): it fails when its fill or
+ * weight is another, or when what lies behind it is not moved that share of the way toward black
+ * or white (within 40%: read through the window's screenshot).
+ * A toggle's knob is the system's own white and is not counted. Where the window is opaque (no
+ * picture is shown) the scan does not apply. Without GPU compositing a frosted content row itself
+ * is an opaque fill. Controls over that row are still checked wherever the background varies.
  */
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
@@ -29,7 +38,7 @@ const controls =
   'button:not([role="switch"]), [role="button"], select, [role="tab"][aria-selected="true"], [role="radio"][aria-checked="true"], [data-glass="segment"]'
 
 /** The controls in sight whose face is an even coat over a backdrop that varies. */
-async function coats(page: Page, name: string) {
+async function coats(page: Page, name: string, theme: 'light' | 'dark') {
   await page.waitForTimeout(700)
   const found = await page.evaluate((selector) => {
     const list = [...document.querySelectorAll<HTMLElement>(selector)].filter((node) => {
@@ -52,6 +61,9 @@ async function coats(page: Page, name: string) {
         radius = Math.min(parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0, r.height / 2)
       return {
         index,
+        current: node.matches('nav [aria-current="page"]'),
+        fill: getComputedStyle(node).backgroundColor,
+        weight: getComputedStyle(node).fontWeight,
         isFrost: node.matches(
           '[data-frost], [data-frost-children] > :not([data-frost-children], [data-glass], dialog, [popover])',
         ),
@@ -146,27 +158,51 @@ async function coats(page: Page, name: string) {
             face: Math.round(own.spread),
             behind: Math.round(under.spread),
             shift: Math.round(own.mean - under.mean),
+            mean: Math.round(own.mean),
+            level: Math.round(under.mean),
           },
         ]
       })
     },
     { face, behind, found },
   )
+  // The Mac's button glass over what lies behind it, at level Y: meniscus-glass 0.2.0's tone,
+  // fitted to macOS 27 (docs/controls.md, `control`; scripts/native-ab).
+  const tone = (level: number) => (theme === 'light' ? 139.7 + 0.44 * level : 76.9 + 0.473 * level)
   const flat = result.filter(
     (control) =>
       control.face <= 1 &&
       (control.fallbackFrost
         ? control.behind >= 12 && !control.isFrost
-        : control.behind >= 12 || Math.abs(control.shift) >= 60),
+        : control.behind >= 12 ||
+          (Math.abs(control.shift) >= 60 && Math.abs(control.mean - tone(control.level)) >= 60)),
   )
-  evidence[name] = { measured: result.length, controls: result, flat }
-  return flat.map((control) => `${name}: ${control.tag} "${control.label}" (${control.className})`)
+  // A sidebar's selected row: the neutral fill, laid on what lies behind it.
+  const [fill, share] =
+    theme === 'light' ? ['rgba(0, 0, 0, 0.25)', 0.25] : ['rgba(255, 255, 255, 0.25)', 0.25]
+  const toward = (control: (typeof result)[number]) =>
+    theme === 'light' ? -control.shift / control.level : control.shift / (255 - control.level)
+  const rows = result.filter(
+    (control) =>
+      control.current &&
+      (control.fill !== fill ||
+        control.weight !== '600' ||
+        Math.abs(toward(control) - share) > share * 0.4),
+  )
+  evidence[name] = { measured: result.length, controls: result, flat, rows }
+  return [
+    ...flat.map((control) => `${name}: ${control.tag} "${control.label}" (${control.className})`),
+    ...rows.map(
+      (control) =>
+        `${name}: the selected row "${control.label}" is not the neutral fill (${control.fill}, ${control.weight}, ${toward(control).toFixed(3)})`,
+    ),
+  ]
 }
 
 async function nav(page: Page, label: string | RegExp) {
   if (await page.locator('#settings-panel').count())
     await page.getByRole('button', { name: '返回', exact: true }).click()
-  const toggle = page.locator('[data-region="toolbar"] [data-toggle="sidebar"]')
+  const toggle = page.locator('[data-region="toolbar"] [aria-controls]')
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
   await page
     .locator('[data-region="sidebar"]')
@@ -176,7 +212,7 @@ async function nav(page: Page, label: string | RegExp) {
 }
 async function settings(page: Page, tab: string) {
   if (!(await page.locator('#settings-panel').count())) await page.keyboard.press('ControlOrMeta+,')
-  await page.getByRole('tab', { name: tab, exact: true }).click()
+  await category(page, tab).click()
 }
 
 async function choose(app: ElectronApplication, page: Page) {
@@ -208,7 +244,7 @@ test('every control is glass over a picture of ones own, on every page and popup
       await page.evaluate((theme) => window.yuki.preferences({ theme }), theme)
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
       const scan = async (name: string) => {
-        flat.push(...(await coats(page, `${name} ${theme}`)))
+        flat.push(...(await coats(page, `${name} ${theme}`, theme)))
         await page.screenshot({ path: test.info().outputPath(`${name}-${theme}.png`) })
       }
       for (const tab of ['一般', '外觀', '通知', '更新', '連線', '平台', '裝置', '這台電腦']) {

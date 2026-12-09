@@ -135,7 +135,6 @@ export function VoiceRecorder({
         </>
       )}
       <Button
-        variant="plain"
         onClick={() => {
           canceled.current = true
           cancel()

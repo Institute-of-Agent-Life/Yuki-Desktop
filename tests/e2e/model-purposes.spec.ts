@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
+import { category } from '../fixtures/navigation'
 
 test('semantic observation uses provider metadata and preserves explicit route selection', async () => {
   test.setTimeout(120000)
@@ -16,7 +17,7 @@ test('semantic observation uses provider metadata and preserves explicit route s
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     await page.getByRole('tab', { name: '用途', exact: true }).click()
     await page.getByRole('button', { name: '新增判斷連接', exact: true }).click()
     const sheet = page.getByRole('dialog', { name: '參與判斷連接', exact: true })
@@ -35,7 +36,9 @@ test('semantic observation uses provider metadata and preserves explicit route s
     expect(saved.ok && saved.value.valid && saved.value.saved_semantic_keys).toContain(
       'fixturesemantic',
     )
-    await page.getByLabel('判斷連接', { exact: true }).selectOption('fixturesemantic')
+    await page
+      .getByRole('combobox', { name: '判斷連接', exact: true })
+      .selectOption('fixturesemantic')
     await expect
       .poll(async () => {
         const bundle = await read()
@@ -116,10 +119,10 @@ test('model purposes save original routes embedding confirmation and auxiliary e
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
-    await page.getByRole('tab', { name: '模型', exact: true }).click()
+    await category(page, '模型').click()
     await page.getByRole('tab', { name: '用途', exact: true }).click()
     await expect(page.getByRole('heading', { name: '模型用途', exact: true })).toBeVisible()
-    const route = page.getByLabel('記憶擷取', { exact: true })
+    const route = page.getByRole('combobox', { name: '記憶擷取', exact: true })
     await writeFile(
       test.info().outputPath('model-purposes-entry.json'),
       JSON.stringify({ memoryExtraction: await route.count() }),
@@ -185,7 +188,7 @@ test('model purposes save original routes embedding confirmation and auxiliary e
       model: 'fixture-embedding',
       dimensions: 3,
     })
-    const vision = page.getByLabel('圖片理解', { exact: true })
+    const vision = page.getByRole('combobox', { name: '圖片理解', exact: true })
     await expect(vision.locator('option[value="fixture-responses"]')).toHaveCount(0)
     await vision.selectOption('fixture-image')
     await expect
@@ -194,7 +197,9 @@ test('model purposes save original routes embedding confirmation and auxiliary e
         return result.ok && result.value.valid && result.value.document.vision?.enabled
       })
       .toBe(true)
-    await page.getByLabel('語音轉文字', { exact: true }).selectOption('fixture-image')
+    await page
+      .getByRole('combobox', { name: '語音轉文字', exact: true })
+      .selectOption('fixture-image')
     await expect
       .poll(async () => {
         const result = await read()
@@ -208,7 +213,7 @@ test('model purposes save original routes embedding confirmation and auxiliary e
         return result.ok && result.value.valid && result.value.document.vision?.enabled
       })
       .toBe(false)
-    await page.getByLabel('語音轉文字', { exact: true }).selectOption('none')
+    await page.getByRole('combobox', { name: '語音轉文字', exact: true }).selectOption('none')
     await expect
       .poll(async () => {
         const result = await read()
@@ -216,9 +221,13 @@ test('model purposes save original routes embedding confirmation and auxiliary e
       })
       .toBe(false)
     await page.getByRole('radio', { name: 'Tavily', exact: true }).click()
-    await page.getByLabel('Tavily 金鑰', { exact: true }).fill(state.model_upstream_key)
+    // The Tavily key's row is named as its field is; the field is the one within it.
+    const tavilyKey = page
+      .getByRole('group', { name: 'Tavily 金鑰', exact: true })
+      .getByLabel('Tavily 金鑰', { exact: true })
+    await tavilyKey.fill(state.model_upstream_key)
     await page.getByRole('button', { name: '儲存 Tavily 金鑰', exact: true }).click()
-    await expect(page.getByLabel('Tavily 金鑰', { exact: true })).toHaveValue('')
+    await expect(tavilyKey).toHaveValue('')
     const searchBoth = await read()
     expect(searchBoth.ok && searchBoth.value.valid && searchBoth.value.document.search?.mode).toBe(
       'both',
@@ -230,9 +239,9 @@ test('model purposes save original routes embedding confirmation and auxiliary e
         return result.ok && result.value.valid && result.value.document.search?.mode
       })
       .toBe('tavily')
-    await page.getByLabel('Tavily 金鑰', { exact: true }).fill('fixture-tavily-replacement')
+    await tavilyKey.fill('fixture-tavily-replacement')
     await page.getByRole('button', { name: '儲存 Tavily 金鑰', exact: true }).click()
-    await expect(page.getByLabel('Tavily 金鑰', { exact: true })).toHaveValue('')
+    await expect(tavilyKey).toHaveValue('')
     const searchTavily = await read()
     expect(
       searchTavily.ok && searchTavily.value.valid && searchTavily.value.document.search?.mode,
@@ -244,9 +253,9 @@ test('model purposes save original routes embedding confirmation and auxiliary e
         return result.ok && result.value.valid && result.value.document.search?.mode
       })
       .toBe('disabled')
-    await page.getByLabel('Tavily 金鑰', { exact: true }).fill('fixture-tavily-disabled')
+    await tavilyKey.fill('fixture-tavily-disabled')
     await page.getByRole('button', { name: '儲存 Tavily 金鑰', exact: true }).click()
-    await expect(page.getByLabel('Tavily 金鑰', { exact: true })).toHaveValue('')
+    await expect(tavilyKey).toHaveValue('')
     const after = await read()
     expect(after.ok && after.value.valid && after.value.saved_connection_keys).toContain('search')
     expect(after.ok && after.value.valid && after.value.document.search?.mode).toBe('disabled')
