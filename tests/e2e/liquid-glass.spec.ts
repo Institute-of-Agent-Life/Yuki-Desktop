@@ -169,7 +169,12 @@ test("dialogs are the window's face, the command palette and controls share the 
         return {
           backdrop,
           blur: backdrop.match(/blur\(([\d.]+px)\)/)?.[1] ?? null,
-          bends: filter?.querySelectorAll('feDisplacementMap').length ?? 0,
+          // One bend per map, however many strips it is worked out in (dock-glass.ts).
+          bends: new Set(
+            [...(filter?.querySelectorAll('feDisplacementMap') ?? [])].map((node) =>
+              node.getAttribute('in2'),
+            ),
+          ).size,
           gain: Number(filter?.querySelector('[result="toned"]')?.getAttribute('k3')),
         }
       })

@@ -3,7 +3,9 @@ import type { Locator } from '@playwright/test'
 /*
  * What a glass's filter is made of (meniscus-glass: materials.ts, the macOS Dock's glass): its blur, its
  * bends, its colour, and its rim's added levels, read off the map (held in alpha as 128 + levels)
- * at the top's outermost pixel and 3pt in.
+ * at the top's outermost pixel and 3pt in. A bend is one map's: meniscus-glass 0.2.2 works each
+ * out in four strips, one along each side (chain.ts, docs/design.md §1), so the bends are counted
+ * by the maps they read (`in2`).
  */
 export interface DockGlass {
   backdrop: string
@@ -49,7 +51,11 @@ export function dockGlass(pane: Locator): Promise<DockGlass> {
     return {
       backdrop,
       blur: backdrop.match(/blur\(([\d.]+px)\)/)?.[1] ?? null,
-      bends: filter?.querySelectorAll('feDisplacementMap').length ?? 0,
+      bends: new Set(
+        [...(filter?.querySelectorAll('feDisplacementMap') ?? [])].map((node) =>
+          node.getAttribute('in2'),
+        ),
+      ).size,
       gain: filter ? Number(filter.querySelector('[result="toned"]')!.getAttribute('k3')) : null,
       rim,
       tint: style.backgroundColor,

@@ -110,15 +110,18 @@ test('floating panes blur before they bend, never disperse, and draw no ring', a
   const bends = await composer.evaluate((element) => {
     const id = getComputedStyle(element).backdropFilter.match(/#([^")]+)/)![1]!
     const filter = document.getElementById(id)!
+    const maps = [...filter.querySelectorAll('feDisplacementMap')]
     return {
-      scales: [...filter.querySelectorAll('feDisplacementMap')].map((map) =>
-        Number(map.getAttribute('scale')),
-      ),
+      maps: [...new Set(maps.map((map) => map.getAttribute('in2')))],
+      scales: maps.map((map) => Number(map.getAttribute('scale'))),
     }
   })
   evidence.composerBends = bends
-  // The bevel's bend alone (the Dock shows no wobble), so no colour is parted.
-  expect(bends.scales).toHaveLength(1)
+  // The bevel's bend alone (the Dock shows no wobble), so no colour is parted: one map, read at
+  // one strength by each of its strips (meniscus-glass 0.2.2 bends only along the four sides:
+  // chain.ts, docs/design.md §1).
+  expect(bends.maps).toEqual(['bevel'])
+  expect(new Set(bends.scales).size).toBe(1)
   // 3: the rim shapes the glass: no ring or shadow lies around it, light or dark (the Dock draws
   // none); increased contrast draws its own edge instead.
   const edge = () =>

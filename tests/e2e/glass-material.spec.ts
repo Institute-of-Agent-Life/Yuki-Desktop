@@ -131,10 +131,10 @@ async function expectFinalGlass(
   // 1: blurred first, then bent, then given the Dock's colour, then lit.
   expect(filter.backdrop).toMatch(new RegExp(`^blur\\(${blur}\\) url\\(`))
   const primitives = filter.primitives
-  // 3: no dispersion: one bend, reading the map put together from its across and down.
+  // 3: no dispersion: one bend, reading the map put together from its across and down (worked
+  // out in four strips, one along each side: meniscus-glass 0.2.2's chain.ts, docs/design.md §1).
   const bends = primitives.filter((node) => node.name === 'feDisplacementMap')
-  expect(bends.length).toBe(1)
-  expect(bends[0]!.in2).toBe('bevel')
+  expect([...new Set(bends.map((node) => node.in2))]).toEqual(['bevel'])
   // 2: the glass's colour after the bend: each channel tone(Y) + g·(C − Y), the curve less g·Y in
   // a table on the luminance. Then the rim (dock.ts): mixed toward black by the map's share kept,
   // and its levels added.

@@ -16,11 +16,12 @@ import { picture } from '../fixtures/pictures'
  * with no fill of its own shows that) and from the tone the Mac's button glass takes over it
  * (meniscus-glass 0.2.0's, fitted to macOS 27 in scripts/native-ab: light 139.7 + 0.44·Y, dark
  * 76.9 + 0.473·Y, which lifts a dark frost 80 levels and more; a tint laid through it moves it at
- * most about 45). The selected row of a sidebar is held to the same, and is meniscus-glass 0.2.1's
+ * most about 45). The selected row of a sidebar is held to the same, and is meniscus-glass 0.2.2's
  * neutral fill on the sidebar's glass (the look chosen for the Mac, docs/controls.md:
- * `--fill-selected-neutral`, black at 0.08 in the light and white at 0.16 in the dark, its label
- * semibold): it fails when its fill or weight is another, or when what lies behind it is not moved
- * that share of the way toward black or white (within 40%: read through the window's screenshot).
+ * `--fill-selected-neutral`, black at 0.25 in the light and white at 0.25 in the dark, as distinct
+ * as iOS's list selection over a host's picture; its label semibold): it fails when its fill or
+ * weight is another, or when what lies behind it is not moved that share of the way toward black
+ * or white (within 40%: read through the window's screenshot).
  * A toggle's knob is the system's own white and is not counted. Where the window is opaque (no
  * picture is shown) the scan does not apply. Without GPU compositing a frosted content row itself
  * is an opaque fill. Controls over that row are still checked wherever the background varies.
@@ -178,7 +179,7 @@ async function coats(page: Page, name: string, theme: 'light' | 'dark') {
   )
   // A sidebar's selected row: the neutral fill, laid on what lies behind it.
   const [fill, share] =
-    theme === 'light' ? ['rgba(0, 0, 0, 0.08)', 0.08] : ['rgba(255, 255, 255, 0.16)', 0.16]
+    theme === 'light' ? ['rgba(0, 0, 0, 0.25)', 0.25] : ['rgba(255, 255, 255, 0.25)', 0.25]
   const toward = (control: (typeof result)[number]) =>
     theme === 'light' ? -control.shift / control.level : control.shift / (255 - control.level)
   const rows = result.filter(
