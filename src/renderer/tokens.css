@@ -31,7 +31,7 @@
   /* Every field: its fill and its line (thinned over the window's frost). */
   --fill-hover: rgba(20, 34, 64, 0.05);
   --fill-pressed: rgba(20, 34, 64, 0.09);
-  --fill-selected: rgba(58, 107, 214, 0.14);
+  --fill-selected: color-mix(in srgb, var(--accent) 14%, transparent);
   --fill-inactive: rgba(20, 34, 64, 0.07);
   --fill-code: rgba(20, 34, 64, 0.055);
   /* A grouped inset list's fill (settings, forms), and a plain control on it. */
@@ -51,8 +51,9 @@
   --separator: rgba(20, 30, 50, 0.1);
   --separator-strong: rgba(20, 30, 50, 0.17);
   --line: 1px;
-  /* The accent is meniscus-glass's: the system's blue, the Mac's #007aff in both appearances. */
-  --accent-subtle: #e8eefc;
+  /* The accent is meniscus-glass's: the system's blue, the Mac's #007aff in both appearances; a
+     Yuki's own, chosen, laid on the root over it (Conversation). What is tinted with it follows. */
+  --accent-subtle: color-mix(in srgb, var(--accent) 12%, var(--bg-content));
   /* A monogram's letter on a Yuki's own accent (Avatar). */
   --avatar-ink: #ffffff;
   --status-running: #335fc4;
@@ -276,7 +277,7 @@
   --bg-elevated: #26282e;
   --fill-hover: rgba(255, 255, 255, 0.06);
   --fill-pressed: rgba(255, 255, 255, 0.1);
-  --fill-selected: rgba(127, 164, 255, 0.18);
+  --fill-selected: color-mix(in srgb, var(--accent) 20%, transparent);
   --fill-inactive: rgba(255, 255, 255, 0.08);
   --fill-code: rgba(255, 255, 255, 0.07);
   --grouped: rgb(255 255 255 / 0.05);
@@ -290,7 +291,6 @@
   --text-disabled: #55585f;
   --separator: rgba(255, 255, 255, 0.1);
   --separator-strong: rgba(255, 255, 255, 0.18);
-  --accent-subtle: #263252;
   --avatar-ink: #0e1a33;
   --status-running: #7fa4ff;
   --status-waiting: #ffb340;

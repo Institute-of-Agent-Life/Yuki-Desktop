@@ -712,20 +712,14 @@ export function Conversation({
     )
       return
     const root = document.documentElement
-    const update = () => {
-      const color = root.dataset.theme === 'dark' ? accent.dark : accent.light
-      root.style.setProperty('--accent', color)
-      root.style.setProperty(
-        '--accent-subtle',
-        `color-mix(in srgb, ${color} 12%, var(--bg-content))`,
-      )
-    }
+    const update = () =>
+      root.style.setProperty('--accent', root.dataset.theme === 'dark' ? accent.dark : accent.light)
     update()
     const observer = new MutationObserver(update)
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] })
     return () => {
       observer.disconnect()
-      for (const key of ['--accent', '--accent-subtle']) root.style.removeProperty(key)
+      root.style.removeProperty('--accent')
     }
   }, [profileData?.accent, preferences.theme, active])
   const choose = (next: string) =>
