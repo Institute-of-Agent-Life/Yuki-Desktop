@@ -24,7 +24,7 @@ npm run package:dir
 npm run check:package
 ```
 
-打包隨附的 Connector 來自 `.cache/connector-runtime`，由 `node build-tools/prepare-connector.mjs --backend <後端 checkout>` 建置；`package`／`package:dir` 不會重建它。建置時另寫 `.cache/connector-runtime.source.json`，記下後端提交與 Connector 版本；打包前（beforePack）核對它與 `contracts/source.json` 固定的提交及執行環境 manifest 版本一致，舊快取或其他提交建出的 Connector 會直接失敗並提示重新準備。CI 與發行都從固定提交的 `.cache/backend` 建置。
+打包隨附的 Connector 來自 `.cache/connector-runtime`，由 `node build-tools/prepare-connector.mjs --backend <後端 checkout>` 建置；`package`／`package:dir` 不會重建它。建置時另寫 `.cache/connector-runtime.source.json`，記下 Yuki 提交與 Connector 版本；打包前（beforePack）核對它與 `contracts/connector.json` 固定的提交、版本及執行環境 manifest 版本一致，舊快取或其他提交建出的 Connector 會直接失敗並提示重新準備。Connector 有自己的固定提交，與 `contracts/source.json` 固定的 API 合同後端分開：Connector 只經協定號與後端相認（兩邊相等才連得上），不依賴 Client API 合同，所以升級 Connector 只改 `contracts/connector.json`，不必移動合同。CI 與發行從 `.cache/connector-source`（只取 `packages/yuki-agent-connector`）建置 Connector，從 `.cache/backend` 準備本地 Bot 與真後端測試。
 
 `npm run package` 產生目前平台的安裝檔，設定涵蓋 macOS DMG／zip、Windows NSIS、Linux AppImage／deb／rpm。打包成功、原生平台驗收及簽章發行分別驗證。建置命令預設不發布。
 

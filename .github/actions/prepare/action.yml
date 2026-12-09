@@ -1,5 +1,5 @@
 name: Prepare Desktop
-description: Pinned backend, dependencies, bundled Connector and local Bot, browsers and native tools
+description: Pinned backend and Connector, dependencies, bundled Connector and local Bot, browsers and native tools
 runs:
   using: composite
   steps:
@@ -16,13 +16,23 @@ runs:
         repository: YuanYeYouTao/Yuki
         ref: ${{ steps.backend.outputs.commit }}
         path: .cache/backend
+    - name: Read the pinned Connector source
+      id: connector
+      shell: bash
+      run: node -e "const fs=require('node:fs');const s=JSON.parse(fs.readFileSync('contracts/connector.json','utf8'));fs.appendFileSync(process.env.GITHUB_OUTPUT,'commit='+s.commit+'\n')"
+    - uses: actions/checkout@v4
+      with:
+        repository: YuanYeYouTao/Yuki
+        ref: ${{ steps.connector.outputs.commit }}
+        path: .cache/connector-source
+        sparse-checkout: packages/yuki-agent-connector
     - uses: astral-sh/setup-uv@v6
       with:
         version: '0.11.31'
         enable-cache: true
         cache-dependency-glob: |
           .cache/backend/uv.lock
-          .cache/backend/packages/yuki-agent-connector/uv.lock
+          .cache/connector-source/packages/yuki-agent-connector/uv.lock
     - uses: ilammy/msvc-dev-cmd@v1
       if: runner.os == 'Windows'
     - name: Prepare the actual backend test environment
@@ -38,7 +48,7 @@ runs:
       run: npm ci
     - name: Bundle the platform's standalone Connector
       shell: bash
-      run: node build-tools/prepare-connector.mjs --backend .cache/backend
+      run: node build-tools/prepare-connector.mjs --backend .cache/connector-source
     - name: Bundle the matching local Bot setup
       shell: bash
       run: node build-tools/prepare-local-bot.mjs --source .cache/backend
