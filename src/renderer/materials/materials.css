@@ -5,8 +5,8 @@
  * switch, the segmented control and the slider (controls.css). Here: the window's pages over a
  * picture of one's own, content's frost, and the materials without transparency.
  */
-/* A segmented control's segments are one width, as the Mac's are (meniscus-glass); in a column too
-   narrow for that, each keeps its own label's width rather than running past the column. */
+/* A segmented control's segments are one width (meniscus-glass's, iOS's); in a column too narrow
+   for that, each keeps its own label's width rather than running past the column. */
 .meniscus-glass-segment {
   max-width: 100%;
   grid-auto-columns: minmax(max-content, 1fr);

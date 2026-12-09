@@ -4,9 +4,9 @@ import { writeFile } from 'node:fs/promises'
 // 液态玻璃组件统一任务书 (2026-11-12), step 3: one filter per tier, ending in the seal, and glass
 // that materialises by bending in. Failure cases 2, 4 and 12. The tiers are the final glass's
 // (docs/reports/2026-11-23-liquid-glass §15): regular panes, sheets over the page, and the lens of a held control.
-// On the Mac a sheet is no glass but the window's opaque face, and a held switch's or segmented
-// control's thumb stays as it is (meniscus-glass 0.2.0, as macOS 27 draws them, scripts/native-ab):
-// what opens over the page as glass is a palette or a menu, and the lens is a held slider's thumb.
+// On the Mac a sheet is no glass but the window's opaque face (meniscus-glass 0.2.0, as macOS 27
+// draws it, scripts/native-ab): what opens over the page as glass is a palette or a menu. The lens
+// is a held slider's thumb (`ios.slider.lens` on the Mac too since meniscus-glass 0.2.1).
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
   await writeFile(
@@ -74,12 +74,13 @@ test('every pane of a tier bends, blurs and seals the same way', async ({ page }
   // 2: one filter per tier, each ending in the seal while the frost is on, its blur its role's
   // material's (meniscus-glass: materials.ts, macos.ts). A pane that carries text is blurred by
   // its size (Apple's clear glass: the composer's about 11pt), a toolbar's group by the Dock's
-  // 2pt, a menu by 12pt, and the palette in a window by the thick tier's 32pt (meniscus-glass
-  // 0.2.0, docs/controls.md: `--glass-sheet`): the same chain, its blur aside.
+  // 2pt, a menu by 14pt (meniscus-glass 0.2.1: `macos.menu.app`, read over a bar of the accent
+  // laid under the native menu), and the palette in a window by the thick tier's 32pt
+  // (meniscus-glass 0.2.0, docs/controls.md: `--glass-sheet`): the same chain, its blur aside.
   expect(tiers.regular!.composer).toMatch(/^blur\((?:9|1\d)(?:\.5)?px\)/)
   expect(tiers.regular!.toolbar).toMatch(/^blur\(2px\)/)
   expect(tiers.sheet!.palette).toMatch(/^blur\(32px\)/)
-  expect(tiers.sheet!.menu).toMatch(/^blur\(12px\)/)
+  expect(tiers.sheet!.menu).toMatch(/^blur\(14px\)/)
   for (const [tier, panes] of Object.entries(tiers)) {
     const filters = new Set(
       Object.values(panes).map((value) =>

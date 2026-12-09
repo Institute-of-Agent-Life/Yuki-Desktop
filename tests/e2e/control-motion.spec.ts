@@ -140,11 +140,11 @@ test('slider follows the pointer with no value spring and survives cancellation,
   const slider = page.getByRole('slider', { name: '測試縮放' }),
     bounds = (await slider.boundingBox())!,
     thumb = slider.locator('[data-glass="slider"]')
-  // meniscus-glass 0.2.0, as macOS 27 draws it: the Mac's slider thumb rests at 20 by 16 and is
-  // 29 by 24 held (scripts/native-ab). Its centre runs from half its resting width in from either
-  // end.
-  expect(await thumb.boundingBox()).toMatchObject({ width: 20, height: 16 })
-  const x = (fraction: number) => bounds.x + 10 + (bounds.width - 20) * fraction,
+  // meniscus-glass 0.2.1, the look chosen for the Mac (docs/controls.md): iOS's slider at the
+  // Mac's density, its thumb a white capsule resting at 32 by 20 and 50 by 32 held (6/7 of iOS's
+  // 37 by 24 and 59 by 38). Its centre runs from half its resting width in from either end.
+  expect(await thumb.boundingBox()).toMatchObject({ width: 32, height: 20 })
+  const x = (fraction: number) => bounds.x + 16 + (bounds.width - 32) * fraction,
     y = bounds.y + bounds.height / 2
   await page.mouse.move(x(0.5), y)
   await page.mouse.down()
@@ -180,13 +180,13 @@ test('slider follows the pointer with no value spring and survives cancellation,
   await expect
     .poll(async () => Number(await slider.getAttribute('aria-valuenow')))
     .toBeCloseTo(370, 0)
-  // Held with reduced motion it swells to the Mac's 29 by 24 and is never stretched along the drag.
+  // Held with reduced motion it swells to the Mac's 50 by 32 and is never stretched along the drag.
   await expect
     .poll(async () => {
       const box = (await thumb.boundingBox())!
       return [box.width, box.height]
     })
-    .toEqual([29, 24])
+    .toEqual([50, 32])
   await expect
     .poll(() => thumb.evaluate((node) => Number(node.style.getPropertyValue('--glass-pressure'))))
     .toBe(1)

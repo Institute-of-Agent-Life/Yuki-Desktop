@@ -1,11 +1,12 @@
+import { glassOf } from '../fixtures/dock-glass'
 import { category } from '../fixtures/navigation'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 
 // 液态玻璃组件统一任务书 (2026-11-12), step 2: controls are quiet at rest and rise into glass
-// only while held. Failure cases 10, 11 and 15. On the Mac only a slider's thumb rises into glass;
-// a switch's and a segmented control's stay as they are while held (meniscus-glass 0.2.0, as
-// macOS 27 draws them, scripts/native-ab).
+// only while held. Failure cases 10, 11 and 15. On the Mac too each thumb rises into its lens
+// while held (meniscus-glass 0.2.1, the look chosen for the Mac, docs/controls.md: iOS's
+// `ios.lens` for a switch's and a segmented control's, `ios.slider.lens` for a slider's).
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
   await writeFile(
@@ -15,7 +16,6 @@ test.afterAll(async () => {
 })
 
 const kinds = ['toggle', 'segment', 'slider'] as const
-const glassWhileHeld = { toggle: false, segment: false, slider: true } as const
 const thumb = (page: Page, kind: (typeof kinds)[number]) =>
   page.locator(`[data-glass="${kind}"]`).first()
 // The control a thumb belongs to: what a person presses.
@@ -25,11 +25,14 @@ const control = (page: Page, kind: (typeof kinds)[number]) =>
     : kind === 'segment'
       ? page.locator('[data-glass="segment"]').first().locator('..').locator('button').first()
       : page.getByRole('slider').first()
-const lens = (glass: Locator) =>
-  glass.evaluate((element) => ({
-    refracting: element.hasAttribute('data-refracting'),
-    filter: getComputedStyle(element).backdropFilter,
-  }))
+// Whether a thumb is refracting, and the filter its glass is drawn with (on a plate, for a held
+// `ios.lens`: dock-glass.ts).
+const lens = async (glass: Locator) => ({
+  refracting: await glass.evaluate((element) => element.hasAttribute('data-refracting')),
+  filter: await (
+    await glassOf(glass)
+  ).evaluate((element) => getComputedStyle(element).backdropFilter),
+})
 const resting = (page: Page) =>
   page.evaluate(
     () =>
@@ -44,9 +47,7 @@ const resting = (page: Page) =>
       ).length,
   )
 
-test('controls are quiet at rest, and a slider turns to glass only while held', async ({
-  page,
-}) => {
+test('controls are quiet at rest and turn to glass only while held', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('http://127.0.0.1:4178/components.html')
   await expect(thumb(page, 'toggle')).toBeVisible()
@@ -80,18 +81,9 @@ test('controls are quiet at rest, and a slider turns to glass only while held', 
     const box = (await control(page, kind).boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.mouse.down()
-    if (glassWhileHeld[kind]) {
-      // Held, it rises into glass.
-      await expect(glass, `${kind} held`).toHaveAttribute('data-refracting', 'true')
-      expect((await lens(glass)).filter).toMatch(/#meniscus-glass-\d/)
-    } else {
-      // Held, it stays as it is (a slider's rises within a frame or two).
-      await page.waitForTimeout(400)
-      expect(await lens(glass), `${kind} held`).toEqual({
-        refracting: false,
-        filter: expect.not.stringMatching(/#meniscus-glass-\d/),
-      })
-    }
+    // Held, it rises into glass.
+    await expect(glass, `${kind} held`).toHaveAttribute('data-refracting', 'true')
+    expect((await lens(glass)).filter).toMatch(/#meniscus-glass-\d/)
     await page.mouse.up()
     // Released and settled, it is quiet again.
     await expect(glass, `${kind} released`).not.toHaveAttribute('data-refracting', {

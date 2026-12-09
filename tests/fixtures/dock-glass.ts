@@ -96,6 +96,26 @@ export function rimAt(pane: Locator, points: [number, number][]): Promise<number
 }
 
 /**
+ * Where a glass's filter lies: on the element itself, or on the plate meniscus-glass lays it on
+ * where the element's own backdrop filter cannot carry it (plate.ts: a held thumb's `ios.lens`,
+ * moved by the thumb's transform), anchored to the element or within it.
+ */
+export async function glassOf(element: Locator): Promise<Locator> {
+  const mark = await element.evaluate((node) => {
+    const name = (node as HTMLElement).style.getPropertyValue('anchor-name')
+    const plate = name
+      ? [...document.querySelectorAll<HTMLElement>('[data-glass-plate]')].find(
+          (candidate) => candidate.style.getPropertyValue('position-anchor') === name,
+        )
+      : node.querySelector<HTMLElement>(':scope > [data-glass-plate]')
+    if (!plate) return null
+    plate.dataset.plateOf = name || 'inside'
+    return plate.dataset.plateOf
+  })
+  return mark ? element.page().locator(`[data-plate-of="${mark}"]`) : element
+}
+
+/**
  * The blur of a pane that carries text (meniscus-glass: materials.ts, `macos.pane`: the sidebar and the composer): Apple's
  * clear glass at its size, min(20, 0.24 × its short side) pt, to the half
  * point. Small controls keep the Dock's 2pt.

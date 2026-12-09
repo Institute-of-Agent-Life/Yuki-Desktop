@@ -16,12 +16,14 @@ import { picture } from '../fixtures/pictures'
  * with no fill of its own shows that) and from the tone the Mac's button glass takes over it
  * (meniscus-glass 0.2.0's, fitted to macOS 27 in scripts/native-ab: light 139.7 + 0.44·Y, dark
  * 76.9 + 0.473·Y, which lifts a dark frost 80 levels and more; a tint laid through it moves it at
- * most about 45). The selected row of a sidebar is the accent under white text, as macOS 27's
- * NavigationSplitView draws it (meniscus-glass 0.2.0): an even, opaque fill by design, so it fails
- * instead when its face is not that accent, even. A toggle's
- * knob is the system's own white and is not counted. Where the window is opaque (no picture is
- * shown) the scan does not apply. Without GPU compositing a frosted content row itself is an
- * opaque fill. Controls over that row are still checked wherever the background varies.
+ * most about 45). The selected row of a sidebar is held to the same, and is meniscus-glass 0.2.1's
+ * neutral fill on the sidebar's glass (the look chosen for the Mac, docs/controls.md:
+ * `--fill-selected-neutral`, black at 0.08 in the light and white at 0.16 in the dark, its label
+ * semibold): it fails when its fill or weight is another, or when what lies behind it is not moved
+ * that share of the way toward black or white (within 40%: read through the window's screenshot).
+ * A toggle's knob is the system's own white and is not counted. Where the window is opaque (no
+ * picture is shown) the scan does not apply. Without GPU compositing a frosted content row itself
+ * is an opaque fill. Controls over that row are still checked wherever the background varies.
  */
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
@@ -37,17 +39,6 @@ const controls =
 /** The controls in sight whose face is an even coat over a backdrop that varies. */
 async function coats(page: Page, name: string, theme: 'light' | 'dark') {
   await page.waitForTimeout(700)
-  // The accent as the window shows it, its luma.
-  const accent = await page.evaluate(() => {
-    const probe = document.createElement('i')
-    probe.style.color = 'var(--accent)'
-    document.body.append(probe)
-    const [r, g, b] = getComputedStyle(probe)
-      .color.match(/[\d.]+/g)!
-      .map(Number)
-    probe.remove()
-    return Math.round(0.2126 * r! + 0.7152 * g! + 0.0722 * b!)
-  })
   const found = await page.evaluate((selector) => {
     const list = [...document.querySelectorAll<HTMLElement>(selector)].filter((node) => {
       if (!node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false
@@ -70,6 +61,8 @@ async function coats(page: Page, name: string, theme: 'light' | 'dark') {
       return {
         index,
         current: node.matches('nav [aria-current="page"]'),
+        fill: getComputedStyle(node).backgroundColor,
+        weight: getComputedStyle(node).fontWeight,
         isFrost: node.matches(
           '[data-frost], [data-frost-children] > :not([data-frost-children], [data-glass], dialog, [popover])',
         ),
@@ -177,21 +170,31 @@ async function coats(page: Page, name: string, theme: 'light' | 'dark') {
   const tone = (level: number) => (theme === 'light' ? 139.7 + 0.44 * level : 76.9 + 0.473 * level)
   const flat = result.filter(
     (control) =>
-      !control.current &&
       control.face <= 1 &&
       (control.fallbackFrost
         ? control.behind >= 12 && !control.isFrost
         : control.behind >= 12 ||
           (Math.abs(control.shift) >= 60 && Math.abs(control.mean - tone(control.level)) >= 60)),
   )
-  // A sidebar's selected row: the accent, even (macOS 27's NavigationSplitView).
+  // A sidebar's selected row: the neutral fill, laid on what lies behind it.
+  const [fill, share] =
+    theme === 'light' ? ['rgba(0, 0, 0, 0.08)', 0.08] : ['rgba(255, 255, 255, 0.16)', 0.16]
+  const toward = (control: (typeof result)[number]) =>
+    theme === 'light' ? -control.shift / control.level : control.shift / (255 - control.level)
   const rows = result.filter(
-    (control) => control.current && (control.face > 1 || Math.abs(control.mean - accent) > 3),
+    (control) =>
+      control.current &&
+      (control.fill !== fill ||
+        control.weight !== '600' ||
+        Math.abs(toward(control) - share) > share * 0.4),
   )
-  evidence[name] = { measured: result.length, accent, controls: result, flat, rows }
+  evidence[name] = { measured: result.length, controls: result, flat, rows }
   return [
     ...flat.map((control) => `${name}: ${control.tag} "${control.label}" (${control.className})`),
-    ...rows.map((control) => `${name}: the selected row "${control.label}" is not the accent`),
+    ...rows.map(
+      (control) =>
+        `${name}: the selected row "${control.label}" is not the neutral fill (${control.fill}, ${control.weight}, ${toward(control).toFixed(3)})`,
+    ),
   ]
 }
 

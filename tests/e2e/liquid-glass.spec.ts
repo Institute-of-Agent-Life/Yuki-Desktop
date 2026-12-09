@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
-import { dockGlass } from '../fixtures/dock-glass'
+import { dockGlass, glassOf } from '../fixtures/dock-glass'
 
 const regressions = 'http://127.0.0.1:4178/renderer-regressions.html'
 const gallery = 'http://127.0.0.1:4178/components.html'
@@ -143,23 +143,44 @@ test("dialogs are the window's face, the command palette and controls share the 
   await page.evaluate(() => (document.documentElement.dataset.theme = 'light'))
   await expectSolid(page, dialog)
   await page.keyboard.press('Escape')
-  // meniscus-glass 0.2.0, as macOS 27 draws it: held, the Mac's slider thumb swells into its lens
-  // (`macos.slider.lens`), clear and unbent, the track seen through it as it is
-  // (scripts/native-ab). A toggle's and a segmented control's thumbs stay as they are.
-  const slider = page.getByRole('slider').first(),
-    thumb = slider.locator('[data-glass="slider"]'),
-    box = (await thumb.boundingBox())!
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.mouse.down()
-  await expect(thumb).toHaveAttribute('data-refracting', 'true')
-  expect(await thumb.evaluate((element) => getComputedStyle(element).backdropFilter)).toMatch(
-    /^url\(/,
-  )
-  const lens = await dockGlass(thumb)
-  evidence.sliderHeld = lens
-  expect(lens.bends).toBe(0)
-  expect(lens.gain).toBe(1)
-  await page.mouse.up()
+  // meniscus-glass 0.2.1, the look chosen for the Mac (docs/controls.md): held, each thumb swells
+  // into iOS's lens at the Mac's density, a switch's and a segmented control's `ios.lens` and a
+  // slider's `ios.slider.lens`: unblurred once fully pressed, bent once within its rim's band, and
+  // given no colour of its own (a switch's and a segmented control's drawn on a plate the thumb
+  // carries: dock-glass.ts).
+  for (const [kind, control] of [
+    ['toggle', page.getByRole('switch').first()],
+    [
+      'segment',
+      page.locator('[data-glass="segment"]').first().locator('..').locator('button').first(),
+    ],
+    ['slider', page.locator('[data-glass="slider"]').first()],
+  ] as const) {
+    const thumb = page.locator(`[data-glass="${kind}"]`).first(),
+      box = (await control.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await expect(thumb).toHaveAttribute('data-refracting', 'true')
+    const read = async () =>
+      (await glassOf(thumb)).evaluate((element) => {
+        const backdrop = getComputedStyle(element).backdropFilter,
+          id = backdrop.match(/url\("?#(meniscus-glass-[^")]+)/)?.[1],
+          filter = id ? document.getElementById(id) : null
+        return {
+          backdrop,
+          blur: backdrop.match(/blur\(([\d.]+px)\)/)?.[1] ?? null,
+          bends: filter?.querySelectorAll('feDisplacementMap').length ?? 0,
+          gain: Number(filter?.querySelector('[result="toned"]')?.getAttribute('k3')),
+        }
+      })
+    await expect.poll(async () => (await read()).blur, kind).toBe('0px')
+    const lens = await read()
+    evidence[`${kind}Held`] = lens
+    expect(lens.backdrop, kind).toMatch(/url\("#meniscus-glass-\d+"\)/)
+    expect(lens.bends, kind).toBe(1)
+    expect(lens.gain, kind).toBe(1)
+    await page.mouse.up()
+  }
 
   await page.goto(`${regressions}?case=palette`)
   const palette = page.locator('dialog[data-glass="palette"]')

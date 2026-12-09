@@ -48,7 +48,7 @@
 }
 /* The categories are the same sidebar as the workspace's (App.module.css): meniscus-glass's
    `sidebar` glass, inset, its corner concentric with the window's on macOS. On Windows and Linux
-   the selection is a neutral fill; on the Mac it is the package's, the accent under white. */
+   the selection is a neutral fill; on the Mac it is the package's, its own neutral fill. */
 .categories {
   --fill-selected: var(--fill-pressed);
   z-index: 1;

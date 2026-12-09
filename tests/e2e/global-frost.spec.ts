@@ -127,10 +127,12 @@ test('the frost shows through every page in light and dark, and only where the s
       for (const [surface, { ratio, onGrey }] of Object.entries(frosted)) {
         if (surface === 'sidebar' || surface === 'settingsCategories') {
           // The workspace's sidebar and the settings' categories, one sidebar: meniscus-glass
-          // 0.2.0's as macOS 27 draws a window's sidebar (NavigationSplitView, scripts/native-ab:
-          // macos.sidebar), all but opaque, the wallpaper through it at 0.348 light
-          // (153.5 + 0.348·Y, 198 over grey 128) and 0.442 dark (25.4 + 0.442·Y, 82).
-          const [gain, grey] = theme === 'light' ? [0.348, 198] : [0.442, 82]
+          // 0.2.1's `macos.pane` (the look chosen for the Mac, docs/controls.md), a pane of the
+          // Dock's glass, the wallpaper through it as the Dock's tone takes it (dock.ts): light
+          // 48.4 + 0.695·Y, dark 11 + 0.919·Y − 0.000992·Y².
+          const tone = (y: number) =>
+            theme === 'light' ? 48.4 + 0.695 * y : 11 + 0.919 * y - 0.000992 * y * y
+          const [gain, grey] = [(tone(225) - tone(30)) / (225 - 30), tone(128)]
           const name = `${where} ${surface} ${theme}`
           expect(Math.abs(ratio - gain), `${name}: ${ratio}`).toBeLessThanOrEqual(0.02)
           expect(Math.abs(onGrey - grey), `${name} over grey: ${onGrey}`).toBeLessThanOrEqual(3)
