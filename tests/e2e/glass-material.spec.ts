@@ -10,6 +10,11 @@ import { pairUI, systemOpaque, yukiFixture } from '../fixtures/backend'
 import { activeCharacterName } from '../fixtures/active-character'
 import { contentSize } from '../fixtures/visual'
 
+// The trace records no screenshots in this file: its screencast has every frame drawn whole, so in
+// the frame budgets below glass that holds still (the sidebar) would be filtered again each frame,
+// which the app never does; only what the scrolling uncovers is.
+test.use({ trace: { mode: 'on', screenshots: false } })
+
 /*
  * 液態玻璃 final（docs/reports/2026-11-23-liquid-glass §15, phase 1: the material only).
  * Failure cases, written before the material was changed:
@@ -334,8 +339,8 @@ test('in software the bend adds little to a frame, and glass without it stays wi
   }
   // The bend (and the smoothing after it) is what the final glass adds to the glass a machine
   // without GPU compositing is given, blurred, in the Dock's colour and rimmed (glass.ts); locally
-  // it costs about a quarter more (10.4 against 8.3ms at the median on an M-series Mac, the page
-  // alone 3.8ms). Dispersion or live lighting would double a frame.
+  // it costs about a quarter more (7.7 against 6.0ms at the median on an M-series Mac, the page
+  // alone 4 to 5ms). Dispersion or live lighting would double a frame.
   for (const q of ['p50', 'p95'] as const) {
     expect(budget.final[q], `final ${q}`).toBeLessThanOrEqual(1.5 * budget.fallback[q])
     // What a machine without GPU compositing is given stays within a few times the page alone.
