@@ -55,7 +55,7 @@
     "katex": "0.19.1",
     "lucide-react": "1.59.0",
     "markdown-it": "15.0.3",
-    "meniscus-glass": "github:YuanYeYouTao/meniscus-glass#4e291d8536e052c9af611abcc8ce0efab842f2cb",
+    "meniscus-glass": "github:YuanYeYouTao/meniscus-glass#v0.2.2",
     "mermaid": "12.2.0",
     "qrcode": "1.5.4",
     "react": "19.3.1",
