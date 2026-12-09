@@ -209,6 +209,16 @@ async function settings(page: Page, tab: string) {
   if (tab === '這台電腦')
     await expect(page.getByRole('button', { name: '連接這台電腦', exact: true })).toBeVisible()
 }
+/**
+ * About's reads (the avatar's state on the server, the memories, the arrangements) lengthen the
+ * page as they land, past the window, and a scroll bar appears; where one takes room (CI's macOS
+ * runners, Windows, Linux) the centred column moves half its width aside, and boxy would read a
+ * block's corner before the move and picture it after. Each loading status leaves as its read lands.
+ */
+async function read(page: Page) {
+  await expect(page.getByRole('heading', { name: '頭像', exact: true })).toBeVisible()
+  await expect(page.locator('[data-region="content"] [role="status"]')).toHaveCount(0)
+}
 async function theme(page: Page, name: '淺色' | '深色') {
   await settings(page, '外觀')
   await page
@@ -286,9 +296,11 @@ test('every control is a capsule and every container a large rounded rectangle',
         await nav(page, '這台電腦')
         await scan('this computer')
         await nav(page, /^關於/)
+        await read(page)
         await scan('about')
         const arrange = page.getByRole('tab', { name: '安排', exact: true })
         if (await arrange.count()) await arrange.click()
+        await read(page)
         await scan('about arrangements')
       }
     }
