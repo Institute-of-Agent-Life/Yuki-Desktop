@@ -327,9 +327,7 @@ export function Conversation({
   const upgradeNotice = updateRequired && (
     <Banner status="failed">
       {problemText('client_upgrade_required')}
-      <Button variant="plain" onClick={() => onSettings('updates')}>
-        {t('conversation:viewUpdates')}
-      </Button>
+      <Button onClick={() => onSettings('updates')}>{t('conversation:viewUpdates')}</Button>
     </Banner>
   )
   const eventData = accessLost || hidesPrivateData(events.error) ? undefined : events.data,
@@ -1200,7 +1198,7 @@ export function Conversation({
             <div className={styles.inspector} data-frost>
               <h3>{t('conversation:noFile')}</h3>
               <p>{t('conversation:noFileDescription')}</p>
-              <Button variant="plain" onClick={() => workspace.setView('files')}>
+              <Button onClick={() => workspace.setView('files')}>
                 {t('conversation:openFiles')}
               </Button>
             </div>
@@ -1208,7 +1206,7 @@ export function Conversation({
             <div className={styles.inspector} data-frost>
               <h3>{t('conversation:noWork')}</h3>
               <p>{t('conversation:noWorkDescription')}</p>
-              <Button variant="plain" onClick={() => workspace.setView('works')}>
+              <Button onClick={() => workspace.setView('works')}>
                 {t('conversation:openWorks')}
               </Button>
               {outbox.data
@@ -1357,13 +1355,9 @@ export function Conversation({
                       (connectionProblem
                         ? problemText(connectionProblem)
                         : t('conversation:connecting'))}
-                    <Button variant="plain" onClick={() => void reconnect()}>
-                      {t('conversation:reconnect')}
-                    </Button>
+                    <Button onClick={() => void reconnect()}>{t('conversation:reconnect')}</Button>
                     {(events.error || home.error || profile.error) && (
-                      <Button variant="plain" onClick={onPairAgain}>
-                        {t('conversation:pairAgain')}
-                      </Button>
+                      <Button onClick={onPairAgain}>{t('conversation:pairAgain')}</Button>
                     )}
                   </Banner>
                 )}
@@ -1379,9 +1373,7 @@ export function Conversation({
                       if (event.key === 'Escape') setSearch(null)
                     }}
                   />
-                  <Button variant="plain" onClick={() => setSearch(null)}>
-                    {t('common:action.done')}
-                  </Button>
+                  <Button onClick={() => setSearch(null)}>{t('common:action.done')}</Button>
                   <small>{t('conversation:searchScope')}</small>
                 </div>
               )}
@@ -1402,7 +1394,7 @@ export function Conversation({
               }}
             >
               {eventData?.has_more && (
-                <Button variant="plain" loading={loadingEarlier} onClick={() => void more()}>
+                <Button loading={loadingEarlier} onClick={() => void more()}>
                   {t('conversation:loadEarlier')}
                 </Button>
               )}
@@ -1681,7 +1673,6 @@ function Pending({ item, verify }: { item: Receipt; verify(): Promise<void> }) {
       <span>{label}</span>
       {item.state !== 'result' && !item.sending && (
         <Button
-          variant="plain"
           loading={busy}
           onClick={() => {
             setBusy(true)

@@ -172,7 +172,6 @@ export function DraftAttachments({
               </span>
               {item.state !== 'ready' && (
                 <Button
-                  variant="plain"
                   onClick={() =>
                     void run(window.yuki.client.retryUpload(id, item.requestId).then(unwrap))
                   }

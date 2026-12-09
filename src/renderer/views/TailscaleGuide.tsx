@@ -47,11 +47,7 @@ export function TailscaleGuide({ onError }: { onError(message: string): void }) 
             </Button>
             <p>{t('pairing:tailscale.commandIntro')}</p>
             <code>{serverCommand}</code>
-            <Button
-              type="button"
-              variant="plain"
-              onClick={() => act(window.yuki.client.copy(serverCommand))}
-            >
+            <Button type="button" onClick={() => act(window.yuki.client.copy(serverCommand))}>
               <Copy size={14} /> {t('pairing:tailscale.copyCommand')}
             </Button>
           </li>

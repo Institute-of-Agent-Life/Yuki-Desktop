@@ -298,11 +298,7 @@ export function AvatarEditor({
               <Button disabled={submitting.current || !!unknown} onClick={pick}>
                 {image ? t('avatar:chooseOther') : t('avatar:choose')}
               </Button>
-              <Button
-                variant="plain"
-                disabled={busy || !!unknown}
-                onClick={() => void save('reset')}
-              >
+              <Button disabled={busy || !!unknown} onClick={() => void save('reset')}>
                 {t('avatar:reset')}
               </Button>
             </div>
@@ -406,7 +402,6 @@ export function AvatarEditor({
               />
               <output aria-live="off">{Math.round(transform.zoom * 100)}%</output>
               <Button
-                variant="plain"
                 disabled={!image || busy || !!unknown}
                 onClick={() => setTransform((previous) => ({ ...previous, pan: { x: 0, y: 0 } }))}
               >
@@ -444,7 +439,6 @@ export function AvatarEditor({
               />
             </div>
             <Button
-              variant="plain"
               disabled={submitting.current || !!unknown}
               onClick={() => void load(window.yuki.client.pasteAvatar().then(unwrap))}
             >

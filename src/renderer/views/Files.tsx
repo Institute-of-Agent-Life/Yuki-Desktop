@@ -173,9 +173,7 @@ export function Files({
         {page.error && (
           <Banner status="failed">
             {page.error.message}
-            <Button variant="plain" onClick={() => void page.refetch()}>
-              {t('common:action.retry')}
-            </Button>
+            <Button onClick={() => void page.refetch()}>{t('common:action.retry')}</Button>
           </Banner>
         )}
         {items.map((item, index) => (
@@ -208,11 +206,7 @@ export function Files({
           </Fragment>
         ))}
         {page.hasNextPage && (
-          <Button
-            variant="plain"
-            loading={page.isFetchingNextPage}
-            onClick={() => void page.fetchNextPage()}
-          >
+          <Button loading={page.isFetchingNextPage} onClick={() => void page.fetchNextPage()}>
             {t('files:earlier')}
           </Button>
         )}
@@ -225,9 +219,7 @@ export function Files({
         {content.error && (
           <Banner status="failed">
             {content.error.message}
-            <Button variant="plain" onClick={() => void content.refetch()}>
-              {t('common:action.reload')}
-            </Button>
+            <Button onClick={() => void content.refetch()}>{t('common:action.reload')}</Button>
           </Banner>
         )}
         {!selected && (
@@ -295,7 +287,6 @@ export function Files({
                 </Disclosure>
                 <div className={styles.actions}>
                   <Button
-                    variant="plain"
                     disabled={!data.saved}
                     title={data.saved ? t('files:reveal') : t('files:saveFirst')}
                     onClick={() =>
@@ -345,14 +336,13 @@ export function Files({
                           {other.name} · {date(other.created_at)} · {other.artifact_id} ·{' '}
                           {shortVersion(other.version)}
                         </span>
-                        <Button variant="plain" onClick={() => setComparison(source(other))}>
+                        <Button onClick={() => setComparison(source(other))}>
                           {t('files:compareThis')}
                         </Button>
                       </div>
                     ))}
                   {page.hasNextPage && (
                     <Button
-                      variant="plain"
                       loading={page.isFetchingNextPage}
                       onClick={() => void page.fetchNextPage()}
                     >
@@ -403,9 +393,7 @@ export function ArtifactInspector({
             >
               {t('files:saveTo')}
             </Button>
-            <Button variant="plain" onClick={library}>
-              {t('files:viewInLibrary')}
-            </Button>
+            <Button onClick={library}>{t('files:viewInLibrary')}</Button>
           </div>
           <Content
             id={id}
@@ -451,7 +439,6 @@ function Content({ id, content, open }: { id: string; content: CachedContent; op
         {problem && <Banner>{problem}</Banner>}
         <div className={styles.contentActions}>
           <Button
-            variant="plain"
             onClick={() =>
               void window.yuki.client
                 .copy(text)

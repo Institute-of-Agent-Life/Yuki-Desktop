@@ -311,12 +311,7 @@ export function SoulEditor({
     : ''
   const header = (
     <div className={styles.toolbar}>
-      <Button
-        variant="plain"
-        className={styles.back}
-        title={t('soul:aboutName', { name })}
-        onClick={returnToAbout}
-      >
+      <Button className={styles.back} title={t('soul:aboutName', { name })} onClick={returnToAbout}>
         <ArrowLeft size={14} />
         <span>{t('soul:aboutName', { name })}</span>
       </Button>
@@ -383,7 +378,7 @@ export function SoulEditor({
       {applied && (
         <Banner>
           {t('soul:fileDiffers')}
-          <Button variant="plain" loading={busy} onClick={() => void run({ kind: 'reload' })}>
+          <Button loading={busy} onClick={() => void run({ kind: 'reload' })}>
             {t('soul:reloadSoul')}
           </Button>
         </Banner>
@@ -391,11 +386,7 @@ export function SoulEditor({
       {pending.map((item) => (
         <Banner key={item.requestId}>
           {t('soul:pending')}
-          <Button
-            variant="plain"
-            loading={busy}
-            onClick={() => void run(item.command, item.requestId)}
-          >
+          <Button loading={busy} onClick={() => void run(item.command, item.requestId)}>
             {t('soul:verify')}
           </Button>
         </Banner>
@@ -411,13 +402,11 @@ export function SoulEditor({
           >
             {t('soul:conflict')}
           </span>
-          <Button variant="plain" onClick={() => setComparing(true)}>
-            {t('soul:compare')}
-          </Button>
-          <Button variant="plain" disabled={readOnly} onClick={() => setOverwrite(draft)}>
+          <Button onClick={() => setComparing(true)}>{t('soul:compare')}</Button>
+          <Button disabled={readOnly} onClick={() => setOverwrite(draft)}>
             {t('soul:overwriteMine')}
           </Button>
-          <Button variant="plain" disabled={readOnly} onClick={() => void discard(draft)}>
+          <Button disabled={readOnly} onClick={() => void discard(draft)}>
             {t('soul:discardMine')}
           </Button>
         </div>

@@ -517,7 +517,7 @@ function CredentialFields({
         </div>
       </fieldset>
       {(view.configured || view.saved_secrets.length > 0) && (
-        <Button variant="plain" disabled={!remove} onClick={remove}>
+        <Button variant="destructive" disabled={!remove} onClick={remove}>
           {t('platforms:removeCredentials')}
         </Button>
       )}
@@ -678,7 +678,6 @@ function SnowLuma({
             <p className={styles.note}>{t('platforms:serverCommands')}</p>
             <code>{command}</code>
             <Button
-              variant="plain"
               onClick={async () => {
                 setNotice(undefined)
                 unwrap(await window.yuki.client.copy(command))

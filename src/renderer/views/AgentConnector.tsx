@@ -786,7 +786,6 @@ export function AgentConnector({
                     {t('connector:edit')}
                   </Button>
                   <Button
-                    variant="plain"
                     disabled={busy}
                     aria-label={t('connector:deleteName', { name: instance.label })}
                     onClick={() => setRemoving(instance)}
@@ -873,7 +872,6 @@ export function AgentConnector({
               <SettingsRow label={t('connector:program')}>
                 {supportsDiscovery && (
                   <Button
-                    variant="plain"
                     disabled={busy}
                     onClick={() =>
                       void perform(async () => {
@@ -885,7 +883,6 @@ export function AgentConnector({
                   </Button>
                 )}
                 <Button
-                  variant="plain"
                   disabled={busy || !original.command}
                   onClick={() =>
                     void perform(async () => {

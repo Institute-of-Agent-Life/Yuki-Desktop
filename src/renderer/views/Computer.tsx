@@ -383,9 +383,7 @@ export function Computer({
           <span>{t('computer:idleSleep', { count: state.idle_sleep_minutes })}</span>
         )}
         {state.control?.work_id && (
-          <Button variant="plain" onClick={() => work(state.control!.work_id!)}>
-            {t('computer:currentWork')}
-          </Button>
+          <Button onClick={() => work(state.control!.work_id!)}>{t('computer:currentWork')}</Button>
         )}
         {controlSlot}
       </footer>
@@ -395,7 +393,6 @@ export function Computer({
           <Banner key={item.requestId} status="unknown">
             {t('computer:originalUnconfirmed')}
             <Button
-              variant="plain"
               onClick={() =>
                 void window.yuki.client
                   .verifyComputerCommand(id, item.requestId)
@@ -784,7 +781,7 @@ export function ComputerInspector({
             <strong>{tab.title || t('computer:untitledTab')}</strong>
             <small>{tab.url_host}</small>
             {tab.work_id ? (
-              <Button variant="plain" onClick={() => work(tab.work_id!)}>
+              <Button onClick={() => work(tab.work_id!)}>
                 {workTitle.data?.works.find((item) => item.work_id === tab.work_id)?.goal ??
                   t('computer:viewWork')}
               </Button>
@@ -797,7 +794,7 @@ export function ComputerInspector({
       <h3>{t('computer:workspaceFiles')}</h3>
       <p>{t('computer:workspaceFilesDescription')}</p>
       {path && (
-        <Button variant="plain" onClick={() => setPath(path.split('/').slice(0, -1).join('/'))}>
+        <Button onClick={() => setPath(path.split('/').slice(0, -1).join('/'))}>
           {t('computer:up')}
         </Button>
       )}
@@ -821,7 +818,6 @@ export function ComputerInspector({
               <small>{t('computer:bytes', { count: file.size })}</small>
               {file.kind === 'file' && (
                 <Button
-                  variant="plain"
                   onClick={() => {
                     setProblem('')
                     void window.yuki.client
@@ -836,9 +832,7 @@ export function ComputerInspector({
             </div>
           ))}
       {!files.error && files.hasNextPage && (
-        <Button variant="plain" onClick={() => void files.fetchNextPage()}>
-          {t('computer:loadMore')}
-        </Button>
+        <Button onClick={() => void files.fetchNextPage()}>{t('computer:loadMore')}</Button>
       )}
     </aside>
   )

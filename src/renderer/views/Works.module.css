@@ -146,6 +146,11 @@
   flex-shrink: 0;
   margin-top: 3px;
 }
+.questionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .inlineReply {
   min-width: 0;
 }

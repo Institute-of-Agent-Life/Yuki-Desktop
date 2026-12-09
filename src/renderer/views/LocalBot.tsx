@@ -237,7 +237,7 @@ export function LocalBot({
             </>
           )}
           <div className={styles.actions}>
-            <Button type="button" variant="plain" onClick={back}>
+            <Button type="button" onClick={back}>
               {t('localBot:later')}
             </Button>
             <Button type="button" disabled={busy} onClick={() => void run(refresh)}>

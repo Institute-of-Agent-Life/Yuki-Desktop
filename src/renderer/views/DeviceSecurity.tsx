@@ -340,7 +340,6 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
           </Button>
           {codes.data?.at(-1) && (
             <Button
-              variant="plain"
               disabled={busy || !data}
               onClick={() => void issue(codes.data!.at(-1)!.requestId)}
             >
@@ -469,7 +468,7 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
           ) : (
             <p role="status">{expired ? t('devices:expired') : t('devices:confirmedHidden')}</p>
           ))}
-        <Button variant="plain" disabled={busy || lost} onClick={() => void issue()}>
+        <Button disabled={busy || lost} onClick={() => void issue()}>
           {t('devices:another')}
         </Button>
       </Sheet>

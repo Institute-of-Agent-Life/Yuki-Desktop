@@ -254,7 +254,7 @@ export function ModelConnections({
           </div>
         ) : (
           <>
-            <Button variant="plain" disabled={busy || pending} onClick={() => setPreset(undefined)}>
+            <Button disabled={busy || pending} onClick={() => setPreset(undefined)}>
               {t('models:changePreset')}
             </Button>
             <fieldset className={styles.editor} disabled={busy || pending}>

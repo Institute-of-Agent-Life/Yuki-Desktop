@@ -141,9 +141,7 @@ export function RemoteDeploy({
               <p>{t('remoteDeploy:introDetails')}</p>
             </Disclosure>
             <div className={styles.actions}>
-              <Button variant="plain" onClick={back}>
-                {t('remoteDeploy:back')}
-              </Button>
+              <Button onClick={back}>{t('remoteDeploy:back')}</Button>
               {ssh.button}
             </div>
           </>
@@ -230,7 +228,7 @@ export function RemoteDeploy({
               </>
             )}
             <div className={styles.actions}>
-              <Button type="button" variant="plain" onClick={back}>
+              <Button type="button" onClick={back}>
                 {t('remoteDeploy:back')}
               </Button>
               {usable && !check!.docker && mirror && (

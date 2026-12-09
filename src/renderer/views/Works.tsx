@@ -301,7 +301,6 @@ export function WorkList({
         <Banner status="failed">
           {failed.message}
           <Button
-            variant="plain"
             onClick={() => {
               void active.refetch()
               void ended.refetch()
@@ -317,7 +316,7 @@ export function WorkList({
         delegations.error.message !== failed?.message && (
           <Banner status="failed">
             {t('works:delegation.unreadable', { problem: delegations.error.message })}
-            <Button variant="plain" onClick={() => void delegations.refetch()}>
+            <Button onClick={() => void delegations.refetch()}>
               {t('works:delegation.reload')}
             </Button>
           </Banner>
@@ -369,20 +368,12 @@ export function WorkList({
         </section>
       )}
       {active.hasNextPage && (
-        <Button
-          variant="plain"
-          loading={active.isFetchingNextPage}
-          onClick={() => void active.fetchNextPage()}
-        >
+        <Button loading={active.isFetchingNextPage} onClick={() => void active.fetchNextPage()}>
           {t('works:moreActive')}
         </Button>
       )}
       {ended.hasNextPage && (
-        <Button
-          variant="plain"
-          loading={ended.isFetchingNextPage}
-          onClick={() => void ended.fetchNextPage()}
-        >
+        <Button loading={ended.isFetchingNextPage} onClick={() => void ended.fetchNextPage()}>
           {t('works:earlier')}
         </Button>
       )}
@@ -492,9 +483,7 @@ export function WorkDetail({
       {failure && (
         <Banner status="failed">
           {failure.message}
-          <Button variant="plain" onClick={refresh}>
-            {t('common:action.retry')}
-          </Button>
+          <Button onClick={refresh}>{t('common:action.retry')}</Button>
         </Banner>
       )}
       {data && (
@@ -548,11 +537,7 @@ export function WorkDetail({
               (data.help_requested ||
                 allSteps.some((step) =>
                   ['browser', 'computer'].includes(step.kind ?? step.category),
-                )) && (
-                <Button variant="plain" onClick={computer}>
-                  {t('works:viewOnComputer')}
-                </Button>
-              )}
+                )) && <Button onClick={computer}>{t('works:viewOnComputer')}</Button>}
             {allSteps.map((step) => (
               <div key={step.step_id}>
                 <StepRow
@@ -579,10 +564,7 @@ export function WorkDetail({
                       <SubtaskState id={id} workId={step.detail.subtask_id} open={open} />
                     )}
                     {step.detail.operation_id && (
-                      <Button
-                        variant="plain"
-                        onClick={() => setOperation(step.detail!.operation_id!)}
-                      >
+                      <Button onClick={() => setOperation(step.detail!.operation_id!)}>
                         {t('works:operation', { id: step.detail.operation_id })}
                       </Button>
                     )}
@@ -591,11 +573,7 @@ export function WorkDetail({
               </div>
             ))}
             {steps.hasNextPage && (
-              <Button
-                variant="plain"
-                loading={steps.isFetchingNextPage}
-                onClick={() => void steps.fetchNextPage()}
-              >
+              <Button loading={steps.isFetchingNextPage} onClick={() => void steps.fetchNextPage()}>
                 {t('works:moreSteps')}
               </Button>
             )}
@@ -607,7 +585,7 @@ export function WorkDetail({
             <section>
               <h3>{t('works:children')}</h3>
               {latest.children.map((child) => (
-                <Button key={child.work_id} variant="plain" onClick={() => open(child.work_id)}>
+                <Button key={child.work_id} onClick={() => open(child.work_id)}>
                   {child.goal} · {stateLabel(t, child.state)}
                 </Button>
               ))}
@@ -632,7 +610,7 @@ export function WorkDetail({
           {questionDrafts.error && (
             <Banner status="failed">
               {t('works:draftsUnreadable')}
-              <Button variant="plain" onClick={() => void questionDrafts.refetch()}>
+              <Button onClick={() => void questionDrafts.refetch()}>
                 {t('works:reloadDrafts')}
               </Button>
             </Banner>
@@ -753,7 +731,6 @@ function RetainedAnswers({ drafts }: { drafts: WorkQuestionDraft[] }) {
             value={text}
           />
           <Button
-            variant="plain"
             onClick={() =>
               void window.yuki.client
                 .copy(text)
@@ -821,14 +798,12 @@ function QuestionBox({
           }}
         />
       ) : (
-        <>
+        <div className={styles.questionActions}>
           <Button data-answer onClick={() => setAnswer(true)}>
             {t('works:reply')}
           </Button>
-          <Button variant="plain" onClick={() => replyInChat(work)}>
-            {t('works:answerInChat')}
-          </Button>
-        </>
+          <Button onClick={() => replyInChat(work)}>{t('works:answerInChat')}</Button>
+        </div>
       )}
     </div>
   )
@@ -1026,7 +1001,6 @@ function CommandStatus({ id, item }: { id: string; item: WorkCommandItem }) {
       {item.command.kind === 'input' && <p>{item.command.text}</p>}
       {item.state !== 'result' && (
         <Button
-          variant="plain"
           loading={busy}
           onClick={() => {
             setBusy(true)

@@ -284,7 +284,6 @@ export function ConnectorTasks({
         <div className={activityStyles.toolbar}>
           <h3>{t('connector:tasks.heading')}</h3>
           <Button
-            variant="plain"
             disabled={busy}
             loading={refreshing}
             onClick={() => refresh(operations.refetch(), ...(selectedId ? [detail.refetch()] : []))}

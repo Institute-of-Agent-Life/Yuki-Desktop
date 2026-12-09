@@ -41,17 +41,13 @@ export function WorkCard({
           <div className={styles.question}>
             {question}
             <div>
-              <Button variant="plain" onClick={onReply}>
-                {t('conversation:work.reply')}
-              </Button>
+              <Button onClick={onReply}>{t('conversation:work.reply')}</Button>
             </div>
           </div>
         )}
         {children}
         <footer className={styles.workActions}>
-          <Button variant="plain" onClick={onOpen}>
-            {t('conversation:work.details')}
-          </Button>
+          <Button onClick={onOpen}>{t('conversation:work.details')}</Button>
           {onCancel && (
             <Button variant="destructive" onClick={onCancel}>
               {t('conversation:work.cancel')}

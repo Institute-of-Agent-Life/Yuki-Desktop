@@ -123,11 +123,7 @@ export function About({
             <div className={styles.name}>
               <h1>{profile.display_name}</h1>
               {!editing && administrator && (
-                <Button
-                  variant="plain"
-                  aria-label={t('about:editProfile')}
-                  onClick={() => setEditing(true)}
-                >
+                <Button aria-label={t('about:editProfile')} onClick={() => setEditing(true)}>
                   <Pencil size={14} />
                   {t('about:edit')}
                 </Button>
@@ -455,7 +451,6 @@ function Memories({
               {fact.writable && (
                 <div className={styles.actions}>
                   <Button
-                    variant="plain"
                     disabled={busy}
                     onClick={() => {
                       setEdit({ fact, action: 'correct' })
@@ -701,7 +696,7 @@ function CapabilityList({ id }: { id: string }) {
       {capability.error && (
         <Banner status="failed">
           {capability.error.message}
-          <Button variant="plain" onClick={() => void capability.refetch()}>
+          <Button onClick={() => void capability.refetch()}>
             <RefreshCw size={14} />
             {t('common:action.retry')}
           </Button>

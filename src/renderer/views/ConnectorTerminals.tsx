@@ -109,7 +109,6 @@ export function ConnectorTerminals({
       <div className={activityStyles.toolbar}>
         <h3>{t('connector:terminals.heading')}</h3>
         <Button
-          variant="plain"
           loading={refreshing}
           onClick={() => refresh(directory.refetch(), ...(runId ? [detail.refetch()] : []))}
         >
