@@ -324,7 +324,14 @@ test('a busy button shows its spinner beside the label and keeps even spacing', 
   await expect(spinner).toBeVisible()
   const layout = await busy.evaluate((button) => {
     const box = button.getBoundingClientRect()
-    const spin = button.querySelector('.meniscus-glass-spinner')!.getBoundingClientRect()
+    // The spinner is a ring turning about its centre. Its client rect is the turned square's box,
+    // up to √2 as wide at 45°; the ring itself reaches half its laid-out width from the centre at
+    // any angle.
+    const ring = button.querySelector<HTMLElement>('.meniscus-glass-spinner')!,
+      turned = ring.getBoundingClientRect(),
+      centre = turned.left + turned.width / 2,
+      radius = Number.parseFloat(getComputedStyle(ring).width) / 2,
+      spin = { left: centre - radius, right: centre + radius }
     // The label: the button's last text (the spinner has none).
     const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
     let label: Node | null = null
@@ -336,13 +343,13 @@ test('a busy button shows its spinner beside the label and keeps even spacing', 
       leftPad: spin.left - box.left,
       gap: text.left - spin.right,
       rightPad: box.right - text.right,
-      spinMiddle: spin.top + spin.height / 2,
+      spinMiddle: turned.top + turned.height / 2,
       textMiddle: text.top + text.height / 2,
     }
   })
   evidence.busy = { layout }
-  // meniscus-glass's 6pt gap, less the label's own side bearing.
-  expect(layout.gap).toBeGreaterThanOrEqual(4)
+  // meniscus-glass's 6pt gap; the label's range starts at its first advance, not its ink.
+  expect(layout.gap).toBeGreaterThanOrEqual(5)
   expect(Math.abs(layout.leftPad - layout.rightPad)).toBeLessThanOrEqual(2)
   expect(Math.abs(layout.spinMiddle - layout.textMiddle)).toBeLessThanOrEqual(1.5)
   // 19: Han labels keep the system's tracking, and a disabled button keeps its glass, so it still
