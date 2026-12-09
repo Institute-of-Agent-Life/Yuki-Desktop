@@ -117,6 +117,7 @@ test('the sidebar is glass on the Mac and flat on Linux, beside the content or f
     })
   // The root names the system as Electron does (process.platform); meniscus-glass draws no glass
   // sidebar on Linux and Windows, which have none: flush with a hairline, floating an opaque pane.
+  // Flush, it is the sidebar's own opaque colour (materials.css), not the window behind it.
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('http://127.0.0.1:4178/components.html')
   await expect(page.locator('html')).toHaveAttribute('data-platform', 'linux')
@@ -124,6 +125,7 @@ test('the sidebar is glass on the Mac and flat on Linux, beside the content or f
   const flush = await look()
   expect(flush.filter, JSON.stringify(flush)).toBe('none')
   expect(flush.line, JSON.stringify(flush)).toBeGreaterThan(0)
+  expect(flush.background, JSON.stringify(flush)).toMatch(/^rgb\(/)
   await page.screenshot({ path: test.info().outputPath('linux-sidebar.png') })
   await page.setViewportSize({ width: 960, height: 640 })
   await expect(sidebar).toHaveAttribute('data-overlay')
