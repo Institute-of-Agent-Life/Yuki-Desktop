@@ -354,7 +354,12 @@ test('in software the bend adds little to a frame, and glass without it stays wi
   for (const q of ['p50', 'p95'] as const) {
     expect(budget.final[q], `final ${q}`).toBeLessThanOrEqual(1.5 * budget.fallback[q])
     // What a machine without GPU compositing is given stays within a few times the page alone.
-    expect(budget.fallback[q], `fallback ${q}`).toBeLessThanOrEqual(4 * budget.none[q])
+    // The bound was 4 while every frame here also carried the trace's screencast, a copy of the
+    // whole window that on x64 made the page alone about three times dearer (7.1 against 2.1ms on
+    // CI's Linux). Without it, main's own glass (meniscus-glass 0.1.1, its traces' content alone)
+    // was 5.6 times the page on CI's Linux, 6.4 on Windows and 4.4 on macOS: 8 keeps the margin
+    // that glass had under the old bound.
+    expect(budget.fallback[q], `fallback ${q}`).toBeLessThanOrEqual(8 * budget.none[q])
   }
 })
 
