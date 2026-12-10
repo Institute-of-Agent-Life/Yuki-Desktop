@@ -122,13 +122,17 @@ test('Windows copy-time signatures update only the original builder signable fil
 })
 
 /*
- * A package bundles the Connector built from the backend contracts/source.json pins. Failure
- * cases, written before the check:
- * K1 No record of which backend built .cache/connector-runtime (an older prepare, or none).
- * K2 The runtime was built from another backend commit than the pinned one (a stale cache).
+ * A package bundles the Connector that contracts/connector.json pins. The pin is the Connector's
+ * own: it names the Yuki commit the runtime is built from and the Connector version, apart from
+ * the API contracts' backend in contracts/source.json. Failure cases, written before the check:
+ * K1 No record of which commit built .cache/connector-runtime (an older prepare, or none).
+ * K2 The runtime was built from another commit than the pinned one (a stale cache).
  * K3 The runtime's own manifest version differs from the version recorded when it was built.
+ * K4 The runtime is from the pinned commit but not the pinned version (the pin names a version
+ *    that commit does not build).
+ * K5 The API contracts pin another backend commit: that alone does not refuse the Connector.
  */
-test('packaging refuses a Connector runtime not built from the pinned backend', () => {
+test('packaging refuses a Connector runtime other than the pinned one', () => {
   const root = mkdtempSync(join(tmpdir(), 'yuki-connector-pin-'))
   const runtime = join(root, '.cache/connector-runtime')
   const pinned = 'a'.repeat(40)
@@ -136,9 +140,15 @@ test('packaging refuses a Connector runtime not built from the pinned backend', 
   const manifest = JSON.parse(readFileSync(join(runtime, 'manifest.json'), 'utf8'))
   writeFileSync(join(runtime, 'manifest.json'), JSON.stringify({ ...manifest, version: '0.7.0' }))
   mkdirSync(join(root, 'contracts'))
-  writeFileSync(join(root, 'contracts/source.json'), JSON.stringify({ commit: pinned }))
+  writeFileSync(join(root, 'contracts/source.json'), JSON.stringify({ commit: 'c'.repeat(40) }))
+  const pin = (version) =>
+    writeFileSync(
+      join(root, 'contracts/connector.json'),
+      JSON.stringify({ commit: pinned, version }),
+    )
   const built = (value) =>
     writeFileSync(join(root, '.cache/connector-runtime.source.json'), JSON.stringify(value))
+  pin('0.7.0')
   try {
     assert.throws(() => checkConnectorPin(root), /prepare-connector/)
     built({ commit: 'b'.repeat(40), version: '0.7.0' })
@@ -146,6 +156,9 @@ test('packaging refuses a Connector runtime not built from the pinned backend', 
     built({ commit: pinned, version: '0.6.2' })
     assert.throws(() => checkConnectorPin(root), /prepare-connector/)
     built({ commit: pinned, version: '0.7.0' })
+    pin('0.8.0')
+    assert.throws(() => checkConnectorPin(root), /0\.8\.0/)
+    pin('0.7.0')
     assert.deepEqual(checkConnectorPin(root), { commit: pinned, version: '0.7.0' })
   } finally {
     rmSync(root, { recursive: true, force: true })
