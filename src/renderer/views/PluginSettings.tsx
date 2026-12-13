@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
 import type { Plugin, PluginConfig, PluginScope } from '../../shared/plugins'
 import {
   Banner,
@@ -54,13 +54,29 @@ export function PluginSettings({
 }: Omit<Target, 'administrator'> & { administrator?: string }) {
   const { t } = useTranslation(['about', 'common'])
   const [selected, setSelected] = useState<Plugin>()
+  const [denied, setDenied] = useState<string>()
+  const cache = useQueryClient()
+  function loseAccess(code: string) {
+    setSelected(undefined)
+    setDenied(code)
+    cache.removeQueries({ queryKey: [id, 'plugin-config', administrator] })
+    cache.removeQueries({ queryKey: [id, 'plugins', administrator] })
+    void cache.invalidateQueries({ queryKey: [id, 'me'] })
+  }
   const plugins = useQuery({
     queryKey: [id, 'plugins', administrator],
-    enabled: !!administrator,
+    enabled: !!administrator && !denied,
     queryFn: () => window.yuki.client.plugins.list(id).then(unwrap),
     gcTime: 0,
     retry: false,
   })
+  if (denied)
+    return (
+      <Banner status="failed">
+        {problem(denied)}
+        <Button onClick={() => setDenied(undefined)}>{t('common:action.retry')}</Button>
+      </Banner>
+    )
   if (!administrator) return <p className={about.description}>{t('about:managePlugins')}</p>
   return (
     <>
@@ -103,6 +119,7 @@ export function PluginSettings({
           name={name}
           administrator={administrator}
           plugin={selected}
+          loseAccess={loseAccess}
           close={() => setSelected(undefined)}
         />
       )}
@@ -181,11 +198,14 @@ function PluginEditor({
   administrator,
   plugin,
   close,
-}: Target & { plugin: Plugin; close: () => void }) {
+  loseAccess,
+}: Target & { plugin: Plugin; close: () => void; loseAccess: (code: string) => void }) {
   const { t } = useTranslation(['about', 'common'])
   const [scope, setScope] = useState(globalScope)
   const [owner, setOwner] = useState('')
   const [changes, setChanges] = useState<Draft>({})
+  // Editing replaces the draft. Keep only the request IDs submitted for this exact draft.
+  const submitted = useRef(new Set<string>())
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState<number>()
@@ -217,26 +237,33 @@ function PluginEditor({
     if (ids.length) localStorage.setItem(pendingKey, JSON.stringify(ids))
     else localStorage.removeItem(pendingKey)
   }
+  function report(code: string) {
+    if (code === 'capability_denied' || code === 'unauthenticated') loseAccess(code)
+    else setError(code)
+  }
   function reset() {
+    submitted.current.clear()
     setSaved(undefined)
     setError('')
     setChanges({})
   }
-  async function confirmed(request: string, revision: number, keepDraft = false) {
+  async function confirmed(request: string, revision: number) {
     remember(pending().filter((item) => item !== request))
     setSaved(revision)
-    if (keepDraft) return
+    if (!submitted.current.has(request) && Object.keys(changes).length) return
+    submitted.current.clear()
     setChanges({})
     await config.refetch()
   }
   function failed(request: string, code: string) {
     remember(pending().filter((item) => item !== request))
-    setError(code)
+    submitted.current.delete(request)
+    report(code)
   }
-  async function check(request: string, sameDraft = false) {
+  async function check(request: string) {
     const result = await api.receipt(id, request)
     if (!result.ok) {
-      setError(result.code === 'not_found' ? '' : result.code)
+      report(result.code === 'not_found' ? '' : result.code)
       return
     }
     const receipt = result.value
@@ -245,11 +272,7 @@ function PluginEditor({
       receipt.result_resource_id === identity &&
       receipt.result_revision !== null
     ) {
-      await confirmed(
-        request,
-        receipt.result_revision,
-        !sameDraft && Object.keys(changes).length > 0,
-      )
+      await confirmed(request, receipt.result_revision)
     } else if (receipt.status === 'failed' || receipt.status === 'cancelled') {
       failed(request, receipt.error_category ?? 'failed')
     }
@@ -267,6 +290,7 @@ function PluginEditor({
     }
     const request = crypto.randomUUID()
     remember([...pending(), request])
+    submitted.current.add(request)
     const result = await api.save(id, identity, {
       request_id: request,
       expected_revision: document.revision,
@@ -282,7 +306,7 @@ function PluginEditor({
     ) {
       failed(request, result.code)
     } else {
-      await check(request, true)
+      await check(request)
     }
   }
   async function run(action: () => Promise<void>) {
@@ -418,6 +442,7 @@ function PluginEditor({
               changes={changes}
               disabled={busy}
               change={(key, value) => {
+                submitted.current.clear()
                 setSaved(undefined)
                 setError('')
                 setChanges({ ...changes, [key]: value })

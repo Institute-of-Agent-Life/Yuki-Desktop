@@ -15,9 +15,17 @@ const plugins = Object.fromEntries(
     (...args: unknown[]) => call(method, ...args),
   ]),
 )
-Object.assign(window, { yuki: { client: { plugins } } })
+const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+Object.assign(window, {
+  yuki: { client: { plugins } },
+  hasPluginData: () =>
+    cache
+      .getQueryCache()
+      .getAll()
+      .some((query) => query.state.data !== undefined),
+})
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <QueryClientProvider client={cache}>
     <PluginSettings
       id={params.get('id')!}
       name={params.get('name')!}
