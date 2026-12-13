@@ -91,6 +91,13 @@ async function mockInstaller(app: ElectronApplication) {
             state.cancelled++
           })
         })
+      if (this instanceof sdk.NsisUpdater) {
+        // Only this UI fixture returns a synthetic installer and signature receipt.
+        Reflect.set(this, 'configOnDisk', {
+          value: Promise.resolve({ publisherName: 'CN=Fixture' }),
+        })
+        this.verifyUpdateCodeSignature = async () => null
+      }
       this.emit('update-downloaded', {
         version: '1.1.0',
         path: 'test-only.zip',

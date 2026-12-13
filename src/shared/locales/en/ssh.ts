@@ -60,9 +60,9 @@ export default {
   manageDescription: 'Upgrade or read logs over the same SSH login.',
   problem: {
     remote_deployment_exists:
-      'This directory already contains a deployment. Connect to it over SSH to manage upgrades.',
+      'This server already has a deployment or data. Connect to it over SSH to manage upgrades.',
     remote_upgrade_unsafe:
-      'Cannot confirm a supported upgrade for this Yuki. Check the deployment directory, running version, API and database revision. No installer was run.',
+      'Cannot confirm a supported upgrade for this Yuki. Check the deployment directory, running Bot and Manager versions, API and database revision. No installer was run.',
     remote_upgrade_incomplete:
       'Could not confirm the upgrade. Files or data may have changed. Check server logs and the database revision before retrying. Do not start an older image.',
     ssh_host_key_changed:

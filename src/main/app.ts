@@ -1,6 +1,6 @@
 import type { ComputerScreen } from '../shared/api'
 import electronUpdater from 'electron-updater'
-import { AppUpdates } from './updates'
+import { AppUpdates, verifyPublisher } from './updates'
 import { FeedOnlyUpdater } from './feed-updater'
 import { DesktopReleaseProvider } from './release-provider'
 import { gte, valid } from 'semver'
@@ -254,6 +254,7 @@ else {
           process.platform === 'linux' && !process.env.APPIMAGE
             ? new FeedOnlyUpdater()
             : electronUpdater.autoUpdater
+        if (sdk instanceof electronUpdater.NsisUpdater) sdk.verifyUpdateCodeSignature = verifyPublisher
         sdk.setFeedURL({ provider: 'custom', updateProvider: DesktopReleaseProvider })
         return sdk
       },

@@ -53,9 +53,9 @@ export default {
   changeTransportDescription: '仍是同一個 Yuki 與本人入口；憑據、對話與連接器位址一起保留或更新。',
   manageDescription: '經同一個 SSH 登入升級或查看日誌。',
   problem: {
-    remote_deployment_exists: '此目錄已有部署，請通過 SSH 連接後管理升級。',
+    remote_deployment_exists: '此伺服器上已有部署或資料，請通過 SSH 連接後管理升級。',
     remote_upgrade_unsafe:
-      '無法確認這個 Yuki 可安全升級。請核對部署目錄、執行版本、API 和資料庫版本。未執行安裝程式。',
+      '無法確認這個 Yuki 可安全升級。請核對部署目錄、Bot 和 Manager 的執行版本、API 和資料庫版本。未執行安裝程式。',
     remote_upgrade_incomplete:
       '升級結果未確認，檔案或資料可能已變更。請先檢查伺服器日誌與資料庫版本，切勿直接啟動舊映像。',
     ssh_host_key_changed:

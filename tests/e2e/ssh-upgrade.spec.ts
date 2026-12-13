@@ -5,16 +5,27 @@ import { sshHost } from '../fixtures/ssh-host'
 import { resolve } from 'node:path'
 import { createServer } from 'node:http'
 import { RemoteYuki } from '../../src/main/remote'
-import { ApiClient, ApiError } from '../../src/main/api/client'
+import { ApiError } from '../../src/main/api/client'
 import { open } from '../../src/main/ssh'
 import { Tunnels } from '../../src/main/tunnels'
-import type { Connections } from '../../src/main/connections'
+import module, { createRequire } from 'node:module'
 import type { SshTransport } from '../../src/shared/ssh'
 
 test('SSH upgrade checks the selected Bot and schema before writes and verifies the running result', async () => {
   test.setTimeout(120000)
+  const require = createRequire(import.meta.url)
+  const hook = module.registerHooks({
+    resolve(name, context, next) {
+      if (name === 'electron')
+        return next(require.resolve('../fixtures/native-update.mjs'), context)
+      return next(name, context)
+    },
+  })
+  const { Connections } = await import('../../src/main/connections')
+  hook.deregister()
   const owner = randomUUID()
-  let endpoint = '4.1.0'
+  let endpoint = '4.1.0',
+    fault = ''
   const api = createServer((req, res) => {
     if (req.url !== '/client/v1/meta' || req.headers.authorization) {
       res.writeHead(400)
@@ -23,7 +34,16 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     }
     res.end(
       JSON.stringify({
-        data: { server_version: endpoint, api_revision: 15, character: { id: owner } },
+        data: {
+          server_version: endpoint,
+          api_revision: 15,
+          character: {
+            id: fault === 'differentMeta' ? randomUUID() : owner,
+            display_name: 'Disposable',
+          },
+          min_client:
+            fault === 'missingMeta' ? undefined : { desktop: fault === 'minimum' ? '9.0.0' : null },
+        },
       }),
     )
   })
@@ -41,17 +61,30 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
   let actual = old,
     id = '',
     configured = old.version,
-    fault = '',
     writes = 0
   const host = await sshHost({
     user: 'root',
     password,
     async exec(command) {
       if (command.includes('id -u')) return { stdout: 'uid=0\nhome=/root\n' }
+      if (command.includes('docker ps -a')) {
+        if (fault === 'daemon') return { code: 1 }
+        return { stdout: fault === 'otherDirectory' ? 'existing-stopped-container\n' : '' }
+      }
+      if (command.includes('YUKI_OWNER_NAME') && command.includes('data/yuki.db'))
+        return { code: fault === 'retry' ? 0 : 1 }
       if (command.includes('YUKI_PORT'))
         return { stdout: String(fault === 'port' ? port + 1 : port) }
       if (command.includes('alembic_version')) {
-        if (fault === 'offline') return { code: 1 }
+        expect(command).toContain('compose ps -q manager')
+        expect(command).toContain('com.docker.compose.project.working_dir')
+        expect(command).toContain('.Image')
+        if (
+          fault === 'offline' ||
+          fault === 'mixedManager' ||
+          (fault === 'staleManager' && writes > 0)
+        )
+          return { code: 1 }
         return {
           stdout: `version=${actual.version}\napi=${actual.api}\nschema=${actual.schema}\nid=${fault === 'identity' ? randomUUID() : id}\n`,
         }
@@ -89,13 +122,15 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
   const tunnels = new Tunnels((target) => open(target, trusted, password))
   await tunnels.ensure(transport)
   const connections = {
-    connection: () => ({ transport }),
+    version: '1.0.0-beta.9',
+    connection: () => ({ transport, baseUrl: `http://127.0.0.1:${localPort}` }),
     credentials: { get: () => password },
     knownHost: () => trusted,
     trustHost: () => {},
     start: () => {},
-    serverInfo: () => new ApiClient(`http://127.0.0.1:${localPort}`).get('meta'),
-  } as unknown as Connections
+    meta: Connections.prototype.meta,
+    serverInfo: Connections.prototype.serverInfo,
+  } as unknown as import('../../src/main/connections').Connections
   const remote = new RemoteYuki({
     resources: resolve('resources/local-bot'),
     connections,
@@ -111,6 +146,37 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
   })
   const results: Record<string, unknown> = { transport: 'ssh2 loopback', docker: 'simulated' }
   try {
+    for (const scenario of ['otherDirectory', 'daemon', 'existingDatabase', 'retry']) {
+      fault = scenario
+      writes = 0
+      const code = await remote
+        .deploy({
+          access: { target: transport, fingerprint: trusted },
+          directory: '/root/new',
+          label: 'Test',
+          characterName: 'Test',
+          personName: 'Test',
+          sandboxProfile: 'lite',
+          model: {
+            protocol: 'chat_completions',
+            base_url: 'https://example.invalid',
+            api_key: 'test',
+            model: 'test',
+          },
+        })
+        .catch((error) => {
+          if (error instanceof ApiError) return error.code
+          throw error
+        })
+      results[scenario] = { code, writes }
+      if (scenario === 'retry') {
+        expect(code).toBe('remote_pairing_failed')
+        expect(writes).toBeGreaterThan(0)
+      } else {
+        expect(code).toBe(scenario === 'daemon' ? 'ssh_failed' : 'remote_deployment_exists')
+        expect(writes).toBe(0)
+      }
+    }
     const attempt = async (reason: string, run: string, source = old, env = source.version) => {
       actual = source
       configured = env
@@ -124,9 +190,19 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       results[run] = { code, writes }
       expect(code, run).toBe(reason)
       if (
-        !['install', 'upload', 'schema', 'api', 'oldApiEndpoint', 'replaced', 'success'].includes(
-          run,
-        )
+        ![
+          'install',
+          'upload',
+          'schema',
+          'api',
+          'oldApiEndpoint',
+          'staleManager',
+          'differentMeta',
+          'missingMeta',
+          'minimum',
+          'replaced',
+          'success',
+        ].includes(run)
       )
         expect(writes).toBe(0)
     }
@@ -140,10 +216,20 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     await attempt('remote_upgrade_unsafe', 'identity')
     await attempt('remote_upgrade_unsafe', 'port')
     endpoint = target.version
+    await attempt('remote_upgrade_unsafe', 'mixedManager', target)
     await attempt('current', 'same', target)
     await attempt('remote_upload_failed', 'upload')
     await attempt('remote_upgrade_incomplete', 'install')
-    for (const failure of ['schema', 'api', 'oldApiEndpoint', 'replaced'])
+    for (const failure of [
+      'schema',
+      'api',
+      'oldApiEndpoint',
+      'staleManager',
+      'differentMeta',
+      'missingMeta',
+      'minimum',
+      'replaced',
+    ])
       await attempt('remote_upgrade_incomplete', failure)
     await attempt('upgraded', 'success')
     expect(writes).toBeGreaterThan(0)

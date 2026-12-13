@@ -283,11 +283,25 @@ export class RemoteYuki {
     const host = await this.host(input.access)
     try {
       const directory = host.directory(input.directory)
-      // A retry before install.sh finishes creating the owner is still a new deployment.
-      // Never use this path to replace an existing deployment with a different release.
+      // The shipped Compose file always names its project "yuki". Even a stopped
+      // deployment in a different directory would be replaced by up --remove-orphans.
+      const projects = await host.run(
+        `${host.sudo}docker ps -aq --filter label=com.docker.compose.project=yuki`,
+      )
+      if (projects.code !== 0) throw new ApiError('ssh_failed')
+      if (projects.stdout.trim()) throw new ApiError('remote_deployment_exists')
+
+      // A failed pull may leave templates, or a pending first owner before the database exists.
       const env = quote(directory + '/.env')
       const fresh = await host.run(
-        `if ${host.sudo}test -f ${env}; then ${host.sudo}grep -Fxq 'YUKI_VERSION=${server.version}' ${env} && ! ${host.sudo}grep -q '^YUKI_OWNER_PERSON_ID=.' ${env}; fi`,
+        `if ${host.sudo}test -e ${env}; then
+  ${host.sudo}test ! -e ${quote(directory + '/data/yuki.db')} &&
+  ${host.sudo}grep -Fxq 'YUKI_VERSION=${server.version}' ${env} &&
+  ${host.sudo}grep -q '^YUKI_OWNER_NAME=.' ${env} &&
+  ! ${host.sudo}grep -q '^YUKI_OWNER_PERSON_ID=.' ${env}
+else
+  ${host.sudo}test ! -e ${quote(directory + '/data')}
+fi`,
       )
       if (fresh.code !== 0) throw new ApiError('remote_deployment_exists')
       const model = { ...input.model },
@@ -330,7 +344,7 @@ export class RemoteYuki {
       host.close()
     }
   }
-  /** Read only the selected deployment's running Bot and actual SQLite head.
+  /** Read the selected deployment's Bot, Manager and actual SQLite head.
    * The source can be API 10, too old for a normal Desktop connection. */
   private async running(host: RemoteHost, transport: SshTransport, id: string) {
     const { directory, remotePort } = transport
@@ -347,9 +361,17 @@ with sqlite3.connect(Settings().sqlite_path.resolve().as_uri() + "?mode=ro", uri
     [(head,)] = db.execute("SELECT version_num FROM alembic_version")
     [(identity,)] = db.execute("SELECT id FROM character_profile")
 print(f"version={__version__}\napi={CLIENT_API_REVISION}\nschema={head}\nid={identity}")`
-    // Compose projects can share a name even when opened in unrelated directories.
+    // Both services ship in the same image. Compare immutable IDs, including for overrides.
+    const inspect = `${docker} inspect --format '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.working_dir"}} {{.Image}}'`
     const result = await host.run(
-      `cd ${quote(directory)} && bot=$(${docker} compose ps -q bot) && test "$(${docker} inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$bot")" = "$(pwd -P)" && ${docker} exec "$bot" python -c ${quote(probe)}`,
+      `cd ${quote(directory)} &&
+bot=$(${docker} compose ps -q bot) &&
+manager=$(${docker} compose ps -q manager) &&
+image=$(${docker} inspect --format '{{.Image}}' "$bot") &&
+expected="true $(pwd -P) $image" &&
+test "$(${inspect} "$bot")" = "$expected" &&
+test "$(${inspect} "$manager")" = "$expected" &&
+${docker} exec "$bot" python -c ${quote(probe)}`,
     )
     if (result.code !== 0 || configured.code !== 0) throw new ApiError('remote_upgrade_unsafe')
     const facts = parse(result)

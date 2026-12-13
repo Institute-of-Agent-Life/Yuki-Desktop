@@ -97,7 +97,7 @@ test('Mac SDK downloads via loopback and requires a fresh native receipt on each
       callback,
     ) as unknown as Electron.ClientRequest
   }
-  executor.createRequest=localRequest
+  executor.createRequest = localRequest
   Reflect.set(sdk, 'httpExecutor', executor)
   sdk.disableDifferentialDownload = true
   const updates = new AppUpdates(
@@ -122,8 +122,8 @@ test('Mac SDK downloads via loopback and requires a fresh native receipt on each
     })
     await writeFile(config, await readFile(join(resources!, 'app-update.yml')))
     // A clean installation loads its own config. The first ENOENT is cached by the SDK.
-    sdk.updateConfigPath=config
-    sdk.setFeedURL({provider:'custom',updateProvider:DesktopReleaseProvider})
+    sdk.updateConfigPath = config
+    sdk.setFeedURL({ provider: 'custom', updateProvider: DesktopReleaseProvider })
     expect((results.corrupt = await download())).toMatchObject({
       phase: 'error',
       problem: 'integrity',

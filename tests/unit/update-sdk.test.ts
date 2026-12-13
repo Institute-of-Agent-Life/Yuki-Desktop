@@ -19,6 +19,7 @@ it('real SDK rejects tampered bytes, retries the original feed, and sends no per
   let corrupt = true
   const requests: { path: string; headers: IncomingHttpHeaders }[] = []
   const server = createServer((request, response) => {
+    response.setHeader('Connection', 'close')
     const path = new URL(request.url!, 'http://fixture').pathname
     requests.push({ path, headers: request.headers })
     if (path.endsWith('.yml')) {

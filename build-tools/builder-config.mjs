@@ -13,6 +13,12 @@ import {
   finalizeWindowsConnector,
 } from './connector-signing.mjs'
 
+export function signingValue(name) {
+  const value = process.env[name]?.trim()
+  if (!value) throw Error(`Missing signing setting ${name}`)
+  return value
+}
+
 export function releaseChannel(version) {
   if (!valid(version) || (prerelease(version) && prerelease(version)[0] !== 'beta'))
     throw Error('Desktop release versions must be stable or beta semver')
@@ -44,8 +50,8 @@ export default {
     }
     if (windows && packager.config.forceCodeSigning) {
       const { publisherName } = load(readFileSync(path, 'utf8'))
-      const expected = process.env.YUKI_WINDOWS_PUBLISHER
-      if (!expected?.trim() || ![publisherName].flat().includes(expected))
+      const expected = signingValue('YUKI_WINDOWS_PUBLISHER')
+      if (![publisherName].flat().includes(expected))
         throw Error('Missing or mismatched Windows publisher in app-update.yml')
     }
   },

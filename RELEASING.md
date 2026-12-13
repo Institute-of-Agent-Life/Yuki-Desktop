@@ -61,29 +61,29 @@ node build-tools/prepare-upload.mjs --merge --complete dist/release-upload /path
 
 隨附 Connector 的原始 manifest 在打包前先校驗。正式 Mac 設定委託原 `@electron/osx-sign` 簽內層二進位；在最外層 `.app` 簽章前更新原簽名器實際處理的 runtime 檔案雜湊，再由原簽名器完成 app seal 與嚴格核驗。其他檔案、清單與連結仍須完全相符；不可在 afterSign 修改 manifest。CI 另對臨時副本執行 `node build-tools/check-mac-runtime-signing.mjs dist` 的真實 ad-hoc 簽章與清單檢查，不改 unsigned 發行產物；這不代表 Developer ID、公證或原生安裝驗收。
 
-需已核准的 Apple Developer Program、Developer ID Application 憑證、私鑰及 notarytool 憑據。私密值透過受控環境或 Keychain 提供，不放在命令輸出、倉庫或 upload。`YUKI_MAC_SIGNING_IDENTITY` 為完整 Developer ID 名稱；可透過 builder 的 `CSC_LINK`／`CSC_KEY_PASSWORD` 注入憑證，或使用既有 Keychain。Apple 公證環境組合見[固定 v26 文件](https://www.electron.build/v26/docs/notarization/)。
+需已核准的 Apple Developer Program、Developer ID Application 憑證、私鑰及 notarytool 憑據。私密值透過受控環境或 Keychain 提供，不放在命令輸出、倉庫或 upload。`YUKI_MAC_SIGNING_IDENTITY` 為包含團隊 ID 的 Developer ID Application 完整名稱，設定檔會在傳給 builder 前移除類別前綴；可透過 builder 的 `CSC_LINK`／`CSC_KEY_PASSWORD` 注入憑證，或使用既有 Keychain。Apple 公證環境組合見[固定 v26 文件](https://www.electron.build/v26/docs/notarization/)。
 
 獲得正式簽章與提交 Apple 的授權後：
 
 ```sh
 npm run build
-npx electron-builder --config electron-builder.release-mac.yml --config.directories.output=dist/release-mac --mac --arm64 --publish never
+npx electron-builder --config electron-builder.release-mac.mjs --config.directories.output=dist/release-mac --mac --arm64 --publish never
 # Intel Mac 使用其本機準備的 Connector，改為 --mac --x64。
 node build-tools/finalize-mac.mjs dist/release-mac APPROVED_NOTARY_PROFILE
 node build-tools/prepare-upload.mjs dist/upload-signed-mac dist/release-mac
 ```
 
-正式設定強制簽章、hardened runtime 與 App 公證／stapling。DMG 另簽章，再由明確 operator 命令提交 Apple、staple 及 Gatekeeper 核驗；任何一步失敗都不進入上傳目錄。更新使用已 stapled App 的 zip；正式 DMG 不列入更新 feed／blockmap，避免後續 stapling 改變已列入 feed 的位元組。SHA256SUMS 在這些步驟之後才生成。仍需在乾淨 Mac 驗證下載隔離、DMG 拖入安裝、兩架構啟動及舊版升級保留資料。
+正式設定強制簽章、hardened runtime 與 App 公證／stapling。產生 ZIP 和 DMG 前，afterSign 對 App 執行 codesign 嚴格核驗，確認 Apple 信任鏈、所選憑證名稱與 stapler 驗證結果。DMG 另簽章，再由明確 operator 命令提交 Apple、staple 及 Gatekeeper 核驗；任何一步失敗都不進入上傳目錄。更新使用已 stapled App 的 zip；正式 DMG 不列入更新 feed／blockmap，避免後續 stapling 改變已列入 feed 的位元組。SHA256SUMS 在這些步驟之後才生成。仍需在乾淨 Mac 驗證下載隔離、DMG 拖入安裝、兩架構啟動及舊版升級保留資料。
 
 ## Windows 正式簽章
 
 固定 builder 在複製 extraResources 時已依其原 `shouldSignFile` 選擇簽署 Connector 的 exe。afterPack 以已核驗的來源清單更新這些目標檔案的簽後雜湊，其他檔案仍比對原雜湊，之後繼續原主應用／NSIS 簽章流程。不關閉簽章，也不略過 native 檔案完整性。無憑證本地包只能證明打包／完整性接線，不能宣稱 helper、主應用或安裝器已完成正式 Authenticode。
 
-需已核准的 Azure Trusted Signing 帳戶／certificate profile、Microsoft Entra 身份與簽章費用授權。設定 `YUKI_WINDOWS_PUBLISHER`、`YUKI_AZURE_SIGNING_ENDPOINT`、`YUKI_AZURE_CERTIFICATE_PROFILE`、`YUKI_AZURE_SIGNING_ACCOUNT`；身份透過 Azure 支援的環境憑據提供。publisher 必須與實際憑證一致，以供更新驗證；不能填示意發行者。[v26 Windows 設定](https://www.electron.build/v26/docs/win/)。
+需已核准的 Azure Trusted Signing 帳戶／certificate profile、Microsoft Entra 身份與簽章費用授權。設定 `YUKI_WINDOWS_PUBLISHER`、`YUKI_AZURE_SIGNING_ENDPOINT`、`YUKI_AZURE_CERTIFICATE_PROFILE`、`YUKI_AZURE_SIGNING_ACCOUNT`；身份透過 Azure 支援的環境憑據提供。publisher 必須填入實際簽章憑證 Subject 的完整 DN（含 CN），以供更新驗證。SDK 略過驗證、僅核對簡稱或無法核對檔案路徑時會拒絕安裝；不能填示意發行者。[v26 Windows 設定](https://www.electron.build/v26/docs/win/)。
 
 ```sh
 npm run build
-npx electron-builder --config electron-builder.release-win.yml --config.directories.output=dist/release-win --win --x64 --publish never
+npx electron-builder --config electron-builder.release-win.mjs --config.directories.output=dist/release-win --win --x64 --publish never
 node build-tools/prepare-upload.mjs dist/upload-signed-win dist/release-win
 ```
 

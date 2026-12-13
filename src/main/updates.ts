@@ -4,6 +4,7 @@ import type {
   UpdateCheckResult,
   UpdateDownloadedEvent,
 } from 'electron-updater'
+import { verifySignature } from 'electron-updater/out/windowsExecutableCodeSignatureVerifier.js'
 import { ApiError } from './api/client'
 import { DESKTOP_RELEASES, type UpdateChannel, type UpdateState } from '../shared/updates'
 
@@ -30,6 +31,17 @@ function problem(error: unknown, download = false): UpdateState['problem'] {
     return 'no-release'
   return download ? 'download' : 'network'
 }
+// In 6.8.9 an unavailable PowerShell verifier can warn and return null (success).
+// Require a clean Authenticode result, including a full publisher DN and a verified file path.
+export const verifyPublisher: NsisUpdater['verifyUpdateCodeSignature'] = async (names, file) => {
+  let warning = false
+  const reject = () => {
+    warning = true
+  }
+  const result = await verifySignature(names, file, { info: () => {}, warn: reject, error: reject })
+  return warning ? 'Incomplete Authenticode verification' : result
+}
+
 // Use the same on-disk publisher list as NSIS. 6.8.9 skips verification without
 // a publisher, and its cache hit skips the download task that verifies fresh bytes.
 async function verifyWindows(sdk: AppUpdater, file: string) {
