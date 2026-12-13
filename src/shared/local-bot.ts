@@ -16,6 +16,11 @@ export interface LocalBotInstallation {
   superuserRequestId?: string
   personId?: string
 }
+export interface LocalSnowLumaState {
+  configured: boolean
+  enabled: boolean
+  running: boolean
+}
 export interface LocalBotState {
   busy?: boolean
   docker: boolean
@@ -23,6 +28,7 @@ export interface LocalBotState {
   installation: LocalBotInstallation | null
   configured: boolean
   running: boolean
+  snowluma?: LocalSnowLumaState
   problem?: string
 }
 export interface LocalBotConfiguration {
@@ -48,5 +54,9 @@ export interface LocalBotBridge {
   stop(): Promise<ApiReply<LocalBotState>>
   connect(): Promise<ApiReply<Connection>>
   enableSnowLuma(image: string): Promise<ApiReply<LocalBotState>>
+  startSnowLuma(): Promise<ApiReply<LocalBotState>>
+  stopSnowLuma(): Promise<ApiReply<LocalBotState>>
+  restartSnowLuma(): Promise<ApiReply<LocalBotState>>
+  disableSnowLuma(): Promise<ApiReply<LocalBotState>>
   onProgress(callback: (message: string) => void): () => void
 }

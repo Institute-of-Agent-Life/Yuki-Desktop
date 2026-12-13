@@ -657,6 +657,10 @@ else {
     action('local-bot-stop', () => localBot.stop())
     action('local-bot-connect', () => localBot.connect())
     action('local-bot-snowluma', (image: string) => localBot.enableSnowLuma(image))
+    action('local-bot-snowluma-start', () => localBot.startSnowLuma())
+    action('local-bot-snowluma-stop', () => localBot.stopSnowLuma())
+    action('local-bot-snowluma-restart', () => localBot.restartSnowLuma())
+    action('local-bot-snowluma-disable', () => localBot.disableSnowLuma())
     const remote = new RemoteYuki({
       resources: join(resourceRoot, 'local-bot'),
       connections,
@@ -672,6 +676,9 @@ else {
     action('ssh-upgrade', (id: string) => remote.upgrade(id))
     action('ssh-logs', (id: string) => remote.logs(id))
     action('ssh-snowluma', (id: string, image: string) => remote.snowLuma(id, image))
+    action('ssh-snowluma-action', (id: string, kind: import('../shared/snowluma').SnowLumaAction) =>
+      remote.snowLumaAction(id, kind),
+    )
     action('remote-deploy-state', () => remote.state())
     action('remote-deploy-check', (access: SshAccess) => remote.check(access))
     action('remote-deploy-install-docker', (access: SshAccess, mirror: boolean) =>

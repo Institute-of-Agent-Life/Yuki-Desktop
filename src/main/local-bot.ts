@@ -2,10 +2,12 @@ import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { access, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, delimiter, isAbsolute } from 'node:path'
+import { parseEnv } from 'node:util'
 import type {
   LocalBotConfiguration,
   LocalBotInstallation,
   LocalBotState,
+  LocalSnowLumaState,
 } from '../shared/local-bot'
 import type { LocalStore } from './store'
 import type { Connections } from './connections'
@@ -138,12 +140,28 @@ export class LocalBot {
       { cwd: item.directory, input },
     )
   }
+  private async snowLumaEnv(item: LocalBotInstallation) {
+    try {
+      const env = parseEnv(await readFile(join(item.directory, '.env'), 'utf8'))
+      const profiles = (env.COMPOSE_PROFILES ?? '')
+        .split(',')
+        .map((token) => token.trim().toLowerCase())
+        .filter(Boolean)
+      const enabled = profiles.includes('snowluma')
+      const configured = Boolean((env.SNOWLUMA_IMAGE ?? '').trim())
+      return { enabled, configured }
+    } catch {
+      return { enabled: false, configured: false }
+    }
+  }
   async state(): Promise<LocalBotState> {
     const installation = this.options.store.get<LocalBotInstallation>('local-bot') ?? null
     const bundled = await exists(join(this.options.resources, 'manifest.json'))
     let docker = false,
       running = false,
+      snowluma: LocalSnowLumaState | undefined,
       problem: string | undefined
+    const env = installation ? await this.snowLumaEnv(installation) : undefined
     try {
       const platform = JSON.parse(await this.run(['info', '--format', '{{json .OSType}}']))
       docker = platform === 'linux'
@@ -153,6 +171,26 @@ export class LocalBot {
           await this.compose(installation, ['ps', '--status', 'running', '-q', 'bot'])
         ).trim()
         running = !!ids
+        let snowlumaRunning = false
+        if (env && (env.enabled || env.configured)) {
+          const snowlumaIds = (
+            await this.compose(installation, [
+              '--profile',
+              'snowluma',
+              'ps',
+              '--status',
+              'running',
+              '-q',
+              'snowluma',
+            ])
+          ).trim()
+          snowlumaRunning = !!snowlumaIds
+        }
+        snowluma = {
+          configured: env?.configured ?? false,
+          enabled: env?.enabled ?? false,
+          running: snowlumaRunning,
+        }
       }
     } catch (error) {
       problem = error instanceof ApiError ? error.code : 'docker_unavailable'
@@ -163,6 +201,7 @@ export class LocalBot {
       installation,
       configured: !!installation && (await exists(join(installation.directory, '.env'))),
       running,
+      ...(snowluma ? { snowluma } : {}),
       busy: !!this.deployment,
       ...(problem ? { problem } : {}),
     }
@@ -319,6 +358,9 @@ export class LocalBot {
     await this.compose(item, ['up', '-d', '--wait', 'bot'])
     // Yuki answers without its sandbox; the sandbox reports its own state when it is ready.
     await this.compose(item, ['up', '-d', 'manager'])
+    if ((await this.snowLumaEnv(item)).enabled) {
+      await this.compose(item, ['up', '-d', '--no-deps', 'snowluma'])
+    }
     return this.state()
   }
   /**
@@ -353,8 +395,58 @@ export class LocalBot {
     await this.compose(item, ['up', '-d', 'bot', 'snowluma'])
     return this.state()
   }
+  async startSnowLuma() {
+    const item = this.installation()
+    await this.compose(item, ['up', '-d', '--no-deps', 'snowluma'])
+    return this.state()
+  }
+  async stopSnowLuma() {
+    const item = this.installation()
+    await this.compose(item, ['--profile', 'snowluma', 'stop', 'snowluma'])
+    return this.state()
+  }
+  async restartSnowLuma() {
+    const item = this.installation()
+    await this.compose(item, ['up', '-d', '--no-deps', '--force-recreate', 'snowluma'])
+    return this.state()
+  }
+  async disableSnowLuma() {
+    const item = this.installation()
+    const existing = (
+      await this.compose(item, ['--profile', 'snowluma', 'ps', '-a', '-q', 'snowluma']).catch(
+        () => '',
+      )
+    ).trim()
+    if (existing) {
+      await this.compose(item, ['--profile', 'snowluma', 'stop', 'snowluma'])
+      await this.compose(item, ['--profile', 'snowluma', 'rm', '-f', 'snowluma'])
+    }
+    await this.compose(item, [
+      'run',
+      '--rm',
+      '--no-deps',
+      '-T',
+      '--user',
+      '0:0',
+      '--entrypoint',
+      'yuki',
+      '--volume',
+      `${item.directory}:/deploy`,
+      'bot',
+      'setup',
+      'snowluma',
+      '--deployment-root',
+      '/deploy',
+      '--disable',
+    ])
+    await this.compose(item, ['up', '-d', '--no-deps', 'bot'])
+    return this.state()
+  }
   async stop() {
-    await this.compose(this.installation(), ['stop', 'bot', 'manager'])
+    const item = this.installation()
+    const services = ['bot', 'manager']
+    if ((await this.snowLumaEnv(item)).enabled) services.push('snowluma')
+    await this.compose(item, ['stop', ...services])
     return this.state()
   }
   async connect(newCode = true) {

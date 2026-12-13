@@ -14,7 +14,7 @@ import type {
   SshTransport,
   TransportChange,
 } from '../shared/ssh'
-import { snowLumaOnServer } from '../shared/snowluma'
+import { snowLumaActionOnServer, snowLumaOnServer, type SnowLumaAction } from '../shared/snowluma'
 import { ApiError } from './api/client'
 import type { Connections } from './connections'
 import {
@@ -344,12 +344,22 @@ export class RemoteYuki {
       host.close()
     }
   }
+  async snowLumaAction(id: string, action: SnowLumaAction) {
+    const { transport, access } = this.saved(id),
+      host = await this.host(access)
+    try {
+      const result = await host.run(snowLumaActionOnServer(transport.directory, action, host.sudo))
+      if (result.code !== 0) throw new ApiError('ssh_failed', tail(result))
+    } finally {
+      host.close()
+    }
+  }
   async logs(id: string) {
     const { transport, access } = this.saved(id),
       host = await this.host(access)
     try {
       const result = await host.run(
-        `cd ${quote(transport.directory)} && ${host.sudo}docker compose logs --tail 200 --no-color bot manager`,
+        `cd ${quote(transport.directory)} && ${host.sudo}docker compose logs --tail 200 --no-color bot manager && if [ -n "$(${host.sudo}docker compose --profile snowluma ps -a -q snowluma 2>/dev/null || true)" ]; then ${host.sudo}docker compose --profile snowluma logs --tail 200 --no-color snowluma; fi`,
       )
       if (result.code !== 0) throw new ApiError('ssh_failed', tail(result))
       return result.stdout + result.stderr

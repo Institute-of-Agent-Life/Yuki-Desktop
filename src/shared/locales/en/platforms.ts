@@ -91,6 +91,10 @@ export default {
     qq_official_invalid_response:
       'The QQ open platform’s response couldn’t be read. Try again later.',
     qq_official_rejected: 'The QQ open platform refused the request.',
+    qq_offline: 'The QQ account is offline. Check its sign-in status in QQ Sign-In.',
+    snowluma_receive_stalled: 'SnowLuma’s receive path has stalled. Restart SnowLuma.',
+    heartbeat_stale: 'SnowLuma’s heartbeat timed out. The connection may be stale; reconnecting.',
+    disconnected: 'SnowLuma is not connected to Yuki.',
     other: 'Connection error ({{category}})',
   },
   howTo: 'How to Get Them',
@@ -163,6 +167,19 @@ export default {
     'Uses the SSH sign-in saved on this computer to run sh deploy/snowluma.sh in the server’s deployment directory, then restarts Yuki with SnowLuma.',
   enabledServer:
     'SnowLuma is running on the server. Once Yuki reconnects, scan the code in QQ Sign-In.',
+  snowlumaLifecycle: 'SnowLuma Service',
+  snowlumaLifecycleDescription:
+    'Start, stop, restart, or disable SnowLuma independently without interrupting Yuki or its sandbox (disabling keeps QQ sign-in data).',
+  snowlumaStart: 'Start',
+  snowlumaStop: 'Stop',
+  snowlumaRestart: 'Restart',
+  snowlumaDisable: 'Disable',
+  snowlumaActionDone: {
+    start: 'SnowLuma started.',
+    stop: 'SnowLuma stopped.',
+    restart: 'SnowLuma restarted.',
+    disable: 'SnowLuma disabled (QQ sign-in data kept).',
+  },
   serverCommands:
     'This Yuki isn’t on this computer. Run the following in the Yuki deployment directory on the server (the one with .env):',
   copyCommands: 'Copy Commands',

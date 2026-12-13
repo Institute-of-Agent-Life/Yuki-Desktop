@@ -24,7 +24,13 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => false } }))
-import { snowLumaCommand, snowLumaOnServer } from '../../src/shared/snowluma'
+import {
+  snowLumaActionCommand,
+  snowLumaActionOnServer,
+  snowLumaCommand,
+  snowLumaOnServer,
+} from '../../src/shared/snowluma'
+import zhHansPlatforms from '../../src/shared/locales/zh-Hans/platforms'
 import { LocalBot, type DockerRunner } from '../../src/main/local-bot'
 import { Connections } from '../../src/main/connections'
 import { LocalStore } from '../../src/main/store'
@@ -239,4 +245,187 @@ it('refuses a server below revision 11 and reports its actual revision', async (
   expect((await connections.meta('http://127.0.0.1:1/yuki')).api_revision).toBe(11)
   await connections.close()
   store.db.close()
+})
+
+it('local SnowLuma lifecycle: start/stop follows .env, independent start/stop/restart/disable never touch unrelated services', async () => {
+  const calls: string[][] = []
+  const { bot, directory, store } = await localBot(async (args) => {
+    calls.push(args)
+    if (args[0] === 'info') return '"linux"'
+    if (args.includes('ps') && args.includes('snowluma')) return 'cid-snowluma\n'
+    if (args.includes('ps') && args.includes('bot')) return 'cid-bot\n'
+    return ''
+  })
+
+  // App-only (no .env): start and stop do not reference snowluma (avoids no such service).
+  await bot.start()
+  await bot.stop()
+  const appOnly = calls.filter((args) => args[0] === 'compose' && !args.includes('ps'))
+  expect(appOnly.map((args) => args.slice(own(directory).length))).toEqual([
+    ['up', '-d', '--wait', 'bot'],
+    ['up', '-d', 'manager'],
+    ['stop', 'bot', 'manager'],
+  ])
+
+  // With snowluma enabled in .env: start/stop include snowluma, state() reports snowluma running.
+  calls.length = 0
+  await writeFile(
+    join(directory, '.env'),
+    'COMPOSE_PROFILES=snowluma\nSNOWLUMA_IMAGE=registry.example/me/snowluma:2.1.1\n',
+  )
+  const st = await bot.state()
+  expect(st.snowluma).toEqual({ configured: true, enabled: true, running: true })
+  await bot.start()
+  await bot.stop()
+  const enabledOps = calls.filter((args) => args[0] === 'compose' && !args.includes('ps'))
+  expect(enabledOps.map((args) => args.slice(own(directory).length))).toEqual([
+    ['up', '-d', '--wait', 'bot'],
+    ['up', '-d', 'manager'],
+    ['up', '-d', '--no-deps', 'snowluma'],
+    ['stop', 'bot', 'manager', 'snowluma'],
+  ])
+
+  // Independent start / stop / restart do not touch bot or manager.
+  calls.length = 0
+  await bot.startSnowLuma()
+  await bot.stopSnowLuma()
+  await bot.restartSnowLuma()
+  const indep = calls.filter((args) => args[0] === 'compose' && !args.includes('ps'))
+  expect(indep.map((args) => args.slice(own(directory).length))).toEqual([
+    ['up', '-d', '--no-deps', 'snowluma'],
+    ['--profile', 'snowluma', 'stop', 'snowluma'],
+    ['up', '-d', '--no-deps', '--force-recreate', 'snowluma'],
+  ])
+
+  // disableSnowLuma stops & removes snowluma BEFORE running setup --disable, then refreshes bot.
+  calls.length = 0
+  await bot.disableSnowLuma()
+  const disableOps = calls.filter((args) => args[0] === 'compose' && !args.includes('ps'))
+  expect(disableOps.map((args) => args.slice(own(directory).length))).toEqual([
+    ['--profile', 'snowluma', 'stop', 'snowluma'],
+    ['--profile', 'snowluma', 'rm', '-f', 'snowluma'],
+    [
+      'run',
+      '--rm',
+      '--no-deps',
+      '-T',
+      '--user',
+      '0:0',
+      '--entrypoint',
+      'yuki',
+      '--volume',
+      `${directory}:/deploy`,
+      'bot',
+      'setup',
+      'snowluma',
+      '--deployment-root',
+      '/deploy',
+      '--disable',
+    ],
+    ['up', '-d', '--no-deps', 'bot'],
+  ])
+
+  // SSH independent SnowLuma commands quote deployment directory cleanly.
+  expect(snowLumaActionCommand('restart')).toBe('sh deploy/snowluma.sh restart')
+  expect(snowLumaActionOnServer("/srv/it's yuki", 'disable', 'sudo -n ')).toBe(
+    `cd '/srv/it'\\''s yuki' && sudo -n sh deploy/snowluma.sh disable`,
+  )
+
+  if (process.env.YUKI_SNOWLUMA_DESKTOP_ARTIFACT) {
+    await mkdir(join(process.env.YUKI_SNOWLUMA_DESKTOP_ARTIFACT, '..'), { recursive: true })
+    await writeFile(
+      process.env.YUKI_SNOWLUMA_DESKTOP_ARTIFACT,
+      JSON.stringify(
+        {
+          appOnly: appOnly.map((args) => args.slice(own(directory).length)),
+          enabledOps: enabledOps.map((args) => args.slice(own(directory).length)),
+          independent: indep.map((args) => args.slice(own(directory).length)),
+          disableOrder: disableOps.map((args) => args.slice(own(directory).length)),
+          errorStringsPresent: {
+            qq_offline: zhHansPlatforms.errors.qq_offline,
+            snowluma_receive_stalled: zhHansPlatforms.errors.snowluma_receive_stalled,
+            heartbeat_stale: zhHansPlatforms.errors.heartbeat_stale,
+            disconnected: zhHansPlatforms.errors.disconnected,
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    )
+  }
+  store.db.close()
+})
+
+it('Platforms summary surfaces unhealthy error categories even while WS is still connected', async () => {
+  const { describePlatformHealth } = await import('../../src/shared/platforms')
+  const { default: zhHantPlatforms } = await import('../../src/shared/locales/zh-Hant/platforms')
+  const { default: enPlatforms } = await import('../../src/shared/locales/en/platforms')
+
+  const qqOffline = describePlatformHealth(
+    {
+      enabled: true,
+      running: true,
+      healthy: false,
+      connected: true,
+      last_error_category: 'qq_offline',
+      last_success_at: null,
+      accounts: [{ presence_id: 'p1', external_account_id: '8000', display_name: 'YukiQQ' }],
+    },
+    true,
+  )
+  expect(qqOffline).toEqual({ kind: 'error', category: 'qq_offline' })
+
+  const receiveStalled = describePlatformHealth(
+    {
+      enabled: true,
+      running: true,
+      healthy: false,
+      connected: true,
+      last_error_category: 'snowluma_receive_stalled',
+      last_success_at: null,
+      accounts: [],
+    },
+    true,
+  )
+  expect(receiveStalled).toEqual({ kind: 'error', category: 'snowluma_receive_stalled' })
+
+  // Null-safe when healthy === false with null last_error_category
+  expect(
+    describePlatformHealth(
+      {
+        enabled: true,
+        running: true,
+        healthy: false,
+        connected: true,
+        last_error_category: null,
+        last_success_at: null,
+        accounts: [],
+      },
+      true,
+    ),
+  ).toEqual({ kind: 'connected', accounts: [] })
+
+  // Newly enabled SnowLuma before first QR login (healthy: null, connected: false) shows connecting
+  expect(
+    describePlatformHealth(
+      {
+        enabled: true,
+        running: false,
+        healthy: null,
+        connected: false,
+        last_error_category: null,
+        last_success_at: null,
+        accounts: [],
+      },
+      false,
+    ),
+  ).toEqual({ kind: 'connecting' })
+
+  // All 3 locales expose explicit copy for every SnowLuma error category
+  for (const locale of [zhHantPlatforms, zhHansPlatforms, enPlatforms]) {
+    expect(locale.errors.qq_offline).toBeTruthy()
+    expect(locale.errors.snowluma_receive_stalled).toBeTruthy()
+    expect(locale.errors.heartbeat_stale).toBeTruthy()
+    expect(locale.errors.disconnected).toBeTruthy()
+  }
 })

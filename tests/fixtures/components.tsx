@@ -305,6 +305,10 @@ window.yuki = {
   localBot: {
     presets: async () => ({ ok: false, code: 'fixture_only' }),
     enableSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    startSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    stopSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    restartSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    disableSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
     state: async () => ({
       ok: true,
       value: {
@@ -331,6 +335,7 @@ window.yuki = {
     upgrade: async () => ({ ok: false, code: 'fixture_only' }),
     logs: async () => ({ ok: false, code: 'fixture_only' }),
     snowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    snowLumaAction: async () => ({ ok: false, code: 'fixture_only' }),
   },
   remoteDeploy: {
     state: async () => ({ ok: true, value: { bundled: false } }),
