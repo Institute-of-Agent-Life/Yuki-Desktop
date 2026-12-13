@@ -83,6 +83,16 @@ npm exec playwright test -- tests/e2e/plugin-configuration.spec.ts
 
 測試以無視窗 Chromium 載入正式面板，用 Playwright 取代 Electron IPC，經主程序的管理客戶端連到臨時回環服務。配對、授權、安裝定義、設定校驗、SQLite 及回執都使用 Yuki 本身。夾具只在暫存目錄建立兩個無網路的合成外掛，從不啟用。輸出目錄內的 `configuration.json` 可核對停用狀態、原請求與查證請求、儲存版本、重讀值和中斷後的重送次數，`plugin-settings.png` 記錄查證舊請求時保留的新草稿。
 
+### 由桌面端管理的本機 Yuki 升級
+
+沿用安裝時的目錄、Compose 專案、連接埠及沙箱模式。其他電腦、SSH 通道和只有連線資訊的 Yuki 不適用。本機服務必須在執行中，才能核對實際的 Bot 與 Manager 映像、對外連接埠、資料庫中的 Yuki 識別碼和 Alembic 版本。舊版 API 無法通過一般配對時，仍可從原容器取得這些資料。
+
+升級前先備份部署目錄、資料庫及 WAL、外部掛載和命名卷。升級會短暫中斷服務。桌面端使用已核對的發行包，依首次部署的方式產生兩份 Compose 檔案，先檢查原有掛載是否保留。若自行修改過範本，請一併保存變更。升級沿用原本的 `.env`，更新版本後在原目錄執行新版的 `yuki setup platforms-migrate`，只更新 Bot 與 Manager。啟動 Bot 時由它執行資料庫遷移。桌面端不發新配對碼、不另建使用者，不重建 QQ 服務。
+
+若下載或事前核對失敗，原部署仍可繼續使用。若已開始套用新版，請先核對目前映像、資料庫版本和 Bot、Manager 的日誌。遷移中斷時保留現場，依該版升級指南在同一部署目錄用同一新版完成遷移。資料庫已升級後切勿啟動舊映像。若只有桌面端失去連線，服務恢復後重新檢查原 Yuki，無須重新配對。
+
+在檢出目錄執行 `npx playwright test tests/e2e/local-upgrade.spec.ts`，會在 Playwright 輸出目錄產生 `local-upgrade.json`。測試使用暫存部署檔、合成 SQLite 資料庫與模擬 Docker，記錄升級前後的版本、實例核對、服務動作、合成會話及回執，不開啟桌面視窗。
+
 ## 原生殼與平台專項
 
 原生殼驗證可將 `YUKI_ELECTRON_EXECUTABLE` 設為打包後執行檔的絕對路徑，再執行 `npx playwright test --config playwright.shell.config.ts`，不需開發伺服器。測試使用獨立資料目錄並保留 sandbox；Windows 專項要求已登入的互動桌面，檢查視窗按鈕區域、Alt 選單與原生加密跨程序重開。這組檢查不涵蓋安裝、簽章或更新。可用 `YUKI_NATIVE_EXPECT_ARCH` 核對實際 App 程序架構；在已安裝 Rosetta 的 Apple Silicon 測試 x64 包時，另設 `YUKI_NATIVE_EXPECT_TRANSLATION=1`，將轉譯結果與 Intel 真機驗收分開記錄。
