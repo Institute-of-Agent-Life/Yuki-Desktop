@@ -292,15 +292,16 @@ export class RemoteYuki {
       if (projects.stdout.trim()) throw new ApiError('remote_deployment_exists')
 
       // A failed pull may leave templates, or a pending first owner before the database exists.
-      const env = quote(directory + '/.env')
+      const env = quote(directory + '/.env'),
+        data = quote(directory + '/data')
       const fresh = await host.run(
-        `if ${host.sudo}test -e ${env}; then
-  ${host.sudo}test ! -e ${quote(directory + '/data/yuki.db')} &&
+        `if ${host.sudo}test -d ${data}; then
+  entries=$(${host.sudo}find -H ${data} -mindepth 1 ! -name .gitkeep -print -quit) && test -z "$entries"
+fi &&
+if ${host.sudo}test -e ${env}; then
   ${host.sudo}grep -Fxq 'YUKI_VERSION=${server.version}' ${env} &&
   ${host.sudo}grep -q '^YUKI_OWNER_NAME=.' ${env} &&
   ! ${host.sudo}grep -q '^YUKI_OWNER_PERSON_ID=.' ${env}
-else
-  ${host.sudo}test ! -e ${quote(directory + '/data')}
 fi`,
       )
       if (fresh.code !== 0) throw new ApiError('remote_deployment_exists')

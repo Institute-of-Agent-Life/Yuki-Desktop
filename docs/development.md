@@ -118,7 +118,7 @@ Windows 專項在未提供測試服務或非 Windows 時明確跳過，不讀取
 
 SSH 與「部署到我的伺服器」共用 `contracts/ssh-server.json` 指定的正式版。執行 `prepare-local-bot.mjs` 時，建置主機會連線至 GitHub 下載該版的安裝程式與部署包，核對 SHA-256 後放在 `resources/local-bot/server/`。本機 Bot 的範本與映像仍用明確選取的後端提交。`930292c` 自報 4.0.2、API 15，正式 v4.0.2 映像只有 API 10，低於配對門檻 11。正式 v4.1.0 為 API 15、資料庫 0174。變更 SSH 版本前要對照發布標籤的映像、API、升級指南、遷移鏈與檔案雜湊。
 
-從已存的 SSH 連線升級時，桌面先核對部署目錄、連接埠、執行中 Bot 的版本、API、資料庫裡的 Yuki 身分及 Alembic 版本。4.0.2 的 0156 至 0174 走同一條向前遷移鏈。已符合目標的部署只查驗，未知或較新的版本需依部署的升級指南處理。舊 API 可作為升級來源，新配對仍需滿足桌面最低版本。升級前備份原部署目錄、資料庫及其 WAL、設定和掛載卷，核對 Compose 覆蓋檔。安裝器先替換部署檔案，再遷移平台設定、以 `--remove-orphans` 重建服務，Bot 啟動時遷移資料庫。退出狀態為零後，桌面仍核對執行中的部署與通道內的 `/client/v1/meta`。未核實時先檢查現況，不要對新庫啟動舊映像。
+新部署前先排除已存在的同名 Compose 專案（含停止的容器）及已有資料的目錄。首次拉取失敗若僅留下發行範本，或已記下待建立的使用者但尚無資料，可在原目錄重試。從已存的 SSH 連線升級時，桌面先核對部署目錄、連接埠、執行中 Bot 和 Manager 的目錄與映像 ID、Bot 的版本與 API、資料庫裡的 Yuki 身分及 Alembic 版本。4.0.2 的 0156 至 0174 走同一條向前遷移鏈。已符合目標的部署只查驗，未知或較新的版本需依部署的升級指南處理。舊 API 可作為升級來源，新配對仍需滿足桌面最低版本。升級前備份原部署目錄、資料庫及其 WAL、設定和掛載卷，核對 Compose 覆蓋檔。安裝器先替換部署檔案，再遷移平台設定、以 `--remove-orphans` 重建服務，Bot 啟動時遷移資料庫。退出狀態為零後，桌面仍核對執行中的部署與通道內的 `/client/v1/meta`。未核實時先檢查現況，不要對新庫啟動舊映像。
 
 ssh2 只用純 JavaScript：`electron-builder.yml` 排除其可選原生碼（crypto binding、cpu-features、nan），`check:package` 遇到即失敗。`ssh-connection.spec.ts` 與 `remote-deploy-steps.spec.ts` 以測試內的真 SSH 協定伺服器（ssh2）轉發到隔離後端，覆蓋主機指紋、密碼只在鑰匙圈、重啟後本機連接埠不變、斷線時之後的讀取與從未讀過的頁面都說明 SSH 連不上（而非籠統的無回應）、恢復時登入途中再斷一次仍會重新登入、直接連線與 SSH 互換及各部署步驟的失敗與重試。`remote-deploy.spec.ts` 需要一台可丟棄的 Linux 伺服器：以 `YUKI_TEST_REMOTE_SSH` 傳入 `{host, port, user, key, provideBotImage, provideEnvironmentImage}`，後兩者是在映像加速器提示出現後把映像放進該伺服器的命令；伺服器應連不上 GitHub 與 ghcr.io。輸出目錄保留從部署、對話、升級到第二台桌面經 SSH 配對的截圖序列。
 

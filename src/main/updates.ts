@@ -32,7 +32,7 @@ function problem(error: unknown, download = false): UpdateState['problem'] {
   return download ? 'download' : 'network'
 }
 // In 6.8.9 an unavailable PowerShell verifier can warn and return null (success).
-// Require a clean Authenticode result, including a full publisher DN and a verified file path.
+// Require a clean Authenticode result, including DN matching and a verified file path.
 export const verifyPublisher: NsisUpdater['verifyUpdateCodeSignature'] = async (names, file) => {
   let warning = false
   const reject = () => {

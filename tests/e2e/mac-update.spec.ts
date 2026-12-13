@@ -15,6 +15,7 @@ import { DesktopReleaseProvider } from '../../src/main/release-provider'
 test('Mac SDK downloads via loopback and requires a fresh native receipt on each explicit install', async () => {
   const resources = process.env.YUKI_UPDATE_RESOURCES
   test.skip(!resources || process.platform !== 'darwin', 'Select disposable packaged Mac Resources')
+  test.skip(!module.registerHooks, 'Node 22.15+ is needed to isolate Electron imports')
   const root = await mkdtemp(join(tmpdir(), 'yuki-mac-update-'))
   const config = join(root, 'app-update.yml')
   const body = Buffer.from('isolated transport fixture, never executed')

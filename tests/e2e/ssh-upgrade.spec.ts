@@ -8,21 +8,25 @@ import { RemoteYuki } from '../../src/main/remote'
 import { ApiError } from '../../src/main/api/client'
 import { open } from '../../src/main/ssh'
 import { Tunnels } from '../../src/main/tunnels'
-import module, { createRequire } from 'node:module'
+import module from 'node:module'
 import type { SshTransport } from '../../src/shared/ssh'
 
 test('SSH upgrade checks the selected Bot and schema before writes and verifies the running result', async () => {
   test.setTimeout(120000)
-  const require = createRequire(import.meta.url)
+  test.skip(!module.registerHooks, 'Node 22.15+ is needed to isolate Electron imports')
   const hook = module.registerHooks({
     resolve(name, context, next) {
       if (name === 'electron')
-        return next(require.resolve('../fixtures/native-update.mjs'), context)
+        return {
+          url: new URL('../fixtures/native-update.mjs', import.meta.url).href,
+          shortCircuit: true,
+        }
       return next(name, context)
     },
   })
-  const { Connections } = await import('../../src/main/connections')
-  hook.deregister()
+  const { Connections } = await import('../../src/main/connections').finally(() =>
+    hook.deregister(),
+  )
   const owner = randomUUID()
   let endpoint = '4.1.0',
     fault = ''
@@ -71,7 +75,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
         if (fault === 'daemon') return { code: 1 }
         return { stdout: fault === 'otherDirectory' ? 'existing-stopped-container\n' : '' }
       }
-      if (command.includes('YUKI_OWNER_NAME') && command.includes('data/yuki.db'))
+      if (command.includes('YUKI_OWNER_NAME') && command.includes('! -name .gitkeep'))
         return { code: fault === 'retry' ? 0 : 1 }
       if (command.includes('YUKI_PORT'))
         return { stdout: String(fault === 'port' ? port + 1 : port) }
