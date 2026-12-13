@@ -75,8 +75,12 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
         ? 'bundledBuild'
         : 'otherBuild'
   return (
-    <div data-server-update="">
-      <SettingsGroup data-frost-children heading={t('connection:update.title')}>
+    <>
+      <SettingsGroup
+        data-server-update=""
+        data-frost-children
+        heading={t('connection:update.title')}
+      >
         <SettingsRow
           label={running ? 'Yuki ' + running.version : t('connection:serverVersion')}
           description={
@@ -259,6 +263,6 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
       >
         <pre className={styles.terminalOutput}>{logs}</pre>
       </Sheet>
-    </div>
+    </>
   )
 }
