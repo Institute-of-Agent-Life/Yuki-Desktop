@@ -25,8 +25,7 @@ export default {
       '--verify',
       '--deep',
       '--strict',
-      '-R',
-      'anchor apple generic and certificate leaf[subject.CN] = ' + subject,
+      '-R=anchor apple generic and certificate leaf[subject.CN] = ' + subject,
       app,
     ])
     execFileSync('xcrun', ['stapler', 'validate', app])
