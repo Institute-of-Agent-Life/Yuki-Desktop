@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleHelp, File, X } from 'lucide-react'
+import { ChevronRight, CircleHelp, File, X } from 'lucide-react'
 import type {
   ArtifactSource,
   Work,
@@ -584,11 +584,19 @@ export function WorkDetail({
           {!!latest?.children.length && (
             <section>
               <h3>{t('works:children')}</h3>
-              {latest.children.map((child) => (
-                <Button key={child.work_id} onClick={() => open(child.work_id)}>
-                  {child.goal} · {stateLabel(t, child.state)}
-                </Button>
-              ))}
+              <ul className={styles.children}>
+                {latest.children.map((child) => (
+                  <li key={child.work_id}>
+                    <button onClick={() => open(child.work_id)}>
+                      <StatusPill status={states[child.state]![0]}>
+                        {stateLabel(t, child.state)}
+                      </StatusPill>
+                      <ChevronRight size={14} aria-hidden />
+                      <span>{child.goal}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
           {!!data.results.length && (

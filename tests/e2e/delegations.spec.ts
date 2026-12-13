@@ -250,6 +250,76 @@ test('cancelling an observation only stops observing, and a delegation says it c
   ])
 })
 
+for (const [scenario, goals] of [
+  ['short', ['整理測試報告']],
+  [
+    'long',
+    [
+      '檢查桌面端更新及重啟流程，確認安裝失敗時能保留草稿和目前的連線。記錄驗證結果並附上重現步驟。',
+      'Review the isolated workspace and check ' +
+        'anUnbrokenIdentifierForTheDesktopUpdateRestartIntegrationTest' +
+        '，比對重啟前後的版本，最後送交獨立複審。',
+    ],
+  ],
+] as const) {
+  test(`child work list keeps ${scenario} goals readable and opens the selected work`, async ({
+    page,
+  }) => {
+    const query = new URLSearchParams({ work: 'parent-work' })
+    for (const goal of goals) query.append('child', goal)
+    await open(page, `?${query}`)
+    const detail = page.locator('[data-work-detail]')
+    const section = detail.getByRole('heading', { name: '子工作', exact: true }).locator('..')
+    const rows = section.getByRole('button')
+    await expect(rows).toHaveCount(goals.length)
+    for (const width of [320, 380]) {
+      // The fixture splits the viewport equally between the work list and the inspector.
+      await page.setViewportSize({ width: width * 2, height: 1000 })
+      await section.screenshot({ path: test.info().outputPath(`children-${width}.png`) })
+      const metrics = await rows.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const rect = button.getBoundingClientRect()
+          return {
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom,
+            align: getComputedStyle(button).textAlign,
+            overflow:
+              button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight,
+          }
+        }),
+      )
+      await writeFile(test.info().outputPath(`children-${width}.json`), JSON.stringify(metrics))
+      for (const [i, goal] of goals.entries()) {
+        const row = rows.nth(i)
+        const state = row.getByText(i === 0 ? '等待中' : '已完成', { exact: true })
+        expect(metrics[i]).toMatchObject({ align: 'left', overflow: false })
+        if (i) {
+          expect(metrics[i]!.top).toBeGreaterThan(metrics[i - 1]!.bottom)
+          expect(metrics[i]!.left).toBe(metrics[0]!.left)
+          expect(metrics[i]!.right).toBe(metrics[0]!.right)
+        }
+        const body = row.getByText(goal, { exact: true })
+        await expect(body).toBeVisible()
+        expect(await body.evaluate((label) => label.scrollHeight <= label.clientHeight)).toBe(true)
+        await expect(state).toBeVisible()
+        expect(
+          await state.evaluate((badge) => {
+            const text = document.createRange()
+            text.selectNodeContents(badge.lastChild!)
+            return text.getClientRects().length
+          }),
+        ).toBe(1)
+      }
+    }
+    await rows.last().press('Enter')
+    const title = detail.getByRole('heading', { name: goals.at(-1)!, exact: true })
+    await expect(title).toBeVisible()
+    expect(await title.evaluate((h) => h.scrollWidth <= h.clientWidth)).toBe(true)
+  })
+}
+
 test('a step that started or directed a delegation shows its live state from the work hint, with no polling, and opens it', async ({
   page,
 }) => {
