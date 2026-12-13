@@ -47,7 +47,7 @@ node node_modules/@playwright/test/cli.js test --trace off tests/e2e/mac-update.
 
 `check:package` 審查 ASAR 產品白名單。`prepare-upload` 另解開實際 zip、DMG、NSIS、deb、rpm 或 AppImage，檢查外層與解出的 ASAR，核對真正應用程式執行檔的 CPU 與發行檔名一致、Linux 保留已核准的 sandbox 啟動器，再核對 feed 中每個檔案的 SHA-512。它拒絕本地文件／原型路徑、未知待上傳檔案、跨版本／跨平台 feed、缺失檔案、衝突檔名與逃逸路徑。DMG 以唯讀方式掛載並卸載；Windows 審查使用 lockfile 內 electron-winstaller 固定的完整 7-Zip 執行檔與 DLL（builder 的精簡 Windows 7za 缺少 NSIS／CPIO），按建置主機架構取用並只複製到本輪稽核的暫存目錄；NSIS 內部的 app-*.7z 改用 builder 固定新版工具，才能完整解碼 ARM64 filter，仍逐項檢查路徑與內容。其他平台使用 builder 固定工具。RPM build-id 連結逐項核對包內 regular file 目標，不在暫存目錄物化；越界、缺失或異常目標仍拒絕。包裝工具下載走既有 builder 工具鏈。
 
-只上傳新生成的 upload 目錄，不能直接上傳整個 dist、工作目錄、測試報告或暫存目錄。upload 只含安裝檔、對應 blockmap、feed 與 `SHA256SUMS`。產物審查 JSON 寫在旁邊的 `<upload目錄>.local-audit.json`，僅供本地核對，不可上傳或加入 CI artifacts。審查紀錄不等於簽章或原生安裝通過。
+只上傳新生成的 upload 目錄，不能直接上傳整個 dist、工作目錄、測試報告或暫存目錄。upload 只含安裝檔、對應 blockmap、feed 與 `SHA256SUMS`。產物審查 JSON 寫在旁邊的 `<upload目錄>.local-audit.json`，CI 將它獨立存為 `Yuki-package-audit-<平台>-<架構>`，只含檔名、雜湊與檢查結果。請勿加入 Release 附件。審查紀錄不等於簽章或原生安裝通過。
 
 合併各原生建置主機已審查的 upload 目錄時，使用：
 
@@ -55,7 +55,7 @@ node node_modules/@playwright/test/cli.js test --trace off tests/e2e/mac-update.
 node build-tools/prepare-upload.mjs --merge --complete dist/release-upload /path/to/mac-arm64 /path/to/mac-x64 /path/to/windows-x64 /path/to/linux-x64 /path/to/linux-arm64
 ```
 
-合併會重新核對每個輸入的 SHA256SUMS 及旁邊本地審查 JSON 與檔案雜湊的對應，合併 macOS 兩架構 feed；`--complete` 要求全部十一個安裝檔與四個平台 feed。各原生建置的審查 JSON 必須在 operator 的本地環境保留；不可為了合併把它上傳至公開 CI。unsigned CI 下載檔本身不能當成完整發行驗收。只使用自行審閱、可信建置工作的輸出，JSON 紀錄不提供來源的密碼學認證。輸出目錄必須不存在；不覆蓋先前審閱成果。
+合併會重新核對每個輸入的 SHA256SUMS 及旁邊本地審查 JSON 與檔案雜湊的對應，合併 macOS 兩架構 feed；`--complete` 要求全部十一個安裝檔與四個平台 feed。從同一次建置取回各平台的安裝檔及對應的審查 JSON。若把輸入目錄命名為 `mac-arm64`，在同層將該份 JSON 命名為 `mac-arm64.local-audit.json`，其餘平台依此類推。unsigned CI 下載檔本身不能當成完整發行驗收。只使用自行審閱、可信建置工作的輸出，JSON 紀錄不提供來源的密碼學認證。輸出目錄必須不存在；不覆蓋先前審閱成果。
 
 ## macOS 正式簽章
 
