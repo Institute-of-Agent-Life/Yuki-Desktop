@@ -167,6 +167,19 @@ const works: Record<string, Work> = {
     },
   ),
 }
+const children = params.getAll('child').map((goal, index) => {
+  const child: Work = {
+    ...base,
+    work_id: `child-${index}`,
+    parent_work_id: base.work_id,
+    child_count: 0,
+    step_count: 0,
+    goal,
+    state: index === 0 ? 'waiting_external' : 'completed',
+  }
+  works[child.work_id] = child
+  return child
+})
 const legacyWork = (work: Work): Work => {
   const rest = { ...work }
   delete rest.delegation
@@ -374,7 +387,7 @@ Object.assign(window, {
             ok: true,
             value: {
               steps: route.workId === 'parent-work' ? steps : [],
-              children: [],
+              children: route.workId === base.work_id ? children : [],
               wait: null,
               work_revision: works[route.workId]?.revision ?? 1,
               steps_token: route.workId,
