@@ -170,6 +170,13 @@ export default {
   snowlumaLifecycle: 'SnowLuma Service',
   snowlumaLifecycleDescription:
     'Starting, stopping or restarting affects only SnowLuma. Disabling requires support from the deployed Yuki, keeps QQ sign-in data and may briefly restart Yuki.',
+  snowlumaFind: 'Find Local Container',
+  snowlumaFindDescription:
+    'Use this Yuki’s address to find SnowLuma in the same Compose project on the current local Docker engine.',
+  snowlumaNoMatch:
+    'No unique SnowLuma container matched. Check your local Docker context and Yuki port.',
+  snowlumaExisting:
+    'Local Compose project “{{project}}”. These controls affect only the existing SnowLuma container and leave deployment settings unchanged.',
   snowlumaStart: 'Start',
   snowlumaStop: 'Stop',
   snowlumaRestart: 'Restart',
@@ -181,7 +188,7 @@ export default {
     disable: 'SnowLuma disabled (QQ sign-in data kept).',
   },
   serverCommands:
-    'This Yuki isn’t on this computer. Run the following in the Yuki deployment directory on the server (the one with .env):',
+    'To enable SnowLuma manually, run this in the Yuki deployment directory containing .env:',
   copyCommands: 'Copy Commands',
   copied: 'Copied.',
   elsewhereTitle: 'SnowLuma Runs Elsewhere',

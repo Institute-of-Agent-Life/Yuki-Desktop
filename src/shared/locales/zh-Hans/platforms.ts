@@ -145,6 +145,11 @@ export default {
   snowlumaLifecycle: 'SnowLuma 服务控制',
   snowlumaLifecycleDescription:
     '启动、停止和重启只影响 SnowLuma。停用需要当前部署的 Yuki 支持，会保留 QQ 登录数据，应用配置时 Yuki 可能短暂重启。',
+  snowlumaFind: '查找本机容器',
+  snowlumaFindDescription:
+    '根据这个 Yuki 的连接地址，在当前本机 Docker 中查找同一 Compose 项目的 SnowLuma。',
+  snowlumaNoMatch: '未找到唯一匹配的 SnowLuma 容器。请检查本机 Docker 上下文和 Yuki 端口。',
+  snowlumaExisting: '本机 Compose 项目“{{project}}”。只控制现有的 SnowLuma 容器，不更改部署设置。',
   snowlumaStart: '启动',
   snowlumaStop: '停止',
   snowlumaRestart: '重启',
@@ -155,7 +160,7 @@ export default {
     restart: '已重启 SnowLuma。',
     disable: '已停用 SnowLuma（QQ 登录数据已保留）。',
   },
-  serverCommands: '这个 Yuki 不在这台电脑上。请在服务器的 Yuki 部署目录（有 .env 的目录）执行：',
+  serverCommands: '如需手动启用，请在 Yuki 部署目录（有 .env 的目录）执行：',
   copyCommands: '复制命令',
   copied: '已复制。',
   elsewhereTitle: 'SnowLuma 部署在别处',

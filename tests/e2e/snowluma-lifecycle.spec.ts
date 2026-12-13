@@ -144,3 +144,155 @@ echo "$op" >> actions
     await writeFile(info.outputPath('lifecycle.json'), JSON.stringify(evidence, null, 2) + '\n')
   }
 })
+
+// Direct connections used to expose only a deployment command. A stopped SnowLuma must be
+// controllable without registering or recreating anything. No action may target a remote
+// engine, SSH tunnel, unrelated or ambiguous project, stale Yuki or replaced container.
+// A failed Docker action must not be reported as success, retried or converted to setup.
+test('direct Compose discovery and control are tied to the selected local Yuki', async ({
+  page,
+}) => {
+  const info = test.info()
+  await mkdir(info.outputDir, { recursive: true })
+  const id = '00000000-0000-4000-8000-000000000001'
+  const baseUrl = 'http://127.0.0.1:19876'
+  const socket = 'unix:///fixture/docker.sock'
+  const bot = {
+    id: 'b'.repeat(64),
+    project: 'selected',
+    service: 'bot',
+    oneoff: 'False',
+    running: true,
+    ports: [{ HostIp: '127.0.0.1', HostPort: '19876' }],
+  }
+  const sl = { ...bot, id: 'a'.repeat(64), service: 'snowluma', running: false, ports: null }
+  const other = { ...sl, project: 'other', id: 'c'.repeat(64) }
+  const containers = [bot, sl, other, { ...sl, oneoff: 'True', id: 'd'.repeat(64) }]
+  let available = containers,
+    endpoint = socket,
+    address = baseUrl,
+    ssh = false,
+    installed = false,
+    wrongYuki = false,
+    failed = false
+  const writes: string[][] = []
+  const evidence: Record<string, unknown> = { writes }
+  const local = new LocalBot({
+    resources: info.outputDir,
+    store: {
+      get: () => (installed ? { address } : null),
+    } as unknown as import('../../src/main/store').LocalStore,
+    connections: {
+      connection: (key: string) => {
+        expect(key).toBe(id)
+        return { baseUrl: address, transport: ssh ? { kind: 'ssh' } : undefined }
+      },
+      serverInfo: async (key: string) => {
+        expect(key).toBe(id)
+        if (wrongYuki) throw Error('different_character')
+      },
+    } as unknown as import('../../src/main/connections').Connections,
+    progress: () => {},
+    run: async (args) => {
+      if (args[0] === 'context') return endpoint + '\n'
+      expect(args.slice(0, 3)).toEqual(['--host', socket, 'container'])
+      if (args[3] === 'ls') return available.map((c) => c.id + ' ' + c.service).join('\n')
+      if (args[3] === 'inspect')
+        return available
+          .filter((c) => args.includes(c.id))
+          .map((c) => JSON.stringify(c))
+          .join('\n')
+      writes.push(args.slice(3))
+      if (failed) throw Error('local_deployment_failed')
+      return sl.id
+    },
+  })
+  const probe = () => local.existingSnowLuma(id)
+  const start = () => local.existingSnowLuma(id, { action: 'start', containerId: sl.id })
+  try {
+    for (const invalid of [
+      'https://elsewhere.test',
+      'http://127.0.0.1:19876/proxy',
+      'http://127.0.0.1:19877',
+      'http://[::1]:19876',
+    ]) {
+      address = invalid
+      expect(await probe()).toBeNull()
+    }
+    address = baseUrl
+    ssh = true
+    expect(await probe()).toBeNull()
+    ssh = false
+    installed = true
+    expect(await probe()).toBeNull()
+    installed = false
+    for (endpoint of ['tcp://remote:2376', 'ssh://remote', 'npipe:////server/pipe/docker_engine'])
+      expect(await probe()).toBeNull()
+    endpoint = socket
+    for (const [name, fixtures] of Object.entries({
+      'no bot': [sl],
+      'other project': [bot, other],
+      'stopped bot': [{ ...bot, running: false }, sl],
+      'other interface': [{ ...bot, ports: [{ HostIp: '192.0.2.1', HostPort: '19876' }] }, sl],
+      'ambiguous bot': [bot, { ...bot, id: 'f'.repeat(64), project: 'other' }, sl],
+      'ambiguous SnowLuma': [bot, sl, { ...other, project: 'selected' }],
+    })) {
+      available = fixtures
+      const result = await probe()
+      evidence[name] = result
+      expect(result).toBeNull()
+      await expect(start()).rejects.toThrow()
+    }
+    available = [{ ...bot, ports: [{ HostIp: '0.0.0.0', HostPort: '19876' }] }, sl]
+    expect(await probe()).toMatchObject({ project: 'selected', containerId: sl.id })
+    wrongYuki = true
+    await expect(start()).rejects.toThrow('different_character')
+    wrongYuki = false
+    await expect(
+      local.existingSnowLuma(id, { action: 'disable' as 'stop', containerId: sl.id }),
+    ).rejects.toThrow()
+    available = containers
+    await page.exposeFunction(
+      '__existingSnowLuma',
+      async (...args: Parameters<typeof local.existingSnowLuma>) => {
+        try {
+          return { ok: true, value: await local.existingSnowLuma(...args) }
+        } catch {
+          return { ok: false, code: 'precondition_failed' }
+        }
+      },
+    )
+    const panel = (url: string) =>
+      page.goto('http://127.0.0.1:4178/components.html?snowluma=' + encodeURIComponent(url))
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await panel('https://elsewhere.test')
+    await expect(button('複製指令')).toBeVisible()
+    await expect(button('尋找本機容器')).toHaveCount(0)
+    await panel(baseUrl)
+    await expect(button('尋找本機容器')).toBeVisible()
+    await expect(button('啟動')).toHaveCount(0)
+    await button('尋找本機容器').click()
+    await expect(page.getByText(/selected/)).toBeVisible()
+    await expect(button('停用')).toHaveCount(0)
+    await page.locator('main').screenshot({ path: info.outputPath('existing-compose.png') })
+    available = [bot, { ...sl, id: 'e'.repeat(64) }]
+    await button('啟動').click()
+    await expect(button('尋找本機容器')).toBeVisible()
+    expect(writes).toEqual([])
+    available = containers
+    await button('尋找本機容器').click()
+    for (const name of ['啟動', '停止', '重啟']) {
+      await button(name).click()
+      await expect(page.getByText('已' + name + ' SnowLuma。')).toBeVisible()
+    }
+    failed = true
+    await button('停止').click()
+    await expect(page.getByText('目前狀態已改變，請重新讀取。')).toBeVisible()
+    expect(writes).toEqual(['start', 'stop', 'restart', 'stop'].map((action) => [action, sl.id]))
+  } finally {
+    await writeFile(
+      info.outputPath('existing-compose.json'),
+      JSON.stringify(evidence, null, 2) + '\n',
+    )
+  }
+})

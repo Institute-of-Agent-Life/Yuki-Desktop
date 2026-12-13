@@ -65,6 +65,8 @@ const bridge: DesktopBridge = {
     stop: () => ipcRenderer.invoke('yuki:local-bot-stop'),
     connect: () => ipcRenderer.invoke('yuki:local-bot-connect'),
     enableSnowLuma: (image) => ipcRenderer.invoke('yuki:local-bot-snowluma', image),
+    existingSnowLuma: (id, control) =>
+      ipcRenderer.invoke('yuki:local-bot-existing-snowluma', id, control),
     startSnowLuma: () => ipcRenderer.invoke('yuki:local-bot-snowluma-start'),
     stopSnowLuma: () => ipcRenderer.invoke('yuki:local-bot-snowluma-stop'),
     restartSnowLuma: () => ipcRenderer.invoke('yuki:local-bot-snowluma-restart'),

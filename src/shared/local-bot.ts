@@ -45,7 +45,19 @@ export interface LocalBotConfiguration {
     provider?: string
   }
 }
+export interface ExistingSnowLuma {
+  project: string
+  containerId: string
+}
+export interface ExistingSnowLumaControl {
+  containerId: string
+  action: Exclude<import('./snowluma').SnowLumaAction, 'disable'>
+}
 export interface LocalBotBridge {
+  existingSnowLuma(
+    id: string,
+    control?: ExistingSnowLumaControl,
+  ): Promise<ApiReply<ExistingSnowLuma | null>>
   presets(): Promise<ApiReply<ProviderPreset[]>>
   state(): Promise<ApiReply<LocalBotState>>
   chooseDirectory(): Promise<ApiReply<string | null>>

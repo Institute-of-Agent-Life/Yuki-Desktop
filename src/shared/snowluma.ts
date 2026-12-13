@@ -1,6 +1,20 @@
+import type { Connection } from './api'
+
 export const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
 export type SnowLumaAction = 'start' | 'stop' | 'restart' | 'disable'
+
+// A forwarded SSH connection also has a loopback base URL.
+export function directComposeAddress(connection: Connection) {
+  if (connection.transport?.kind === 'ssh') return
+  const url = new URL(connection.baseUrl)
+  if (
+    url.protocol === 'http:' &&
+    url.pathname === '/' &&
+    ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)
+  )
+    return url
+}
 
 /** The one-argument form also works on old servers. A literal image named like a
  * subcommand requires explicit enable so a new server won't execute that action. */

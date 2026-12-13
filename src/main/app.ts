@@ -89,7 +89,7 @@ import type { components } from '../shared/contract.gen'
 import { LocalBot } from './local-bot'
 import { RemoteYuki } from './remote'
 import type { RemoteDeployInput, SshAccess, TransportChange } from '../shared/ssh'
-import type { LocalBotConfiguration } from '../shared/local-bot'
+import type { ExistingSnowLumaControl, LocalBotConfiguration } from '../shared/local-bot'
 import type { PlatformApplyInput } from '../shared/platforms'
 
 protocol.registerSchemesAsPrivileged([
@@ -657,6 +657,9 @@ else {
     action('local-bot-stop', () => localBot.stop())
     action('local-bot-connect', () => localBot.connect())
     action('local-bot-snowluma', (image: string) => localBot.enableSnowLuma(image))
+    action('local-bot-existing-snowluma', (id: string, control?: ExistingSnowLumaControl) =>
+      localBot.existingSnowLuma(id, control),
+    )
     action('local-bot-snowluma-start', () => localBot.startSnowLuma())
     action('local-bot-snowluma-stop', () => localBot.stopSnowLuma())
     action('local-bot-snowluma-restart', () => localBot.restartSnowLuma())

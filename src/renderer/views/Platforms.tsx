@@ -11,7 +11,8 @@ import {
   type PlatformView,
   type PlatformsView,
 } from '../../shared/platforms'
-import { snowLumaCommand, type SnowLumaAction } from '../../shared/snowluma'
+import type { ExistingSnowLuma } from '../../shared/local-bot'
+import { directComposeAddress, snowLumaCommand, type SnowLumaAction } from '../../shared/snowluma'
 import source from '../../shared/locales/zh-Hant/platforms'
 import {
   Banner,
@@ -399,6 +400,11 @@ function PlatformList({
               </>
             ) : (
               <SnowLuma
+                key={JSON.stringify([
+                  connection.characterId,
+                  connection.baseUrl,
+                  connection.transport?.kind,
+                ])}
                 connection={connection}
                 health={onebot.health}
                 loginAvailable={onebot.login_available}
@@ -576,7 +582,7 @@ function Feedback({
   )
 }
 
-function SnowLuma({
+export function SnowLuma({
   connection,
   health,
   loginAvailable,
@@ -592,6 +598,7 @@ function SnowLuma({
   const { t } = useTranslation(['platforms'])
   const field = useId()
   const [image, setImage] = useState('')
+  const [existing, setExisting] = useState<ExistingSnowLuma>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<{ failed: boolean; text: string }>()
   const local = useQuery({
@@ -604,22 +611,37 @@ function SnowLuma({
   const canManageLifecycle = here
     ? Boolean(local.data?.snowluma?.enabled || local.data?.snowluma?.running || loginAvailable)
     : overSsh && Boolean(loginAvailable || health.enabled)
-  const runAction = async (action: SnowLumaAction) => {
+  const direct = !here && directComposeAddress(connection)
+  const runAction = async (action: SnowLumaAction | 'find') => {
     setBusy(true)
     setNotice(undefined)
     try {
+      if (action === 'find') {
+        const target = unwrap(await window.yuki.localBot.existingSnowLuma(connection.characterId))
+        if (target) setExisting(target)
+        else setNotice({ failed: true, text: t('platforms:snowlumaNoMatch') })
+        return
+      }
       if (here) {
         if (action === 'start') unwrap(await window.yuki.localBot.startSnowLuma())
         else if (action === 'stop') unwrap(await window.yuki.localBot.stopSnowLuma())
         else if (action === 'restart') unwrap(await window.yuki.localBot.restartSnowLuma())
         else unwrap(await window.yuki.localBot.disableSnowLuma())
         await local.refetch()
-      } else {
+      } else if (overSsh) {
         unwrap(await window.yuki.ssh.snowLumaAction(connection.characterId, action))
-      }
+      } else if (existing && action !== 'disable') {
+        unwrap(
+          await window.yuki.localBot.existingSnowLuma(connection.characterId, {
+            containerId: existing.containerId,
+            action,
+          }),
+        )
+      } else return
       setNotice({ failed: false, text: t(`platforms:snowlumaActionDone.${action}`) })
       await refresh()
     } catch (failure) {
+      setExisting(undefined)
       setNotice({
         failed: true,
         text: failure instanceof ClientProblem ? problemText(failure.code) : String(failure),
@@ -628,11 +650,36 @@ function SnowLuma({
       setBusy(false)
     }
   }
+  const lifecycle = (
+    <SettingsRow
+      label={t('platforms:snowlumaLifecycle')}
+      description={
+        existing
+          ? t('platforms:snowlumaExisting', { project: existing.project })
+          : t('platforms:snowlumaLifecycleDescription')
+      }
+    >
+      <Button disabled={busy} onClick={() => void runAction('start')}>
+        {t('platforms:snowlumaStart')}
+      </Button>
+      <Button disabled={busy} onClick={() => void runAction('stop')}>
+        {t('platforms:snowlumaStop')}
+      </Button>
+      <Button disabled={busy} onClick={() => void runAction('restart')}>
+        {t('platforms:snowlumaRestart')}
+      </Button>
+      {!existing && (
+        <Button disabled={busy} onClick={() => void runAction('disable')}>
+          {t('platforms:snowlumaDisable')}
+        </Button>
+      )}
+    </SettingsRow>
+  )
   const command = snowLumaCommand(image.trim() || t('platforms:imagePlaceholder'))
   return (
     <>
       <div className={styles.body}>
-        <p className={styles.note}>{t('platforms:snowlumaDescription')}</p>
+        {!existing && <p className={styles.note}>{t('platforms:snowlumaDescription')}</p>}
         <SettingsGroup data-frost-children>
           <SettingsRow
             label={t('platforms:snowlumaStatus')}
@@ -646,19 +693,35 @@ function SnowLuma({
           >
             {loginAvailable && <Button onClick={onQQLogin}>{t('platforms:openQQLogin')}</Button>}
           </SettingsRow>
+          {!local.isPending &&
+            direct &&
+            (existing ? (
+              lifecycle
+            ) : (
+              <SettingsRow
+                label={t('platforms:snowlumaLifecycle')}
+                description={t('platforms:snowlumaFindDescription')}
+              >
+                <Button loading={busy} onClick={() => void runAction('find')}>
+                  {t('platforms:snowlumaFind')}
+                </Button>
+              </SettingsRow>
+            ))}
         </SettingsGroup>
-        <div className={form.formField}>
-          <label htmlFor={`${field}-image`}>{t('platforms:image')}</label>
-          <TextField
-            id={`${field}-image`}
-            value={image}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={t('platforms:imagePlaceholder')}
-            onChange={(event) => setImage(event.target.value)}
-          />
-          <small>{t('platforms:imageDescription')}</small>
-        </div>
+        {!existing && (
+          <div className={form.formField}>
+            <label htmlFor={`${field}-image`}>{t('platforms:image')}</label>
+            <TextField
+              id={`${field}-image`}
+              value={image}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={t('platforms:imagePlaceholder')}
+              onChange={(event) => setImage(event.target.value)}
+            />
+            <small>{t('platforms:imageDescription')}</small>
+          </div>
+        )}
         {local.isPending ? (
           <Spinner />
         ) : here || overSsh ? (
@@ -702,27 +765,9 @@ function SnowLuma({
                 {t('platforms:enable', { name: t('platforms:snowluma') })}
               </Button>
             </SettingsRow>
-            {canManageLifecycle && (
-              <SettingsRow
-                label={t('platforms:snowlumaLifecycle')}
-                description={t('platforms:snowlumaLifecycleDescription')}
-              >
-                <Button disabled={busy} onClick={() => void runAction('start')}>
-                  {t('platforms:snowlumaStart')}
-                </Button>
-                <Button disabled={busy} onClick={() => void runAction('stop')}>
-                  {t('platforms:snowlumaStop')}
-                </Button>
-                <Button disabled={busy} onClick={() => void runAction('restart')}>
-                  {t('platforms:snowlumaRestart')}
-                </Button>
-                <Button disabled={busy} onClick={() => void runAction('disable')}>
-                  {t('platforms:snowlumaDisable')}
-                </Button>
-              </SettingsRow>
-            )}
+            {canManageLifecycle && lifecycle}
           </SettingsGroup>
-        ) : (
+        ) : existing ? null : (
           <div className={styles.commands}>
             <p className={styles.note}>{t('platforms:serverCommands')}</p>
             <code>{command}</code>
