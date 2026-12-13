@@ -5,7 +5,15 @@ import { ConversationGlass } from '../materials/ConversationGlass'
 import glassStyles from '../materials/ConversationGlass.module.css'
 import { reducedMotion, sampleSpring, springs } from 'meniscus-glass'
 import { animateBubble, releaseDraft } from '../motion/bubble'
-import { glide, gliding, movedByApp, movedByOther, place } from '../motion/glide'
+import {
+  glide,
+  gliding,
+  movedByApp,
+  movedByOther,
+  observeOtherScroll,
+  place,
+  stopGlide,
+} from '../motion/glide'
 import { SearchField, SidebarItem, useGlass } from 'meniscus-glass/react'
 import { importBackdrop } from '../materials/backdrop'
 import {
@@ -550,9 +558,12 @@ export function Conversation({
     (log: HTMLDivElement | null) => {
       if (!log) return
       list.current = log
-      log.scrollTo({
-        top: bottom.current && anchor === null ? log.scrollHeight : scrollTop.current,
-      })
+      place(
+        log,
+        bottom.current && anchor === null
+          ? log.scrollHeight - log.clientHeight
+          : scrollTop.current,
+      )
       const sizes = new ResizeObserver((entries) => {
         if (following(log) && anchor === null)
           followEnd(
@@ -587,6 +598,7 @@ export function Conversation({
       })
       rows.observe(log, { childList: true })
       return () => {
+        stopGlide(log)
         scrollTop.current = log.scrollTop
         list.current = null
         nearby.disconnect()
@@ -1388,6 +1400,7 @@ export function Conversation({
                 const node = event.currentTarget
                 // The app keeping the end in view is not the person leaving it.
                 if (movedByApp(node)) return
+                observeOtherScroll(node)
                 setBottom(node.scrollHeight - node.scrollTop - node.clientHeight < 64)
                 needsEarlier.current = node.scrollTop < 48 && !bottom.current
                 if (needsEarlier.current) void more()

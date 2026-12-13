@@ -5,6 +5,7 @@ type FlowWindow = Window & {
   regression: {
     connection(state: 'online'): void
     confirmGlassSend(): void
+    receiveGlassPicture(content: string, sticker: boolean): void
     receiveGlassReply(text: string): void
   }
   flow: { frames: Frame[]; stop(): void }
@@ -274,4 +275,98 @@ test('a glide yields to any other scroll even on a list the app has not placed b
     `/@fs/${process.cwd().replace(/\\/g, '/').replace(/^\//, '')}/src/renderer/motion/glide.ts`,
   )
   expect(top).toBeLessThan(2)
+})
+
+/*
+ * Failure cases before the fix:
+ * F1 After the app places/glides the list, an external scroll (scrolling back to the bottom or
+ *    scrollIntoViewIfNeeded() during a glide) moves scrollTop away from the stale `placed` value.
+ *    onScroll sees the list is at the bottom (setBottom(true)) but leaves `placed` stale, so
+ *    movedByOther(log) stays true permanently.
+ * F2 When a tall reply (> 64px, e.g. rich Markdown + Mermaid) then arrives, log.scrollHeight grows
+ *    before useEffect checks following(log); movedByOther(log) is still true and the new height
+ *    exceeds 64px, so following(log) returns false, the list stays above the new message (showing
+ *    "新訊息"), and an offscreen [data-mermaid] block > 120px below the viewport never hydrates.
+ */
+test('returning to the end by external scroll still follows a tall Mermaid reply', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const log = await openConversation(page)
+  // Let the app place the list once so `placed` is recorded on `log`.
+  await page.evaluate(() =>
+    (window as unknown as FlowWindow).regression.receiveGlassReply('先讓列表滑動到底部。'),
+  )
+  await expect(log.getByText('先讓列表滑動到底部。', { exact: true })).toBeVisible({ timeout: 5000 })
+  await expect
+    .poll(() => log.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop), {
+      timeout: 5000,
+    })
+    .toBeLessThan(2)
+  // Scroll up away from the end, receive a message so the end moves past the last app-placed
+  // scrollTop, then scroll manually back to the new end (and wait for onScroll to settle).
+  await log.evaluate((node) => {
+    node.scrollTop = 60
+  })
+  await expect
+    .poll(() => log.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop), {
+      timeout: 5000,
+    })
+    .toBeGreaterThan(64)
+  await page.waitForTimeout(100)
+  await page.evaluate(() =>
+    (window as unknown as FlowWindow).regression.receiveGlassReply(
+      '離底時到達的訊息，讓新底部位置不同於上次應用放置的位置。',
+    ),
+  )
+  await expect(page.getByRole('button', { name: /新訊息/ })).toBeVisible({ timeout: 5000 })
+  await log.evaluate((node) => {
+    node.scrollTop = node.scrollHeight - node.clientHeight
+  })
+  await expect
+    .poll(() => log.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop), {
+      timeout: 5000,
+    })
+    .toBeLessThan(2)
+  await page.waitForTimeout(100)
+  // Now a tall Markdown reply (> 64px before Mermaid) arrives while the viewer is at the end.
+  const tallMd = [
+    '# Local rich text',
+    '',
+    '$x^2 + y^2$',
+    '',
+    '$$',
+    '\\frac{1}{2}',
+    '$$',
+    '',
+    '`$literal$`',
+    '',
+    '```mermaid',
+    'graph LR',
+    'A[Input]-->B[Output]',
+    '```',
+  ].join('\n')
+  await page.evaluate(
+    (text) => (window as unknown as FlowWindow).regression.receiveGlassPicture(text, false),
+    tallMd,
+  )
+  const latest = log.locator('article').last()
+  await expect(latest.locator('[data-mermaid] svg')).toBeVisible({ timeout: 10000 })
+  await expect(latest.locator('[data-mermaid] svg')).toContainText('Input', { timeout: 5000 })
+  await expect
+    .poll(() => log.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop), {
+      timeout: 5000,
+    })
+    .toBeLessThan(2)
+  await expect(page.getByRole('button', { name: /新訊息/ })).toHaveCount(0)
+  const settled = await log.evaluate((node) => ({
+    scrollTop: node.scrollTop,
+    scrollHeight: node.scrollHeight,
+    clientHeight: node.clientHeight,
+    distanceFromEnd: node.scrollHeight - node.clientHeight - node.scrollTop,
+  }))
+  await writeFile(
+    test.info().outputPath('return-to-end-flow.json'),
+    JSON.stringify(settled, null, 2) + '\n',
+  )
 })
