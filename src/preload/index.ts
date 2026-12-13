@@ -65,6 +65,12 @@ const bridge: DesktopBridge = {
     stop: () => ipcRenderer.invoke('yuki:local-bot-stop'),
     connect: () => ipcRenderer.invoke('yuki:local-bot-connect'),
     enableSnowLuma: (image) => ipcRenderer.invoke('yuki:local-bot-snowluma', image),
+    existingSnowLuma: (id, control) =>
+      ipcRenderer.invoke('yuki:local-bot-existing-snowluma', id, control),
+    startSnowLuma: () => ipcRenderer.invoke('yuki:local-bot-snowluma-start'),
+    stopSnowLuma: () => ipcRenderer.invoke('yuki:local-bot-snowluma-stop'),
+    restartSnowLuma: () => ipcRenderer.invoke('yuki:local-bot-snowluma-restart'),
+    disableSnowLuma: () => ipcRenderer.invoke('yuki:local-bot-snowluma-disable'),
     onProgress(callback) {
       const listener = (_event: Electron.IpcRendererEvent, message: string) => callback(message)
       ipcRenderer.on('yuki:local-bot-progress', listener)
@@ -80,6 +86,7 @@ const bridge: DesktopBridge = {
     upgrade: (id) => ipcRenderer.invoke('yuki:ssh-upgrade', id),
     logs: (id) => ipcRenderer.invoke('yuki:ssh-logs', id),
     snowLuma: (id, image) => ipcRenderer.invoke('yuki:ssh-snowluma', id, image),
+    snowLumaAction: (id, action) => ipcRenderer.invoke('yuki:ssh-snowluma-action', id, action),
   },
   remoteDeploy: {
     state: () => ipcRenderer.invoke('yuki:remote-deploy-state'),

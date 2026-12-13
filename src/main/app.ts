@@ -90,7 +90,7 @@ import type { components } from '../shared/contract.gen'
 import { LocalBot } from './local-bot'
 import { RemoteYuki } from './remote'
 import type { RemoteDeployInput, SshAccess, TransportChange } from '../shared/ssh'
-import type { LocalBotConfiguration } from '../shared/local-bot'
+import type { ExistingSnowLumaControl, LocalBotConfiguration } from '../shared/local-bot'
 import type { PlatformApplyInput } from '../shared/platforms'
 
 protocol.registerSchemesAsPrivileged([
@@ -660,6 +660,13 @@ else {
     action('local-bot-stop', () => localBot.stop())
     action('local-bot-connect', () => localBot.connect())
     action('local-bot-snowluma', (image: string) => localBot.enableSnowLuma(image))
+    action('local-bot-existing-snowluma', (id: string, control?: ExistingSnowLumaControl) =>
+      localBot.existingSnowLuma(id, control),
+    )
+    action('local-bot-snowluma-start', () => localBot.startSnowLuma())
+    action('local-bot-snowluma-stop', () => localBot.stopSnowLuma())
+    action('local-bot-snowluma-restart', () => localBot.restartSnowLuma())
+    action('local-bot-snowluma-disable', () => localBot.disableSnowLuma())
     const remote = new RemoteYuki({
       resources: join(resourceRoot, 'local-bot'),
       connections,
@@ -675,6 +682,9 @@ else {
     action('ssh-upgrade', (id: string) => remote.upgrade(id))
     action('ssh-logs', (id: string) => remote.logs(id))
     action('ssh-snowluma', (id: string, image: string) => remote.snowLuma(id, image))
+    action('ssh-snowluma-action', (id: string, kind: import('../shared/snowluma').SnowLumaAction) =>
+      remote.snowLumaAction(id, kind),
+    )
     action('remote-deploy-state', () => remote.state())
     action('remote-deploy-check', (access: SshAccess) => remote.check(access))
     action('remote-deploy-install-docker', (access: SshAccess, mirror: boolean) =>

@@ -3,6 +3,7 @@ import { useLayoutEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AgentConnector } from '../../src/renderer/views/AgentConnector'
+import { SnowLuma } from '../../src/renderer/views/Platforms'
 import { LocalComputer } from '../../src/renderer/views/LocalComputer'
 import { WorkspaceSession } from '../../src/renderer/state/workspace'
 import type { ConnectorOperation, ConnectorState } from '../../src/shared/connector'
@@ -304,7 +305,15 @@ function operationPage(id: string, cursor = 0): ConnectorOperation {
 window.yuki = {
   localBot: {
     presets: async () => ({ ok: false, code: 'fixture_only' }),
+    existingSnowLuma: (...args) =>
+      (
+        window as unknown as { __existingSnowLuma: typeof window.yuki.localBot.existingSnowLuma }
+      ).__existingSnowLuma(...args),
     enableSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    startSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    stopSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    restartSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    disableSnowLuma: async () => ({ ok: false, code: 'fixture_only' }),
     state: async () => ({
       ok: true,
       value: {
@@ -331,6 +340,7 @@ window.yuki = {
     upgrade: async () => ({ ok: false, code: 'fixture_only' }),
     logs: async () => ({ ok: false, code: 'fixture_only' }),
     snowLuma: async () => ({ ok: false, code: 'fixture_only' }),
+    snowLumaAction: async () => ({ ok: false, code: 'fixture_only' }),
   },
   remoteDeploy: {
     state: async () => ({ ok: true, value: { bundled: false } }),
@@ -988,8 +998,29 @@ function ConnectorFixture() {
     </main>
   )
 }
+const snowLumaAddress = new URLSearchParams(location.search).get('snowluma')
 createRoot(document.getElementById('root')!).render(
-  connectorMode ? (
+  snowLumaAddress ? (
+    <QueryClientProvider client={new QueryClient()}>
+      <main style={{ maxWidth: 600, padding: 24 }}>
+        <SnowLuma
+          connection={{ ...connectorConnection, baseUrl: snowLumaAddress }}
+          health={{
+            accounts: [],
+            connected: false,
+            enabled: true,
+            healthy: false,
+            last_error_category: null,
+            last_success_at: null,
+            running: false,
+          }}
+          loginAvailable={false}
+          onQQLogin={() => {}}
+          refresh={async () => {}}
+        />
+      </main>
+    </QueryClientProvider>
+  ) : connectorMode ? (
     <QueryClientProvider client={new QueryClient()}>
       <ConnectorFixture />
     </QueryClientProvider>

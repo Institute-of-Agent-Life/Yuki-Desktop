@@ -21,3 +21,29 @@ export interface PlatformsBridge {
   read(characterId: string): Promise<ApiReply<PlatformsView>>
   apply(characterId: string, input: PlatformApplyInput): Promise<ApiReply<PlatformControlResult>>
 }
+
+export type PlatformHealthSummary =
+  | { kind: 'disabled' }
+  | { kind: 'unset' }
+  | { kind: 'error'; category: string }
+  | { kind: 'connected'; accounts: string[] }
+  | { kind: 'connecting' }
+
+/** Pure status projection shared between renderer and headless tests. */
+export function describePlatformHealth(
+  health: PlatformHealth,
+  configured: boolean,
+): PlatformHealthSummary {
+  if (!health.enabled) return configured ? { kind: 'disabled' } : { kind: 'unset' }
+  if (health.healthy === false && health.last_error_category)
+    return { kind: 'error', category: health.last_error_category }
+  if (health.connected)
+    return {
+      kind: 'connected',
+      accounts: health.accounts.map(
+        (account) => account.display_name || account.external_account_id,
+      ),
+    }
+  if (health.last_error_category) return { kind: 'error', category: health.last_error_category }
+  return { kind: 'connecting' }
+}

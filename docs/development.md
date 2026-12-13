@@ -60,6 +60,12 @@ npm run test:e2e -- tests/e2e/backend.spec.ts
 
 `tests/e2e/platforms.spec.ts` 經真後端驗證設定的「平台」頁：被拒憑據的原因、revision 衝突、回應遺失後以原請求號確認、設定目錄不可寫，QQ 官方 Bot／SnowLuma 與三種語言的截圖，以及清單與各平台對話框在淺色／深色、透明度 70（預設）／0（不透明）下與「模型」頁同條件的對照截圖、列樣式量測，以及對話框背後頁面文字的透出量（`platforms-looks.json`；不透明時須為零）。本機部署啟用 SnowLuma 由主程序經本機部署自己的 Compose（專案名與 Compose 檔）執行後端 `deploy/snowluma.sh` 的兩步（`yuki setup snowluma` 與 `up -d bot snowluma`），不需要 sh；SSH 管理的伺服器在部署目錄執行 `sh deploy/snowluma.sh '<映像>'`。`tests/unit/platforms.test.ts` 在設定 `YUKI_BACKEND_TEST_ROOT` 時以該 checkout 的實際腳本逐個核對兩次 Compose 呼叫。憑據預檢會以被拒的假憑據實際連到 Telegram 等平台，不呼叫付費服務。舊後端案例另需 `YUKI_BACKEND_PREVIOUS_ROOT` 與 `YUKI_BACKEND_PREVIOUS_PYTHON` 指向 revision 低於 11 的後端 checkout，未設定時跳過。
 
+由桌面端部署的本機 Yuki 與 SSH 管理的部署共用 Compose 步驟。啟動、停止和重啟只操作部署目錄內的 SnowLuma 服務。舊版 `deploy/snowluma.sh` 會將單一參數當成映像名稱，不能用它傳遞控制動作。停用先讓部署中的 Bot 執行 `yuki setup snowluma --disable`。若版本不支援，保留執行中的容器。成功後才停用並移除容器，保留 QQ 登入資料，再讓 Bot 套用設定。此時 Bot 可能短暫重啟。
+
+直連本機回環位址的 Yuki 也可按「尋找本機容器」。主程序只在目前 Docker context 指向本機 socket 或具名管道時查詢，依 `bot` 的 API 發布位址與連接埠辨認唯一的 Compose 專案，核對 Yuki 身分，找出同專案唯一的 `snowluma` 服務容器（包括已停止的容器）。顯示專案名稱後，由使用者選擇啟動、停止或重啟。執行前重新核對連線與目標，僅按原容器 ID 操作，不登記安裝、不套用部署設定或重建容器。
+
+在 macOS 或 Linux 執行 `npx playwright test tests/e2e/snowluma-lifecycle.spec.ts`，透過本機回環 SSH 與暫存目錄中的 Docker 替身核對新舊部署的操作順序與失敗後的行為。測試在 Playwright 輸出目錄產生 `lifecycle.json`，另以無視窗瀏覽器經真實平台面板與主程序的 LocalBot，核對直連探索與控制，產生 `existing-compose.json` 和 `existing-compose.png`。測試不啟動桌面視窗或容器。
+
 ## 原生殼與平台專項
 
 原生殼驗證可將 `YUKI_ELECTRON_EXECUTABLE` 設為打包後執行檔的絕對路徑，再執行 `npx playwright test --config playwright.shell.config.ts`，不需開發伺服器。測試使用獨立資料目錄並保留 sandbox；Windows 專項要求已登入的互動桌面，檢查視窗按鈕區域、Alt 選單與原生加密跨程序重開。這組檢查不涵蓋安裝、簽章或更新。可用 `YUKI_NATIVE_EXPECT_ARCH` 核對實際 App 程序架構；在已安裝 Rosetta 的 Apple Silicon 測試 x64 包時，另設 `YUKI_NATIVE_EXPECT_TRANSLATION=1`，將轉譯結果與 Intel 真機驗收分開記錄。
