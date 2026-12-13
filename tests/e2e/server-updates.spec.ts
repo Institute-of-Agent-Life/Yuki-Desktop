@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { assertUpgrade, latestRelease, withReleaseFiles } from '../../src/main/server-release'
+import { sidebar } from '../fixtures/navigation'
 import bundled from '../../contracts/ssh-server.json' with { type: 'json' }
 
 const sha = 'c'.repeat(40)
@@ -124,6 +125,7 @@ test('the connection panel distinguishes a managed update from direct pairing on
     await page.goto(
       'http://127.0.0.1:4178/renderer-regressions.html?case=settings-transition&server',
     )
+    const navigation = await sidebar(page)
     await page.evaluate(
       ({ channel, bundled }) => {
         const state = {
@@ -172,10 +174,10 @@ test('the connection panel distinguishes a managed update from direct pairing on
             },
           },
         })
-        window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' }))
       },
       { channel, bundled },
     )
+    await navigation.getByRole('button', { name: '設定', exact: true }).click()
     await page
       .getByRole('navigation', { name: '設定分類' })
       .getByText('連線', { exact: true })
