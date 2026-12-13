@@ -1,5 +1,7 @@
 import { extractFile, listPackage, statFile, uncache } from '@electron/asar'
-import { readdirSync, lstatSync } from 'node:fs'
+import { load } from 'js-yaml'
+import builder, { releaseChannel } from './builder-config.mjs'
+import { readdirSync, lstatSync, readFileSync } from 'node:fs'
 import { join, resolve, normalize, dirname } from 'node:path'
 import { checkProductResources } from './product-resources.mjs'
 import { createHash } from 'node:crypto'
@@ -38,6 +40,19 @@ export function checkPackage(root) {
     ]) {
       if (!entries.includes('/' + file)) throw new Error(`Missing product entry: ${file}`)
     }
+    const { version, name } = JSON.parse(extractFile(archive, 'package.json').toString('utf8'))
+    const update = load(readFileSync(join(dirname(archive), 'app-update.yml'), 'utf8'))
+    const { provider, owner, repo, tagNamePrefix } = builder.publish
+    const expected = {
+      provider,
+      owner,
+      repo,
+      tagNamePrefix,
+      channel: releaseChannel(version),
+      updaterCacheDirName: name + '-updater',
+    }
+    for (const [key, value] of Object.entries(expected))
+      if (update?.[key] !== value) throw Error(`Invalid app-update.yml: ${key}`)
     const html = extractFile(archive, normalize('out/renderer/index.html')).toString('utf8')
     const assets = [...html.matchAll(/(?:src|href)=["']\.?\/?(assets\/[^"']+)["']/g)].map(
       (match) => match[1],

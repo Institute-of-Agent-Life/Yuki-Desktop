@@ -22,7 +22,11 @@ interface FixtureState {
   lifecycle: string[]
 }
 async function mockInstaller(app: ElectronApplication) {
-  await app.evaluate(({ app, dialog }) => {
+  await app.evaluate(({ app, dialog, autoUpdater }) => {
+    if (process.platform === 'darwin')
+      autoUpdater.checkForUpdates = () => {
+        autoUpdater.emit('update-downloaded')
+      }
     const { createRequire } = process.getBuiltinModule('node:module')
     const require = createRequire(`${app.getAppPath()}/package.json`)
     const sdk = require('electron-updater') as typeof import('electron-updater')

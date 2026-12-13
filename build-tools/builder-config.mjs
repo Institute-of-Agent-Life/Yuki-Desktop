@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { getAppUpdatePublishConfiguration } from 'app-builder-lib/out/publish/PublishManager.js'
+import { serializeToYaml } from 'builder-util'
+import { join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import { prerelease, valid } from 'semver'
 import { load } from 'js-yaml'
@@ -29,6 +32,22 @@ export default {
   async afterPack(context) {
     finalizeWindowsConnector(context)
     await installLinuxLauncher(context)
+    // In builder 26 the Mac/Windows dir target has no distributable targets. PublishManager
+    // skips it, even though AppUpdater still reads this file with a custom provider.
+    const { packager, appOutDir, arch, targets, electronPlatformName } = context
+    const windows = electronPlatformName === 'win32'
+    if (!windows && electronPlatformName !== 'darwin') return
+    const path = join(packager.getResourcesDir(appOutDir), 'app-update.yml')
+    if (!targets.length) {
+      const config = await getAppUpdatePublishConfiguration(packager, null, arch, false)
+      writeFileSync(path, serializeToYaml(config))
+    }
+    if (windows && packager.config.forceCodeSigning) {
+      const { publisherName } = load(readFileSync(path, 'utf8'))
+      const expected = process.env.YUKI_WINDOWS_PUBLISHER
+      if (!expected?.trim() || ![publisherName].flat().includes(expected))
+        throw Error('Missing or mismatched Windows publisher in app-update.yml')
+    }
   },
   directories: {
     ...base.directories,

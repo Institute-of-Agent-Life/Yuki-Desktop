@@ -4,7 +4,7 @@
 
 ## 本地產物
 
-使用 Node.js 22.12+、uv、`npm ci` 與已提交的 lockfile。`npm ci` 已安裝 Electron；不需另外下載名為 install-electron 的 npm 套件。先檢出 `contracts/connector.json` 指定的 Yuki 提交準備本建置主機架構的 Connector（打包前會核對 Connector 確實由該提交建置、版本相符，見 [開發與驗證](docs/development.md)），再檢出 `contracts/source.json` 指定的後端提交準備本地 Bot 資源：
+使用 Node.js 22.12+、uv、`npm ci` 與已提交的 lockfile。`npm ci` 已安裝 Electron；不需另外下載名為 install-electron 的 npm 套件。先檢出 `contracts/connector.json` 指定的 Yuki 提交準備本建置主機架構的 Connector（打包前會核對 Connector 確實由該提交建置、版本相符，見 [開發與驗證](docs/development.md)），再檢出 `contracts/source.json` 指定的後端提交準備本地 Bot 資源。建置主機還需從 GitHub 下載 `contracts/ssh-server.json` 固定的 SSH 正式部署檔並核對雜湊。
 
 ```sh
 node build-tools/prepare-connector.mjs --backend /absolute/path/to/connector-pinned-Yuki
@@ -28,6 +28,20 @@ macOS 在兩種原生架構主機上分別產生 DMG、zip；不要用一份本�
 `build-tools/builder-config.mjs` 由版本決定 feed：正式版為 `latest*.yml`，`-beta.N` 為 `beta*.yml`。不要省略這個設定直接呼叫 builder，GitHub provider 不會自行推導 beta feed。檔名使用 `Yuki-<version>-<mac|win|linux>-<架構>.<ext>`；架構沿 builder 的格式慣例：mac／win 為 x64／arm64，Linux x64 的 AppImage／rpm 為 x86_64、deb 為 amd64，Linux arm64 的 rpm 為 aarch64、其他為 arm64。GitHub tag 為 `desktop-v<version>`。App 的 provider 支援此標籤前綴，beta 通道也能採用較新的正式版；兩個通道均禁止降版。
 
 Linux `.desktop` 的名稱與 Electron app_id 使用同一個 `yuki.desktop`。Linux 啟動器會移除 builder AppRun 自動追加的 `--no-sandbox`，保持 Electron sandbox；deb／rpm 的 AppArmor 規則只為安裝目錄內的實際 `yuki-bin` 允許 user namespace，延續 builder 安裝／移除流程；不會關閉 AppArmor 或修改核心設定。AppImage 主機需支援使用者命名空間；不支援時須由 operator 配置平台 sandbox，不能以關閉 sandbox 作為正式解法。維護者名稱使用 Institute of Agent Life，沒有填造聯絡 email；正式發行前需核對套件聯絡資訊。
+
+## 更新設定、簽章與重啟
+
+即使指定自訂 provider，electron-updater 6.8.9 在下載時仍從 `resources/app-update.yml` 讀取快取目錄，NSIS 也從中取得發布者。builder 26.15.6 省略 Mac／Windows 的純目錄目標，故在 afterPack 使用 builder 的發布設定於簽章前產生同一份檔案。DMG、ZIP、NSIS、Linux 仍由 builder 產生。檢查實際包的來源、標籤前綴、通道及快取目錄。正式 Windows 建置須有指定發布者，缺少發布者的測試包無法自動安裝。
+
+Mac 在明確請求重啟後才交給 Squirrel 驗簽，等原生下載完成事件才要求安裝。SDK 已下載僅表示 ZIP 已備妥。若舊包缺檔或簽章身分不相容，應從可信發布頁手動換裝已核對簽章的完整 App。勿在已簽章的 App 中補寫檔案或重簽。新包不會修復已安裝的舊二進位檔。
+
+已準備資源並完成 `npm run package:dir -- --mac --arm64` 後，可用 Node 22.15+ 在隔離目錄驗證傳輸與失敗回執。這兩項測試只用 Node、回環 HTTP 與 SSH，沒有 Electron 視窗。Mac 用實際包的設定、原始 SDK 和模擬原生事件，SSH 模擬 Docker 與 API 回應。JSON 證據位於指定的測試輸出目錄。正式驗收另需乾淨的原生測試機，實際觀察受信任舊版升級、拒簽、重啟後版本、身分及草稿。
+
+```sh
+YUKI_UPDATE_RESOURCES="$PWD/dist/mac-arm64/Yuki.app/Contents/Resources" \
+YUKI_E2E_OUTPUT="$(mktemp -d)" \
+node node_modules/@playwright/test/cli.js test --trace off tests/e2e/mac-update.spec.ts tests/e2e/ssh-upgrade.spec.ts
+```
 
 ## 內容與完整性
 

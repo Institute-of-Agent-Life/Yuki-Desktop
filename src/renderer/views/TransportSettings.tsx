@@ -168,6 +168,7 @@ export function ServerManagement({ connection }: { connection: Connection }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(),
     [notice, setNotice] = useState<string>(),
+    [confirm, setConfirm] = useState(false),
     [logs, setLogs] = useState<string>(),
     [version, setVersion] = useState<string>()
   useEffect(() => {
@@ -202,16 +203,7 @@ export function ServerManagement({ connection }: { connection: Connection }) {
           version ? t('ssh:upgradeDescription', { version }) : t('ssh:manageDescription')
         }
       >
-        <Button
-          loading={busy}
-          disabled={!version}
-          onClick={() =>
-            void run(async () => {
-              unwrap(await window.yuki.ssh.upgrade(characterId))
-              setNotice(t('ssh:upgraded'))
-            })
-          }
-        >
+        <Button loading={busy} disabled={!version} onClick={() => setConfirm(true)}>
           {t('ssh:upgrade')}
         </Button>
         <Button
@@ -223,6 +215,34 @@ export function ServerManagement({ connection }: { connection: Connection }) {
           {t('ssh:logs')}
         </Button>
       </SettingsRow>
+      {version && (
+        <Sheet
+          title={t('ssh:upgrade')}
+          open={confirm}
+          onClose={() => setConfirm(false)}
+          actions={
+            <>
+              <Button onClick={() => setConfirm(false)}>{t('ssh:cancel')}</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setConfirm(false)
+                  void run(async () => {
+                    const result = unwrap(await window.yuki.ssh.upgrade(characterId))
+                    setNotice(
+                      result === 'current' ? t('ssh:current', { version }) : t('ssh:upgraded'),
+                    )
+                  })
+                }}
+              >
+                {t('ssh:confirmUpgrade')}
+              </Button>
+            </>
+          }
+        >
+          <p>{t('ssh:upgradeWarning', { version, name: connection.name })}</p>
+        </Sheet>
+      )}
       <Sheet
         title={t('ssh:logsTitle')}
         open={logs !== undefined}

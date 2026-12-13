@@ -6,6 +6,7 @@ import { DesktopReleaseProvider } from './release-provider'
 import { gte, valid } from 'semver'
 import {
   app,
+  autoUpdater,
   clipboard,
   BrowserWindow,
   desktopCapturer,
@@ -266,6 +267,7 @@ else {
           reveal?.()
         }
       },
+      process.platform === 'darwin' ? autoUpdater : undefined,
     )
     let leaveReady: number | undefined
     let leaving:

@@ -37,8 +37,11 @@ export default {
   connectorNotMoved: '連線方式已更改，但連接器位址沒有更新：{{reason}}',
   manage: '伺服器管理',
   upgrade: '升級伺服器上的 Yuki',
-  upgradeDescription:
-    '上傳這個 App 配套的 Yuki {{version}} 安裝程式與部署包，在原目錄重新執行；設定與資料保留。',
+  upgradeDescription: '先核對部署狀態，再升級到 Yuki {{version}}。',
+  confirmUpgrade: '確認升級',
+  upgradeWarning:
+    '升級 {{name}} 到 {{version}} 前，請先備份資料庫、設定和資料卷。安裝程式可能重新啟動服務、覆寫部署檔案、遷移資料並移除孤立容器。失敗後可能已發生變更。',
+  current: '伺服器已在使用 Yuki {{version}}。',
   upgraded: '伺服器上的 Yuki 已升級。',
   logs: '查看伺服器日誌',
   logsTitle: '伺服器日誌',
@@ -50,6 +53,11 @@ export default {
   changeTransportDescription: '仍是同一個 Yuki 與本人入口；憑據、對話與連接器位址一起保留或更新。',
   manageDescription: '經同一個 SSH 登入升級或查看日誌。',
   problem: {
+    remote_deployment_exists: '此目錄已有部署，請通過 SSH 連接後管理升級。',
+    remote_upgrade_unsafe:
+      '無法確認這個 Yuki 可安全升級。請核對部署目錄、執行版本、API 和資料庫版本。未執行安裝程式。',
+    remote_upgrade_incomplete:
+      '升級結果未確認，檔案或資料可能已變更。請先檢查伺服器日誌與資料庫版本，切勿直接啟動舊映像。',
     ssh_host_key_changed:
       '這台主機的主機指紋與第一次連接時不同，已拒絕連接。如果伺服器確實重裝過，請在「連線方式」中忘記舊指紋並重新確認；否則可能有人冒充這台伺服器。',
     ssh_host_key_unknown: '還沒有確認這台主機的指紋。請在「連線方式」中重新檢查主機。',

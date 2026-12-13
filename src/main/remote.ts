@@ -1,4 +1,6 @@
-import { access as exists, readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import server from '../../contracts/ssh-server.json' with { type: 'json' }
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import type { ConnectorState } from '../shared/connector'
@@ -188,17 +190,15 @@ export class RemoteYuki {
       return { bundled: false }
     }
   }
-  /** The installer and package this desktop ships, for the backend version it was built with. */
+  /** The published Docker tag is independent of the local Bot's development checkout. */
   private async bundle() {
-    const { version } = JSON.parse(
-      await readFile(join(this.options.resources, 'manifest.json'), 'utf8'),
-    ) as { version: string }
+    const { version, installerSha256, bundleSha256 } = server
     const installer = join(this.options.resources, 'server', 'install.sh'),
-      bundle = join(this.options.resources, 'server', `yuki-${version}-deploy.tar.gz`),
-      script = await readFile(installer, 'utf8')
-    await exists(bundle)
-    const image = /^BOT_IMAGE="([^"]+)"$/m.exec(script)?.[1]
-    if (/^VERSION="([^"]+)"$/m.exec(script)?.[1] !== version || !image)
+      bundle = join(this.options.resources, 'server', `yuki-${version}-deploy.tar.gz`)
+    const [script, archive] = await Promise.all([readFile(installer), readFile(bundle)])
+    const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+    const image = /^BOT_IMAGE="([^"]+)"$/m.exec(script.toString())?.[1]
+    if (digest(script) !== installerSha256 || digest(archive) !== bundleSha256 || !image)
       throw new ApiError('remote_bundle_mismatch')
     return { version, installer, bundle, image: `${image}:${version}` }
   }
@@ -283,6 +283,13 @@ export class RemoteYuki {
     const host = await this.host(input.access)
     try {
       const directory = host.directory(input.directory)
+      // A retry before install.sh finishes creating the owner is still a new deployment.
+      // Never use this path to replace an existing deployment with a different release.
+      const env = quote(directory + '/.env')
+      const fresh = await host.run(
+        `if ${host.sudo}test -f ${env}; then ${host.sudo}grep -Fxq 'YUKI_VERSION=${server.version}' ${env} && ! ${host.sudo}grep -q '^YUKI_OWNER_PERSON_ID=.' ${env}; fi`,
+      )
+      if (fresh.code !== 0) throw new ApiError('remote_deployment_exists')
       const model = { ...input.model },
         endpoint = new URL(model.base_url)
       // The server's own loopback, as the Bot's container reaches it.
@@ -323,12 +330,78 @@ export class RemoteYuki {
       host.close()
     }
   }
-  /** Upload this desktop's installer and package and run them again in the same directory. */
+  /** Read only the selected deployment's running Bot and actual SQLite head.
+   * The source can be API 10, too old for a normal Desktop connection. */
+  private async running(host: RemoteHost, transport: SshTransport, id: string) {
+    const { directory, remotePort } = transport
+    if ((await host.port(directory)) !== remotePort) throw new ApiError('remote_upgrade_unsafe')
+    const configured = await host.run(
+      `${host.sudo}sed -n 's/^YUKI_VERSION=//p' ${quote(directory + '/.env')}`,
+    )
+    const docker = host.sudo + 'docker'
+    const probe = String.raw`import sqlite3
+from yuki import __version__
+from yuki.client_api.version import CLIENT_API_REVISION
+from yuki.config import Settings
+with sqlite3.connect(Settings().sqlite_path.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    [(head,)] = db.execute("SELECT version_num FROM alembic_version")
+    [(identity,)] = db.execute("SELECT id FROM character_profile")
+print(f"version={__version__}\napi={CLIENT_API_REVISION}\nschema={head}\nid={identity}")`
+    // Compose projects can share a name even when opened in unrelated directories.
+    const result = await host.run(
+      `cd ${quote(directory)} && bot=$(${docker} compose ps -q bot) && test "$(${docker} inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$bot")" = "$(pwd -P)" && ${docker} exec "$bot" python -c ${quote(probe)}`,
+    )
+    if (result.code !== 0 || configured.code !== 0) throw new ApiError('remote_upgrade_unsafe')
+    const facts = parse(result)
+    if (facts.id !== id || facts.version !== configured.stdout.trim())
+      throw new ApiError('remote_upgrade_unsafe')
+    return { version: facts.version, api: Number(facts.api), schema: facts.schema }
+  }
   async upgrade(id: string) {
     const { transport, access } = this.saved(id),
       host = await this.host(access)
     try {
-      await this.install(host, transport.directory, [])
+      const matches = (value: Awaited<ReturnType<RemoteYuki['running']>>) =>
+        value.version === server.version &&
+        value.api === server.apiRevision &&
+        value.schema === server.schema
+      const source = await this.running(host, transport, id)
+      const current = matches(source)
+      if (!current) {
+        // The release guide supports 4.0.2 and its single forward chain, including development DBs.
+        if (
+          source.version !== server.upgradeFrom ||
+          !Number.isInteger(source.api) ||
+          source.api < 10 ||
+          source.api > server.apiRevision ||
+          !source.schema ||
+          !/^\d{4}$/.test(source.schema) ||
+          source.schema < server.firstSchema ||
+          source.schema > server.schema
+        )
+          throw new ApiError('remote_upgrade_unsafe')
+        try {
+          await this.install(host, transport.directory, [])
+        } catch (error) {
+          if (
+            error instanceof ApiError &&
+            ['remote_upload_failed', 'remote_bundle_mismatch'].includes(error.code)
+          )
+            throw error
+          throw new ApiError('remote_upgrade_incomplete')
+        }
+      }
+      try {
+        if (!current && !matches(await this.running(host, transport, id)))
+          throw new ApiError('remote_upgrade_incomplete')
+        const meta = await this.connections.serverInfo(id)
+        if (meta.server_version !== server.version || meta.api_revision !== server.apiRevision)
+          throw new ApiError('remote_upgrade_incomplete')
+      } catch {
+        throw new ApiError(current ? 'remote_upgrade_unsafe' : 'remote_upgrade_incomplete')
+      }
+      if (!current) this.connections.start(id)
+      return current ? 'current' : 'upgraded'
     } finally {
       host.close()
     }

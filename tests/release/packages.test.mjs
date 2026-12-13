@@ -300,7 +300,7 @@ async function packagedFixture(root, packed = {}) {
     'out/renderer/assets/diff.worker-fixture.js': 'onmessage = () => {}',
     'resources/icons/trayTemplate.png': 'icon fixture',
     'resources/icons/trayTemplate@2x.png': 'icon fixture',
-    'package.json': '{"name":"integrity-fixture"}',
+    'package.json': '{"name":"yuki-desktop","version":"1.0.0-beta.9"}',
     LICENSE: 'unit fixture',
     'node_modules/ssh2/lib/index.js': 'module.exports = {}',
     ...packed,
@@ -334,6 +334,14 @@ async function packagedFixture(root, packed = {}) {
   const extra = Object.fromEntries(
     Object.entries(runtimeFiles).map(([path, body]) => ['agent-connector/' + path, body]),
   )
+  extra['app-update.yml'] = dump({
+    provider: 'github',
+    owner: 'Institute-of-Agent-Life',
+    repo: 'Yuki-Desktop',
+    tagNamePrefix: 'desktop-v',
+    channel: 'beta',
+    updaterCacheDirName: 'yuki-desktop-updater',
+  })
   extra['agent-connector/manifest.json'] = JSON.stringify({
     version: '0.3.5',
     protocol: 3,
@@ -350,7 +358,7 @@ async function packagedFixture(root, packed = {}) {
     'docker-compose.local.yml',
     'config/SOUL.md',
     'server/install.sh',
-    'server/yuki-1.2.3-deploy.tar.gz',
+    'server/yuki-4.1.0-deploy.tar.gz',
   ])
     extra['local-bot/' + name] = 'template fixture'
   extra['local-bot/manifest.json'] = JSON.stringify({
@@ -585,4 +593,22 @@ test('local Bot resources reject an accidental private env file', async () =>
     const { directory } = await packagedFixture(root)
     await writeFile(join(directory, 'local-bot/.env'), 'isolated synthetic private value')
     assert.throws(() => checkPackage(directory), /Unexpected local Bot resources/)
+  }))
+
+test('package audit rejects missing or misdirected updater metadata in the actual resources', async () =>
+  fixture(async (root) => {
+    const { directory, extra } = await packagedFixture(root)
+    const path = join(directory, 'app-update.yml')
+    const config = load(extra['app-update.yml'])
+    await rm(path)
+    assert.throws(() => checkPackage(directory), /app-update.yml/)
+    for (const change of [
+      { channel: 'latest' },
+      { repo: 'Other' },
+      { updaterCacheDirName: '../other' },
+      { tagNamePrefix: 'v' },
+    ]) {
+      await writeFile(path, dump({ ...config, ...change }))
+      assert.throws(() => checkPackage(directory), /app-update.yml/)
+    }
   }))

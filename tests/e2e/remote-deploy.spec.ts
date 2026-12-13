@@ -117,7 +117,8 @@ test('deploy to my server, chat through SSH, upgrade, and connect a second deskt
     await category(page, '連線').click()
     await shot(page, '09-connection-settings.png')
     await page.getByRole('button', { name: '升級伺服器上的 Yuki', exact: true }).click()
-    await expect(page.getByText('伺服器上的 Yuki 已升級', { exact: false })).toBeVisible({
+    await page.getByRole('button', { name: '確認升級', exact: true }).click()
+    await expect(page.getByText('伺服器已在使用', { exact: false })).toBeVisible({
       timeout: 15 * 60 * 1000,
     })
     await page.getByRole('button', { name: '查看伺服器日誌', exact: true }).click()

@@ -45,7 +45,7 @@ export interface SshBridge {
     characterId: string,
     change: TransportChange,
   ): Promise<ApiReply<{ connection: Connection; connectorProblem?: string }>>
-  upgrade(characterId: string): Promise<ApiReply<void>>
+  upgrade(characterId: string): Promise<ApiReply<'current' | 'upgraded'>>
   logs(characterId: string): Promise<ApiReply<string>>
   /** The backend's `sh deploy/snowluma.sh '<image>'` in the server's deployment directory. */
   snowLuma(characterId: string, image: string): Promise<ApiReply<void>>

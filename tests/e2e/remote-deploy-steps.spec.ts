@@ -16,7 +16,7 @@ const apiKey = 'sk-remote-deploy-' + randomUUID()
 const resources = resolve('resources/local-bot')
 
 async function bundled() {
-  const manifest = JSON.parse(await readFile(join(resources, 'manifest.json'), 'utf8')) as {
+  const manifest = JSON.parse(await readFile('contracts/ssh-server.json', 'utf8')) as {
     version: string
   }
   return {
@@ -156,6 +156,7 @@ test('deploy to my server: Docker install, image pull and installer failures eac
         return server.owner
           ? { stdout: `  Pairing code: ${await rig.code()}\n` }
           : { code: 1, stderr: 'No owner is recorded in .env\n' }
+      if (command.includes('YUKI_VERSION')) return { stdout: server.env ? version + '\n' : '' }
       if (command.includes('YUKI_PORT')) return { stdout: `${rig.port}\n` }
       if (command.includes('id -u')) return { stdout: 'uid=0\nhome=/root\n' }
       if (command.includes('compose logs')) return { stdout: 'bot-1  | Yuki is ready\n' }

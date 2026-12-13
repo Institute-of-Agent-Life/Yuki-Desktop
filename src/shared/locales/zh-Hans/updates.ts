@@ -4,6 +4,7 @@ import type { Chinese } from '../types'
 export default {
   // Keyed by `UpdateState['problem']`.
   problem: {
+    configuration: '这个 App 缺少更新配置。请从下载页手动安装签名版本。',
     'no-release': '目前还没有可用的更新发布。',
     network: '无法检查更新，请稍后再试。',
     integrity: '下载内容或签名未通过核对，请重新检查更新。',

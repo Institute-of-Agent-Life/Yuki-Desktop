@@ -38,7 +38,7 @@ npm run check:package
 
 ## 後端契約與聯調
 
-目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 14；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
+目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 15；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
 
 `contracts/` 保存固定版本的 OpenAPI 與來源提交、內容雜湊。`npm run check:contract` 核對快照及生成型別，建置不讀取其他本機倉庫。需要與後端聯調時，可明確指定隔離的測試 checkout 與 Python 環境：
 
@@ -116,7 +116,11 @@ Windows 專項在未提供測試服務或非 Windows 時明確跳過，不讀取
 
 介面有繁體中文、简体中文與 English，資源與寫法見 [src/shared/locales/README.md](../src/shared/locales/README.md)。E2E 以 zh-TW 系統執行，既有 spec 按繁體文案定位；`languages.spec.ts` 在執行中切換語言，核對選單、托盤、通知、對話框、SC 字形，以及時區、回執 note 與預設檔名不變，並在輸出目錄保留三種語言的設定頁截圖。
 
-SSH 與「部署到我的伺服器」：`prepare-local-bot.mjs` 以後端自己的 `scripts.build_release_bundle` 產生同版本的 `install.sh` 與 `yuki-X.Y.Z-deploy.tar.gz`，放在 `resources/local-bot/server/`（需要 uv）。ssh2 只用純 JavaScript：`electron-builder.yml` 排除其可選原生碼（crypto binding、cpu-features、nan），`check:package` 遇到即失敗。`ssh-connection.spec.ts` 與 `remote-deploy-steps.spec.ts` 以測試內的真 SSH 協定伺服器（ssh2）轉發到隔離後端，覆蓋主機指紋、密碼只在鑰匙圈、重啟後本機連接埠不變、斷線時之後的讀取與從未讀過的頁面都說明 SSH 連不上（而非籠統的無回應）、恢復時登入途中再斷一次仍會重新登入、直接連線與 SSH 互換及各部署步驟的失敗與重試。`remote-deploy.spec.ts` 需要一台可丟棄的 Linux 伺服器：以 `YUKI_TEST_REMOTE_SSH` 傳入 `{host, port, user, key, provideBotImage, provideEnvironmentImage}`，後兩者是在映像加速器提示出現後把映像放進該伺服器的命令；伺服器應連不上 GitHub 與 ghcr.io。輸出目錄保留從部署、對話、升級到第二台桌面經 SSH 配對的截圖序列。
+SSH 與「部署到我的伺服器」共用 `contracts/ssh-server.json` 指定的正式版。執行 `prepare-local-bot.mjs` 時，建置主機會連線至 GitHub 下載該版的安裝程式與部署包，核對 SHA-256 後放在 `resources/local-bot/server/`。本機 Bot 的範本與映像仍用明確選取的後端提交。`930292c` 自報 4.0.2、API 15，正式 v4.0.2 映像只有 API 10，低於配對門檻 11。正式 v4.1.0 為 API 15、資料庫 0174。變更 SSH 版本前要對照發布標籤的映像、API、升級指南、遷移鏈與檔案雜湊。
+
+從已存的 SSH 連線升級時，桌面先核對部署目錄、連接埠、執行中 Bot 的版本、API、資料庫裡的 Yuki 身分及 Alembic 版本。4.0.2 的 0156 至 0174 走同一條向前遷移鏈。已符合目標的部署只查驗，未知或較新的版本需依部署的升級指南處理。舊 API 可作為升級來源，新配對仍需滿足桌面最低版本。升級前備份原部署目錄、資料庫及其 WAL、設定和掛載卷，核對 Compose 覆蓋檔。安裝器先替換部署檔案，再遷移平台設定、以 `--remove-orphans` 重建服務，Bot 啟動時遷移資料庫。退出狀態為零後，桌面仍核對執行中的部署與通道內的 `/client/v1/meta`。未核實時先檢查現況，不要對新庫啟動舊映像。
+
+ssh2 只用純 JavaScript：`electron-builder.yml` 排除其可選原生碼（crypto binding、cpu-features、nan），`check:package` 遇到即失敗。`ssh-connection.spec.ts` 與 `remote-deploy-steps.spec.ts` 以測試內的真 SSH 協定伺服器（ssh2）轉發到隔離後端，覆蓋主機指紋、密碼只在鑰匙圈、重啟後本機連接埠不變、斷線時之後的讀取與從未讀過的頁面都說明 SSH 連不上（而非籠統的無回應）、恢復時登入途中再斷一次仍會重新登入、直接連線與 SSH 互換及各部署步驟的失敗與重試。`remote-deploy.spec.ts` 需要一台可丟棄的 Linux 伺服器：以 `YUKI_TEST_REMOTE_SSH` 傳入 `{host, port, user, key, provideBotImage, provideEnvironmentImage}`，後兩者是在映像加速器提示出現後把映像放進該伺服器的命令；伺服器應連不上 GitHub 與 ghcr.io。輸出目錄保留從部署、對話、升級到第二台桌面經 SSH 配對的截圖序列。
 
 `button-fit.spec.ts` 以 renderer fixture 在三種語言、1440×900／960×640／600×720 下量測「這台電腦」、原回執與終端回執對話框及「工作」委派視圖的按鈕：文字不得超出按鈕或超過兩行、按鈕不得重疊或超出所在列與對話框；並核對伺服器提示觸發的背景重讀不改變任何按鈕的狀態與外觀、回執內容不閃成讀取中，只有點擊的重新整理顯示載入直到該次讀取結束。輸出目錄保留各畫面截圖與取樣紀錄。
 

@@ -4,6 +4,8 @@ import type { English } from '../types'
 export default {
   // Keyed by `UpdateState['problem']`.
   problem: {
+    configuration:
+      'This app is missing its update configuration. Install a signed build from the download page.',
     'no-release': 'No update has been released yet.',
     network: 'Couldn’t check for updates. Try again later.',
     integrity: 'The download or its signature didn’t verify. Check for updates again.',
