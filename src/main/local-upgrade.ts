@@ -236,6 +236,14 @@ export class LocalUpgrade {
   }
   async ready() {
     const user = String(process.getuid?.() ?? 10001) + ':' + String(process.getgid?.() ?? 10001)
-    await this.compose(['exec', '-T', '--user', user, 'bot', 'yuki', 'setup', 'environment-check'])
+    // Compose waits for the Bot's /livez, not Manager recovery. Match install.sh's
+    // readiness loop inside the Linux Bot, without repeating any deployment step.
+    const wait = `attempt=0
+until yuki setup environment-check; do
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 120 ]; then exit 1; fi
+  sleep 5
+done`
+    await this.compose(['exec', '-T', '--user', user, 'bot', '/bin/sh', '-ec', wait])
   }
 }

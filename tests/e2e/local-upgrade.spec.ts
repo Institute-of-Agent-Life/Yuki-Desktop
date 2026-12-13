@@ -7,9 +7,12 @@
 // A missing, stopped or older Manager must not hide the original Bot or block its
 // upgrade. A Manager belonging to a different directory is never ours to change.
 // After a switch, a stale, missing or stopped Manager is an incomplete upgrade.
+// Compose may report the Bot healthy before the sandbox finishes its first snapshot
+// and recovery. Retry only the read-only environment check; an unavailable Manager
+// must still fail after the installer's wait, without a second migration or restart.
 // Repeated commands during a switch must not stop or initialise the same deployment.
 import { expect, test } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -100,6 +103,7 @@ test('upgrade a registered local Compose deployment in place and verify its orig
       'migration',
       'unchanged',
       'wrong-health',
+      ...(process.platform === 'win32' ? [] : ['sandbox-starting']),
       'sandbox-offline',
       'success',
     ]) {
@@ -140,6 +144,21 @@ test('upgrade a registered local Compose deployment in place and verify its orig
       const initial = { ...item }
       let switched = false
       const actions: string[] = []
+      const probeSandbox = process.platform !== 'win32' && scenario.startsWith('sandbox-')
+      if (probeSandbox) {
+        await writeFile(
+          join(directory, 'yuki'),
+          `#!/bin/sh
+[ "$*" = "setup environment-check" ] || exit 2
+echo check >> probes
+[ -f delay ] && [ "$RECOVER" = yes ]
+`,
+          { mode: 0o755 },
+        )
+        await writeFile(join(directory, 'sleep'), '#!/bin/sh\necho "$1" >> delay\n', {
+          mode: 0o755,
+        })
+      }
       const bot = new LocalBot({
         resources: info.outputDir,
         store: {
@@ -214,9 +233,19 @@ test('upgrade a registered local Compose deployment in place and verify its orig
               if (switched) db.exec("UPDATE alembic_version SET version_num='0174'")
               return ''
             }
-            if (command.includes('environment-check')) {
+            if (command.includes('exec')) {
               actions.push('ready')
-              if (scenario === 'sandbox-offline') throw Error('environment_unavailable')
+              if (probeSandbox) {
+                const [program, ...args] = command.slice(command.indexOf('bot') + 1)
+                const check = spawnSync(program!, args, {
+                  cwd: directory,
+                  env: {
+                    PATH: directory + ':/bin',
+                    RECOVER: scenario === 'sandbox-starting' ? 'yes' : 'no',
+                  },
+                })
+                if (check.status !== 0) throw Error('environment_unavailable')
+              } else if (scenario === 'sandbox-offline') throw Error('environment_unavailable')
               return '{"ok":true}'
             }
           }
@@ -297,9 +326,19 @@ test('upgrade a registered local Compose deployment in place and verify its orig
         await expect(bot.upgrade(id, target, files)).resolves.toBe('current')
         expect(actions.filter((action) => action === 'migrate')).toHaveLength(1)
         expect(actions).toContain('ready')
-      } else if (incomplete) await expect(result).rejects.toThrow('remote_upgrade_incomplete')
+      } else if (scenario === 'sandbox-starting') await expect(result).resolves.toBe('upgraded')
+      else if (incomplete || scenario === 'sandbox-offline')
+        await expect(result).rejects.toThrow('remote_upgrade_incomplete')
       else await expect(result).rejects.toThrow()
+      if (probeSandbox) {
+        expect(actions).toEqual(['pull', 'migrate', 'up', 'ready'])
+        const probes = (await readFile(join(directory, 'probes'), 'utf8')).trim().split('\n')
+        const delays = (await readFile(join(directory, 'delay'), 'utf8')).trim().split('\n')
+        expect(probes).toHaveLength(scenario === 'sandbox-starting' ? 2 : 120)
+        expect(delays).toEqual(Array(probes.length - 1).fill('5'))
+      }
       const changed =
+        probeSandbox ||
         recoverable ||
         incomplete ||
         ['migration', 'unchanged', 'wrong-health', 'sandbox-offline', 'success'].includes(scenario)
