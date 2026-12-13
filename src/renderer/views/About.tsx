@@ -29,6 +29,7 @@ import { hidesPrivateData, problemText, unwrap, useMe } from '../queries/client'
 import styles from './About.module.css'
 import { CharacterAvatar } from '../components/CharacterAvatar'
 import { AvatarEditor, AvatarPending } from './AvatarEditor'
+import { PluginSettings } from './PluginSettings'
 import { AvatarStatus } from './AvatarStatus'
 import { useDisplayTime } from '../state/time'
 import { useTranslation } from '../i18n'
@@ -255,7 +256,15 @@ export function About({
           ) : tab === 'arrangements' ? (
             <Arrangements id={id} run={run} busy={busy} />
           ) : (
-            <CapabilityList id={id} />
+            <>
+              <PluginSettings
+                key={id}
+                id={id}
+                name={profile.display_name}
+                administrator={administrator ? me.data?.source_person_id : undefined}
+              />
+              <CapabilityList id={id} />
+            </>
           )}
         </div>
       </div>

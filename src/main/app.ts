@@ -91,6 +91,7 @@ import { LocalBot } from './local-bot'
 import { RemoteYuki } from './remote'
 import type { RemoteDeployInput, SshAccess, TransportChange } from '../shared/ssh'
 import type { ExistingSnowLumaControl, LocalBotConfiguration } from '../shared/local-bot'
+import type { PluginSave, PluginScope } from '../shared/plugins'
 import type { PlatformApplyInput } from '../shared/platforms'
 
 protocol.registerSchemesAsPrivileged([
@@ -909,6 +910,16 @@ else {
     )
     clientAction('models-stats', (id: string, query: ModelStatsQuery) =>
       connections.modelStats(id, query),
+    )
+    clientAction('plugins-list', async (id: string) => (await connections.plugins(id)).list())
+    clientAction('plugins-read', async (id: string, plugin: string, scope: PluginScope) =>
+      (await connections.plugins(id)).read(plugin, scope),
+    )
+    clientAction('plugins-save', async (id: string, plugin: string, input: PluginSave) =>
+      (await connections.plugins(id)).save(plugin, input),
+    )
+    clientAction('plugins-receipt', async (id: string, request: string) =>
+      (await connections.plugins(id)).receipt(request),
     )
     clientAction('platforms-read', (id: string) => connections.platforms(id))
     clientAction('platforms-apply', (id: string, input: PlatformApplyInput) =>

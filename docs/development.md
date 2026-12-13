@@ -66,6 +66,23 @@ npm run test:e2e -- tests/e2e/backend.spec.ts
 
 在 macOS 或 Linux 執行 `npx playwright test tests/e2e/snowluma-lifecycle.spec.ts`，透過本機回環 SSH 與暫存目錄中的 Docker 替身核對新舊部署的操作順序與失敗後的行為。測試在 Playwright 輸出目錄產生 `lifecycle.json`，另以無視窗瀏覽器經真實平台面板與主程序的 LocalBot，核對直連探索與控制，產生 `existing-compose.json` 和 `existing-compose.png`。測試不啟動桌面視窗或容器。
 
+## 管理目前 Yuki 的外掛
+
+「關於 → 能力」讀取目前裝置已配對的 Yuki。主程序沿用管理連線的身分核對和裝置憑據，讀取 `/admin/v1/plugins` 和指定外掛的 `configuration`。全域設定沒有擁有者，個人和群組分別指定內部 Person 與 Space UUID。編輯器顯示一般設定結構、原始值與版本，複合欄位支援 JSON。儲存使用讀到的範圍、擁有者、完整值與 `expected_revision`。版本衝突時保留輸入，由使用者決定是否捨棄並重讀。只將未確認的請求 UUID 按 Yuki、原人物、外掛與範圍保留在本機，不持久化設定值或密鑰。回應中斷時以原 UUID 查 `/admin/v1/operations/{request}`，重開後仍能查證。
+
+設定已在 Yuki 上的外掛不需要連接器。現有 `copy_file` 只能把單一檔案放入工作區，缺少將一組檔案交給外掛宿主的接收介面，預設 Compose 的外掛目錄也是唯讀掛載。故此處不提供本機傳輸或安裝動作。外掛與 Yuki 共用程序，交付仍照[外掛安裝流程](https://github.com/YuanYeYouTao/Yuki/blob/main/docs/plugin-development/publishing.md)由管理員審閱完整原始碼、複製目錄、發現、核准和啟用。未來若加入傳輸，需能確認配對對象、來源檔案和同一版目錄清單，在部署端接收與審閱，分開呈現傳輸回執和宿主狀態。
+
+在已安裝測試相依套件的 Yuki checkout 與桌面端執行以下無視窗驗證。
+
+```sh
+YUKI_BACKEND_TEST_ROOT="$PWD/.cache/backend" \
+YUKI_BACKEND_TEST_PYTHON="$PWD/.cache/backend/.venv/bin/python" \
+YUKI_E2E_OUTPUT="$PWD/.cache/plugin-result" \
+npm exec playwright test -- tests/e2e/plugin-configuration.spec.ts
+```
+
+測試以無視窗 Chromium 載入正式面板，用 Playwright 取代 Electron IPC，經主程序的管理客戶端連到臨時回環服務。配對、授權、安裝定義、設定校驗、SQLite 及回執都使用 Yuki 本身。夾具只在暫存目錄建立兩個無網路的合成外掛，從不啟用。輸出目錄內的 `configuration.json` 可核對停用狀態、原請求與查證請求、儲存版本、重讀值和中斷後的重送次數，`plugin-settings.png` 記錄查證舊請求時保留的新草稿。
+
 ## 原生殼與平台專項
 
 原生殼驗證可將 `YUKI_ELECTRON_EXECUTABLE` 設為打包後執行檔的絕對路徑，再執行 `npx playwright test --config playwright.shell.config.ts`，不需開發伺服器。測試使用獨立資料目錄並保留 sandbox；Windows 專項要求已登入的互動桌面，檢查視窗按鈕區域、Alt 選單與原生加密跨程序重開。這組檢查不涵蓋安裝、簽章或更新。可用 `YUKI_NATIVE_EXPECT_ARCH` 核對實際 App 程序架構；在已安裝 Rosetta 的 Apple Silicon 測試 x64 包時，另設 `YUKI_NATIVE_EXPECT_TRANSLATION=1`，將轉譯結果與 Intel 真機驗收分開記錄。

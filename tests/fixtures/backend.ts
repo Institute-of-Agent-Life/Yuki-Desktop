@@ -269,6 +269,7 @@ export async function yukiFixture(
     native?: boolean
     maxInputCharacters?: number
     richMedia?: boolean
+    plugins?: boolean
     snowluma?: boolean
     modelConfiguration?: boolean
     /** A deployment's own root ('' as install.sh serves it) instead of a reverse-proxy path. */
@@ -302,7 +303,9 @@ export async function yukiFixture(
             ? [join(process.cwd(), 'tests/fixtures/media_reference_server.py')]
             : options.snowluma
               ? [join(process.cwd(), 'tests/fixtures/snowluma_reference_server.py')]
-              : ['-m', 'tests.support.desktop_reference_server']),
+              : options.plugins
+                ? [join(process.cwd(), 'tests/fixtures/plugin_reference_server.py')]
+                : ['-m', 'tests.support.desktop_reference_server']),
           '--root',
           root,
           '--state-file',
@@ -378,6 +381,7 @@ export async function yukiFixture(
         nonowner_person_id: string
         artifact_id: string
         artifact_version: string
+        plugin_space_id: string
         artifact_event_id: number
         artifact_conversation_id: string
         model_upstream_url: string

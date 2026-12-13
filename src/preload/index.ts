@@ -112,6 +112,12 @@ const bridge: DesktopBridge = {
       discover: (id, input) => ipcRenderer.invoke('yuki:models-discover', id, input),
       stats: (id, query) => ipcRenderer.invoke('yuki:models-stats', id, query),
     },
+    plugins: {
+      list: (id) => ipcRenderer.invoke('yuki:plugins-list', id),
+      read: (id, plugin, scope) => ipcRenderer.invoke('yuki:plugins-read', id, plugin, scope),
+      save: (id, plugin, input) => ipcRenderer.invoke('yuki:plugins-save', id, plugin, input),
+      receipt: (id, request) => ipcRenderer.invoke('yuki:plugins-receipt', id, request),
+    },
     platforms: {
       read: (id) => ipcRenderer.invoke('yuki:platforms-read', id),
       apply: (id, input) => ipcRenderer.invoke('yuki:platforms-apply', id, input),

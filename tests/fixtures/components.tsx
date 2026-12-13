@@ -684,6 +684,12 @@ window.yuki = {
       discover: async () => ({ ok: false, code: 'fixture_only' }),
       stats: async () => ({ ok: false, code: 'fixture_only' }),
     },
+    plugins: {
+      list: async () => ({ ok: false, code: 'fixture_only' }),
+      read: async () => ({ ok: false, code: 'fixture_only' }),
+      save: async () => ({ ok: false, code: 'fixture_only' }),
+      receipt: async () => ({ ok: false, code: 'fixture_only' }),
+    },
     platforms: {
       read: async () => ({ ok: false, code: 'fixture_only' }),
       apply: async () => ({ ok: false, code: 'fixture_only' }),
