@@ -7,25 +7,36 @@ import styles from '../App.module.css'
 
 /** A failure as the person needs it: what it means, and what the server printed (foldable). */
 export function RemoteProblem({ error }: { error: unknown }) {
-  const { t } = useTranslation(['ssh'])
+  const { t } = useTranslation(['ssh', 'connection'])
   if (!error) return null
   return (
     <>
       <Banner status="failed">{error instanceof Error ? error.message : String(error)}</Banner>
-      {error instanceof ClientProblem && error.reason && (
-        <Disclosure open summary={t('ssh:serverOutput')}>
-          <pre
-            style={{
-              whiteSpace: 'pre-wrap',
-              overflowWrap: 'anywhere',
-              fontSize: 12,
-              maxHeight: 160,
-              overflow: 'auto',
-            }}
-          >
-            {error.reason}
-          </pre>
-        </Disclosure>
+      {error instanceof ClientProblem && error.code === 'server_upgrade_required' ? (
+        <Button
+          onClick={() =>
+            void window.yuki.client.external('https://github.com/YuanYeYouTao/Yuki/releases/latest')
+          }
+        >
+          {t('connection:update.guide')}
+        </Button>
+      ) : (
+        error instanceof ClientProblem &&
+        error.reason && (
+          <Disclosure open summary={t('ssh:serverOutput')}>
+            <pre
+              style={{
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
+                fontSize: 12,
+                maxHeight: 160,
+                overflow: 'auto',
+              }}
+            >
+              {error.reason}
+            </pre>
+          </Disclosure>
+        )
       )}
     </>
   )

@@ -37,14 +37,9 @@ export default {
   back: '返回',
   cancel: '取消',
   connectorNotMoved: '连接方式已更改，但连接器地址没有更新：{{reason}}',
-  manage: '服务器管理',
-  upgrade: '升级服务器上的 Yuki',
-  upgradeDescription: '先核对部署状态，再升级到 Yuki {{version}}。',
   confirmUpgrade: '确认升级',
   upgradeWarning:
     '升级 {{name}} 到 {{version}} 前，请先备份数据库、配置和数据卷。安装程序可能重启服务、覆盖部署文件、迁移数据并移除孤立容器。失败后可能已发生改动。',
-  current: '服务器已在使用 Yuki {{version}}。',
-  upgraded: '服务器上的 Yuki 已升级。',
   logs: '查看服务器日志',
   logsTitle: '服务器日志',
   close: '关闭',
@@ -53,7 +48,6 @@ export default {
   connectOverSshDescription: '用服务器的 SSH 登录获取配对码并建立加密通道，不需要公开网址。',
   fingerprintFirst: '第一次连接：请与服务器上 ssh-keygen -lf 的结果核对，之后指纹改变会拒绝连接。',
   changeTransportDescription: '仍是同一个 Yuki 与本人入口；凭据、对话与连接器地址一起保留或更新。',
-  manageDescription: '经同一个 SSH 登录升级或查看日志。',
   problem: {
     remote_deployment_exists: '此服务器上已有部署或数据，请通过 SSH 连接后管理升级。',
     remote_upgrade_unsafe:
@@ -76,6 +70,6 @@ export default {
     remote_image_pull_failed:
       '服务器拉取 Docker 镜像失败。请为服务器配置 Docker 镜像加速器：在 /etc/docker/daemon.json 的 registry-mirrors 加入加速器地址，再执行 systemctl restart docker。配置好后从这一步重试。',
     remote_docker_install_failed: 'Docker 安装没有完成。',
-    remote_bundle_mismatch: '这个 App 附带的安装程序与部署包版本不一致，请重新安装 App。',
+    remote_bundle_mismatch: '安装程序、部署包或镜像与目标版本不符。请重新检查版本和来源。',
   },
 } satisfies Chinese<'ssh'>

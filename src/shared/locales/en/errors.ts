@@ -1,6 +1,12 @@
 import type { English } from '../types'
 
 export default {
+  server_snowluma_image_required:
+    'The default SnowLuma image has been retired. Set SNOWLUMA_IMAGE to your own image or disable SnowLuma before updating.',
+  server_download_failed:
+    'Download failed. No update was started. Check your network and try again.',
+  server_health_failed:
+    'The version changed, but the health check failed. Review logs and keep older images off the migrated database.',
   docker_unavailable:
     "Docker wasn't found, or its engine isn't running. Install or start Docker, then check again.",
   docker_linux_required: 'Switch Docker to Linux containers, then continue the deployment.',

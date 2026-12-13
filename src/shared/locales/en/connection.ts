@@ -2,6 +2,48 @@
 import type { English } from '../types'
 
 export default {
+  update: {
+    title: 'Update Yuki',
+    check: 'Check for Updates',
+    checkFailed:
+      'Could not confirm the latest release. Showing the last known version or the bundled release.',
+    official: 'Stable build',
+    unknownBuild: 'Commit unknown',
+    bundledBuild: 'Desktop build',
+    otherBuild: 'Custom build',
+    compatible: 'Compatible',
+    incompatible: 'Upgrade required',
+    completed: 'Updated and verified this Yuki’s identity, version and health.',
+    stable: 'Latest stable release {{version}}',
+    lastVerified: 'Last verified build',
+    shipped: 'Bundled release {{version}}',
+    upgrade: 'The API and database are ready for an in-place update.',
+    manual: 'This connection does not grant deployment access.',
+    current: 'Verified that this build is running.',
+    ahead: 'This Yuki is newer. Keep the current deployment.',
+    different:
+      'The version matches but the build, API or schema differs. Keep this build to avoid a downgrade.',
+    unknown: 'No verified upgrade path. Check the running image and database schema.',
+    notes: 'Release Notes',
+    guide: 'Upgrade Guide',
+    manualGuide:
+      'Ask the host administrator to upgrade or choose SSH under Connection Method with deployment access.',
+    migration: 'Schema {{from}} → {{to}} · Target API {{api}}',
+    connector: 'Connector {{version}} · Protocol {{protocol}}',
+    protocolMismatch:
+      'Current protocol {{current}} is incompatible. Update the Connector separately under This Computer.',
+    separate:
+      'This updates only the selected Yuki. Update the desktop app and Connector separately.',
+    details: 'Build and image details',
+    interruption:
+      'Service will pause briefly, then the app will reconnect to the same conversation. If migration fails, check the logs before restarting. Never run an older image against a migrated database.',
+    oldPairing: 'Update Yuki {{version}} on its host, then pair again.',
+    channel: {
+      local: 'Local deployment',
+      ssh: 'SSH deployment',
+      manual: 'HTTP(S) pairing only',
+    },
+  },
   server: 'Server',
   status: 'Status',
   checking: 'Checking…',

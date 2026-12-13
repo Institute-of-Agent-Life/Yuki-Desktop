@@ -337,10 +337,13 @@ window.yuki = {
     chooseKey: async () => ({ ok: true, value: null }),
     pair: async () => ({ ok: false, code: 'fixture_only' }),
     changeTransport: async () => ({ ok: false, code: 'fixture_only' }),
-    upgrade: async () => ({ ok: false, code: 'fixture_only' }),
     logs: async () => ({ ok: false, code: 'fixture_only' }),
     snowLuma: async () => ({ ok: false, code: 'fixture_only' }),
     snowLumaAction: async () => ({ ok: false, code: 'fixture_only' }),
+  },
+  serverUpdates: {
+    inspect: async () => ({ ok: false, code: 'fixture_only' }),
+    apply: async () => ({ ok: false, code: 'fixture_only' }),
   },
   remoteDeploy: {
     state: async () => ({ ok: true, value: { bundled: false } }),

@@ -141,7 +141,7 @@ export function Conversation({
   onBackground(id: string): void
   roleSwitcher?: (trigger: React.ReactNode) => React.ReactNode
 }) {
-  const { t } = useTranslation(['presence', 'conversation', 'computer', 'common'])
+  const { t } = useTranslation(['presence', 'conversation', 'computer', 'common', 'connection'])
   const floatingRef = useFloatingInsets()
   const workspace = useWorkspace()
   const active = useSessionActive()
@@ -324,11 +324,23 @@ export function Conversation({
     [events.error, home.error, profile.error].some(
       (error) => error instanceof ClientProblem && error.code === 'client_upgrade_required',
     )
-  const upgradeNotice = updateRequired && (
+  const serverUpdateRequired =
+    connectionProblem === 'server_upgrade_required' ||
+    [events.error, home.error, profile.error].some(
+      (error) => error instanceof ClientProblem && error.code === 'server_upgrade_required',
+    )
+  const upgradeNotice = serverUpdateRequired ? (
     <Banner status="failed">
-      {problemText('client_upgrade_required')}
-      <Button onClick={() => onSettings('updates')}>{t('conversation:viewUpdates')}</Button>
+      {problemText('server_upgrade_required')}
+      <Button onClick={() => onSettings('connection')}>{t('connection:update.title')}</Button>
     </Banner>
+  ) : (
+    updateRequired && (
+      <Banner status="failed">
+        {problemText('client_upgrade_required')}
+        <Button onClick={() => onSettings('updates')}>{t('conversation:viewUpdates')}</Button>
+      </Banner>
+    )
   )
   const eventData = accessLost || hidesPrivateData(events.error) ? undefined : events.data,
     homeData = accessLost || hidesPrivateData(home.error) ? undefined : home.data,

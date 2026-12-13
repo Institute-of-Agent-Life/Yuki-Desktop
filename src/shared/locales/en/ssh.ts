@@ -38,14 +38,9 @@ export default {
   cancel: 'Cancel',
   connectorNotMoved:
     'The connection method changed, but the Connector address was not updated: {{reason}}',
-  manage: 'Server Management',
-  upgrade: 'Upgrade Yuki on Server',
-  upgradeDescription: 'Check the deployment before upgrading to Yuki {{version}}.',
   confirmUpgrade: 'Confirm Upgrade',
   upgradeWarning:
     'Before upgrading {{name}} to {{version}}, back up the database, configuration and volumes. The installer can restart services, replace deployment files, migrate data and remove orphan containers. A failed upgrade may leave changes in place.',
-  current: 'The server is already running Yuki {{version}}.',
-  upgraded: 'Yuki on the server has been upgraded.',
   logs: 'View Logs',
   logsTitle: 'Server Logs',
   close: 'Close',
@@ -57,7 +52,6 @@ export default {
     'First connection: compare it with ssh-keygen -lf on the server. If it ever changes, the connection is refused.',
   changeTransportDescription:
     'Still the same Yuki and your own entry; the credential, conversation and Connector address are kept or moved along.',
-  manageDescription: 'Upgrade or read logs over the same SSH login.',
   problem: {
     remote_deployment_exists:
       'This server already has a deployment or data. Connect to it over SSH to manage upgrades.',
@@ -85,6 +79,6 @@ export default {
       'The server could not pull the Docker image. Configure a Docker registry mirror for the server: add it to registry-mirrors in /etc/docker/daemon.json, then run systemctl restart docker. Retry this step once it is configured.',
     remote_docker_install_failed: 'Installing Docker did not complete.',
     remote_bundle_mismatch:
-      'The installer and deployment package in this app do not match; please reinstall the app.',
+      'The installer, deployment archive or image does not match the target release. Verify the release and its source.',
   },
 } satisfies English<'ssh'>

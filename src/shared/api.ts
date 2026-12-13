@@ -8,7 +8,10 @@ import type { PlatformsBridge } from './platforms'
 
 export const REQUIRED_API_REVISION = 11
 
-export type Meta = ServerComponents['schemas']['Meta']
+export type Meta = ServerComponents['schemas']['Meta'] & {
+  server_revision?: string | null
+  connector_protocol?: number
+}
 export type Me = components['schemas']['Me']
 export type ProactiveRoute = components['schemas']['ProactiveRoute']
 export interface LinkCodeRequest {

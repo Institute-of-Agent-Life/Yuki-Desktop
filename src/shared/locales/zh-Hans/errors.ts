@@ -2,6 +2,10 @@ import type { Chinese } from '../types'
 
 // Error codes, keyed by the code itself (snake_case); camelCase keys are not codes.
 export default {
+  server_snowluma_image_required:
+    '此部署使用已停用的 SnowLuma 默认镜像。更新前请将 SNOWLUMA_IMAGE 设为自备镜像，或停用 SnowLuma。',
+  server_download_failed: '下载失败，未执行更新。请检查网络后重试。',
+  server_health_failed: '版本已切换，但无法确认服务健康。请查看日志，勿用旧镜像启动新数据库。',
   docker_unavailable: '找不到 Docker 或引擎尚未启动。请安装或打开 Docker，再重新检测。',
   docker_linux_required: '请将 Docker 切换为 Linux 容器，再继续部署。',
   local_port_in_use: '这个本机端口已被使用。请选另一个端口，不需要关闭其他服务。',

@@ -1,5 +1,9 @@
 // Error codes, keyed by the code itself (snake_case); camelCase keys are not codes.
 export default {
+  server_snowluma_image_required:
+    '此部署使用已停用的 SnowLuma 預設映像。更新前請將 SNOWLUMA_IMAGE 設為自備映像，或停用 SnowLuma。',
+  server_download_failed: '下載失敗，未執行更新。請檢查網路後重試。',
+  server_health_failed: '版本已切換，但無法確認服務健康。請查看日誌，勿以舊映像啟動新資料庫。',
   docker_unavailable: '找不到 Docker 或引擎尚未啟動。請安裝或開啟 Docker，再重新檢測。',
   docker_linux_required: '請將 Docker 切換為 Linux 容器，再繼續部署。',
   local_port_in_use: '這個本機連接埠已被使用。請選另一個連接埠，不需要關閉其他服務。',

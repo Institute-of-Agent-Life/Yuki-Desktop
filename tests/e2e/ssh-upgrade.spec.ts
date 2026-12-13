@@ -4,6 +4,8 @@ import { writeFile } from 'node:fs/promises'
 import { sshHost } from '../fixtures/ssh-host'
 import { resolve } from 'node:path'
 import { createServer } from 'node:http'
+import bundled from '../../contracts/ssh-server.json' with { type: 'json' }
+import { ServerUpdates } from '../../src/main/server-updates'
 import { RemoteYuki } from '../../src/main/remote'
 import { ApiError } from '../../src/main/api/client'
 import { open } from '../../src/main/ssh'
@@ -31,6 +33,12 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
   let endpoint = '4.1.0',
     fault = ''
   const api = createServer((req, res) => {
+    if (req.url === '/healthz') {
+      res.end(
+        JSON.stringify({ status: fault === 'unhealthy' ? 'degraded' : 'ok', version: endpoint }),
+      )
+      return
+    }
     if (req.url !== '/client/v1/meta' || req.headers.authorization) {
       res.writeHead(400)
       res.end()
@@ -40,7 +48,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       JSON.stringify({
         data: {
           server_version: endpoint,
-          api_revision: 15,
+          api_revision: endpoint === '4.0.2' ? 10 : 15,
           character: {
             id: fault === 'differentMeta' ? randomUUID() : owner,
             display_name: 'Disposable',
@@ -83,14 +91,9 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
         expect(command).toContain('compose ps -q manager')
         expect(command).toContain('com.docker.compose.project.working_dir')
         expect(command).toContain('.Image')
-        if (
-          fault === 'offline' ||
-          fault === 'mixedManager' ||
-          (fault === 'staleManager' && writes > 0)
-        )
-          return { code: 1 }
+        if (fault === 'offline' || (fault === 'staleManager' && writes > 0)) return { code: 1 }
         return {
-          stdout: `version=${actual.version}\napi=${actual.api}\nschema=${actual.schema}\nid=${fault === 'identity' ? randomUUID() : id}\n`,
+          stdout: `needsSnowLumaImage=${fault === 'profile'}\nmanagerMatches=${fault !== 'mixedManager' && !(fault === 'oldManager' && !writes)}\nimage=ghcr.io/yuanyeyoutao/yuki:${actual.version}\nimageId=sha256:fixture-${actual.version}\nrevision=${fault === 'differentBuild' ? 'd'.repeat(40) : actual.version === target.version ? bundled.revision : 'b'.repeat(40)}\nversion=${actual.version}\napi=${actual.api}\nschema=${actual.schema}\nid=${fault === 'identity' ? randomUUID() : id}\n`,
         }
       }
       if (command.includes('YUKI_VERSION')) return { stdout: configured + '\n' }
@@ -134,6 +137,8 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     start: () => {},
     meta: Connections.prototype.meta,
     serverInfo: Connections.prototype.serverInfo,
+    inspectServer: Connections.prototype.inspectServer,
+    tunnels,
   } as unknown as import('../../src/main/connections').Connections
   const remote = new RemoteYuki({
     resources: resolve('resources/local-bot'),
@@ -206,6 +211,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
           'minimum',
           'replaced',
           'success',
+          'oldManager',
         ].includes(run)
       )
         expect(writes).toBe(0)
@@ -222,6 +228,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     endpoint = target.version
     await attempt('remote_upgrade_unsafe', 'mixedManager', target)
     await attempt('current', 'same', target)
+    await attempt('remote_upgrade_unsafe', 'differentBuild', target)
     await attempt('remote_upload_failed', 'upload')
     await attempt('remote_upgrade_incomplete', 'install')
     for (const failure of [
@@ -235,8 +242,88 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       'replaced',
     ])
       await attempt('remote_upgrade_incomplete', failure)
+    await attempt('upgraded', 'oldManager')
     await attempt('upgraded', 'success')
     expect(writes).toBeGreaterThan(0)
+    let disconnected = false
+    const updates = new ServerUpdates({
+      resources: resolve('resources/local-bot'),
+      connections,
+      remote,
+      local: {
+        manages: () => false,
+        running: async () => {
+          throw Error('local')
+        },
+        upgrade: async () => {
+          throw Error('local')
+        },
+      },
+      connector: { state: async () => ({ available: false }) },
+      request: async (input, init) => {
+        if (String(input).startsWith('http://127.0.0.1')) return fetch(input, init)
+        if (disconnected) throw Error('offline')
+        return Response.json({
+          tag_name: 'v4.1.0',
+          draft: false,
+          prerelease: false,
+          body: '<!-- release-baseline: version=4.1.0 schema=0174 -->',
+          assets: [
+            { name: 'install.sh', digest: 'sha256:' + bundled.installerSha256 },
+            { name: 'yuki-4.1.0-deploy.tar.gz', digest: 'sha256:' + bundled.bundleSha256 },
+          ],
+        })
+      },
+    })
+    for (const mode of ['unhealthy', 'success']) {
+      actual = old
+      configured = endpoint = old.version
+      fault = mode
+      writes = 0
+      const before = await updates.inspect(owner, true)
+      expect(before).toMatchObject({
+        channel: 'ssh',
+        action: 'upgrade',
+        running: { version: '4.0.2', api: 10, schema: '0156' },
+      })
+      const one = updates.apply(owner, bundled.version)
+      const two = updates.apply(owner, bundled.version)
+      const [result, duplicate] = await Promise.all(
+        [one, two].map((p) => p.catch((e: ApiError) => e.code)),
+      )
+      expect(result).toEqual(duplicate)
+      expect(writes).toBe(3)
+      if (mode === 'unhealthy') expect(result).toBe('server_health_failed')
+      else
+        expect(result).toMatchObject({
+          action: 'current',
+          running: { version: bundled.version, revision: bundled.revision },
+        })
+      results['managed-' + mode] = { before, result, writes, owner }
+    }
+    fault = 'offline'
+    const lost = await updates.inspect(owner)
+    results['probe-offline'] = lost
+    expect(lost).toMatchObject({
+      action: 'unknown',
+      running: { schema: '' },
+      lastVerified: { revision: bundled.revision, schema: '0174' },
+    })
+    fault = 'differentMeta'
+    expect((await updates.inspect(owner)).lastVerified).toBeUndefined()
+    fault = ''
+    disconnected = true
+    expect(await updates.inspect(owner, true)).toMatchObject({
+      latest: bundled.version,
+      checkFailed: true,
+      action: 'current',
+    })
+    await attempt('server_snowluma_image_required', 'profile')
+    endpoint = old.version
+    expect(await updates.inspect(owner)).toMatchObject({
+      action: 'unknown',
+      problem: 'server_snowluma_image_required',
+    })
     await host.rotateKey()
     await attempt('ssh_host_key_changed', 'changedKey')
   } finally {

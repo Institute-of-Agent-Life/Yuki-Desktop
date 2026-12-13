@@ -41,7 +41,7 @@ export function Pairing({
   onDone(connection: Connection, activate?: boolean): void
   onResumeLogout(characterId: string): Promise<void>
 }) {
-  const { t } = useTranslation(['pairing', 'ssh', 'errors', 'common'])
+  const { t } = useTranslation(['pairing', 'ssh', 'errors', 'common', 'connection'])
   const [ssh, setSsh] = useState(false)
   const sshForm = useSshForm({
     confirmLabel: t('ssh:confirmConnect'),
@@ -61,6 +61,7 @@ export function Pairing({
   const [pending, setPending] = useState<PendingPairing[]>([])
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const [oldServer, setOldServer] = useState<string>()
   const [updateNeeded, setUpdateNeeded] = useState(false),
     [pendingLogout, setPendingLogout] = useState<string>()
   const current = useRef<object | undefined>(undefined)
@@ -78,12 +79,14 @@ export function Pairing({
     setBusy(false)
     setError('')
     setConfirmed(undefined)
+    setOldServer(undefined)
   }
   const run = async (action: (owner: object) => Promise<void>, pairing = false) => {
     const owner = {}
     current.current = owner
     setBusy(true)
     setError('')
+    setOldServer(undefined)
     setUpdateNeeded(false)
     setPendingLogout(undefined)
     try {
@@ -99,6 +102,8 @@ export function Pairing({
             : t('errors:notCompleted'),
       )
       setUpdateNeeded(code === 'client_upgrade_required')
+      if (failure instanceof ClientProblem && code === 'server_upgrade_required')
+        setOldServer(String(failure.details?.server_version ?? ''))
       if (code === 'logout_pending' && confirmed) setPendingLogout(confirmed.meta.character.id)
       await refreshPending()
     } finally {
@@ -211,6 +216,20 @@ export function Pairing({
                 : t('pairing:connectDescription')}
         </p>
         {error && <Banner status="failed">{error}</Banner>}
+        {oldServer !== undefined && (
+          <Banner status="failed">
+            {t('connection:update.oldPairing', { version: oldServer })}
+            <Button
+              onClick={() =>
+                void window.yuki.client.external(
+                  'https://github.com/YuanYeYouTao/Yuki/releases/latest',
+                )
+              }
+            >
+              {t('connection:update.guide')}
+            </Button>
+          </Banner>
+        )}
         {updateNeeded && <Button onClick={onUpdate}>{t('pairing:viewUpdate')}</Button>}
         {pendingLogout && (
           <Button onClick={() => void run(async () => onResumeLogout(pendingLogout))}>
@@ -317,6 +336,7 @@ export function Pairing({
                   setError('')
                   if (next?.server && next.server !== confirmed?.server) {
                     setConfirmed(undefined)
+                    setOldServer(undefined)
                     setStep('connect')
                   }
                 }}

@@ -83,10 +83,13 @@ const bridge: DesktopBridge = {
     chooseKey: () => ipcRenderer.invoke('yuki:ssh-choose-key'),
     pair: (input) => ipcRenderer.invoke('yuki:ssh-pair', input),
     changeTransport: (id, change) => ipcRenderer.invoke('yuki:ssh-change-transport', id, change),
-    upgrade: (id) => ipcRenderer.invoke('yuki:ssh-upgrade', id),
     logs: (id) => ipcRenderer.invoke('yuki:ssh-logs', id),
     snowLuma: (id, image) => ipcRenderer.invoke('yuki:ssh-snowluma', id, image),
     snowLumaAction: (id, action) => ipcRenderer.invoke('yuki:ssh-snowluma-action', id, action),
+  },
+  serverUpdates: {
+    inspect: (id, check) => ipcRenderer.invoke('yuki:server-inspect', id, check),
+    apply: (id, version) => ipcRenderer.invoke('yuki:server-upgrade', id, version),
   },
   remoteDeploy: {
     state: () => ipcRenderer.invoke('yuki:remote-deploy-state'),

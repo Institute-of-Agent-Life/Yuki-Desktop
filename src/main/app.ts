@@ -89,6 +89,7 @@ import type {
 import type { components } from '../shared/contract.gen'
 import { LocalBot } from './local-bot'
 import { RemoteYuki } from './remote'
+import { ServerUpdates } from './server-updates'
 import type { RemoteDeployInput, SshAccess, TransportChange } from '../shared/ssh'
 import type { ExistingSnowLumaControl, LocalBotConfiguration } from '../shared/local-bot'
 import type { PluginSave, PluginScope } from '../shared/plugins'
@@ -255,7 +256,8 @@ else {
           process.platform === 'linux' && !process.env.APPIMAGE
             ? new FeedOnlyUpdater()
             : electronUpdater.autoUpdater
-        if (sdk instanceof electronUpdater.NsisUpdater) sdk.verifyUpdateCodeSignature = verifyPublisher
+        if (sdk instanceof electronUpdater.NsisUpdater)
+          sdk.verifyUpdateCodeSignature = verifyPublisher
         sdk.setFeedURL({ provider: 'custom', updateProvider: DesktopReleaseProvider })
         return sdk
       },
@@ -680,7 +682,15 @@ else {
     action('ssh-pair', (input: { access: SshAccess; directory: string; label: string }) =>
       remote.pair(input),
     )
-    action('ssh-upgrade', (id: string) => remote.upgrade(id))
+    const serverUpdates = new ServerUpdates({
+      connections,
+      connector,
+      local: localBot,
+      remote,
+      resources: join(resourceRoot, 'local-bot'),
+    })
+    action('server-inspect', (id: string, check: boolean) => serverUpdates.inspect(id, check))
+    action('server-upgrade', (id: string, version: string) => serverUpdates.apply(id, version))
     action('ssh-logs', (id: string) => remote.logs(id))
     action('ssh-snowluma', (id: string, image: string) => remote.snowLuma(id, image))
     action('ssh-snowluma-action', (id: string, kind: import('../shared/snowluma').SnowLumaAction) =>

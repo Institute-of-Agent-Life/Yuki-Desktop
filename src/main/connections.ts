@@ -372,6 +372,14 @@ export class Connections {
     return connection
   }
   private readonly addressChanges = new Map<string, symbol>()
+  /** Only the public version check can inspect an incompatible API. */
+  async inspectServer(id: string) {
+    const { transport, baseUrl } = this.connection(id)
+    if (transport?.kind === 'ssh') await this.tunnels.ensure(transport)
+    const value = await this.meta(baseUrl, true)
+    if (value.character.id !== id) throw new ApiError('different_character')
+    return value
+  }
   async serverInfo(id: string) {
     const value = await this.meta(this.connection(id).baseUrl)
     if (value.character.id !== id) throw new ApiError('different_character')
@@ -967,7 +975,7 @@ export class Connections {
     }
     return result
   }
-  async meta(server: string) {
+  async meta(server: string, inspectOnly = false) {
     const meta = await new ApiClient(server, undefined, undefined, this.version).get<Meta>('meta')
     if (
       !meta?.character ||
@@ -977,8 +985,11 @@ export class Connections {
     )
       throw new ApiError('invalid_response')
     uuid(meta.character.id)
+    if (inspectOnly) return meta
     if (meta.api_revision < REQUIRED_API_REVISION)
-      throw new ApiError('server_upgrade_required', String(meta.api_revision))
+      throw new ApiError('server_upgrade_required', String(meta.api_revision), {
+        server_version: meta.server_version,
+      })
     const compatible =
       meta.min_client.desktop === null || meetsMinimum(this.version, meta.min_client.desktop)
     if (compatible === null) throw new ApiError('invalid_response')

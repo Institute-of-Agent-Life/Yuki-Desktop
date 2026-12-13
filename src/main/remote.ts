@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
+import { assertUpgrade, withReleaseFiles } from './server-release'
+import type { ServerBuild, ServerFiles, ServerRelease } from '../shared/server-updates'
 import server from '../../contracts/ssh-server.json' with { type: 'json' }
-import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import type { ConnectorState } from '../shared/connector'
 import type { SandboxProfile } from '../shared/local-bot'
 import type { ProviderPreset } from '../shared/models'
@@ -192,15 +192,10 @@ export class RemoteYuki {
   }
   /** The published Docker tag is independent of the local Bot's development checkout. */
   private async bundle() {
-    const { version, installerSha256, bundleSha256 } = server
-    const installer = join(this.options.resources, 'server', 'install.sh'),
-      bundle = join(this.options.resources, 'server', `yuki-${version}-deploy.tar.gz`)
-    const [script, archive] = await Promise.all([readFile(installer), readFile(bundle)])
-    const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
-    const image = /^BOT_IMAGE="([^"]+)"$/m.exec(script.toString())?.[1]
-    if (digest(script) !== installerSha256 || digest(archive) !== bundleSha256 || !image)
-      throw new ApiError('remote_bundle_mismatch')
-    return { version, installer, bundle, image: `${image}:${version}` }
+    return withReleaseFiles(this.options.resources, server, async (files) => ({
+      ...files,
+      version: server.version,
+    }))
   }
 
   async check(access: SshAccess): Promise<RemoteCheck> {
@@ -250,9 +245,14 @@ export class RemoteYuki {
       host.close()
     }
   }
-  private async install(host: RemoteHost, directory: string, options: string[]) {
-    const files = await this.bundle(),
-      stage = `${host.home}/.yuki-desktop`,
+  private async install(
+    host: RemoteHost,
+    directory: string,
+    options: string[],
+    verified?: ServerFiles & { version: string },
+  ) {
+    const files = verified ?? (await this.bundle()),
+      stage = `${host.home}/.yuki-desktop/${files.version}`,
       bundle = `${stage}/${basename(files.bundle)}`
     this.options.progress('upload')
     await host.upload(files.installer, `${stage}/install.sh`)
@@ -347,7 +347,20 @@ fi`,
   }
   /** Read the selected deployment's Bot, Manager and actual SQLite head.
    * The source can be API 10, too old for a normal Desktop connection. */
-  private async running(host: RemoteHost, transport: SshTransport, id: string) {
+  async running(id: string): Promise<ServerBuild> {
+    const { transport, access } = this.saved(id)
+    const host = await this.host(access)
+    try {
+      return await this.readRunning(host, transport, id)
+    } finally {
+      host.close()
+    }
+  }
+  private async readRunning(
+    host: RemoteHost,
+    transport: SshTransport,
+    id: string,
+  ): Promise<ServerBuild> {
     const { directory, remotePort } = transport
     if ((await host.port(directory)) !== remotePort) throw new ApiError('remote_upgrade_unsafe')
     const configured = await host.run(
@@ -358,53 +371,78 @@ fi`,
 from yuki import __version__
 from yuki.client_api.version import CLIENT_API_REVISION
 from yuki.config import Settings
+from yuki.external_agents.service import CONNECTOR_PROTOCOL
 with sqlite3.connect(Settings().sqlite_path.resolve().as_uri() + "?mode=ro", uri=True) as db:
     [(head,)] = db.execute("SELECT version_num FROM alembic_version")
     [(identity,)] = db.execute("SELECT id FROM character_profile")
-print(f"version={__version__}\napi={CLIENT_API_REVISION}\nschema={head}\nid={identity}")`
-    // Both services ship in the same image. Compare immutable IDs, including for overrides.
-    const inspect = `${docker} inspect --format '{{.State.Running}} {{index .Config.Labels "com.docker.compose.project.working_dir"}} {{.Image}}'`
+print(f"version={__version__}\napi={CLIENT_API_REVISION}\nschema={head}\nid={identity}\nconnectorProtocol={CONNECTOR_PROTOCOL}")`
+    // A stopped or older Manager can be upgraded with its Bot. Both must serve
+    // the selected project and run the same immutable image after installation.
+    const owner = `${docker} inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}} {{index .Config.Labels "com.docker.compose.project"}}'`
     const result = await host.run(
       `cd ${quote(directory)} &&
 bot=$(${docker} compose ps -q bot) &&
-manager=$(${docker} compose ps -q manager) &&
+manager=$(${docker} compose ps -q manager --all) &&
 image=$(${docker} inspect --format '{{.Image}}' "$bot") &&
-expected="true $(pwd -P) $image" &&
-test "$(${inspect} "$bot")" = "$expected" &&
-test "$(${inspect} "$manager")" = "$expected" &&
+project=$(${docker} inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$bot") &&
+expected="$(pwd -P) $project" &&
+test "$(${owner} "$bot")" = "$expected" &&
+matches=false &&
+if [ -n "$manager" ]; then
+  test "$(${owner} "$manager")" = "$expected" || exit 1
+  if [ "$(${docker} inspect --format '{{.State.Running}} {{.Image}}' "$manager")" = "true $image" ]; then matches=true; fi
+fi &&
+services=$(${docker} compose config --services) &&
+if printf '%s\\n' "$services" | grep -Fxq snowluma &&
+   ! ${docker} compose config --environment | grep -E '^SNOWLUMA_IMAGE=[^[:space:]]' >/dev/null; then
+  echo needsSnowLumaImage=true
+fi &&
+echo "managerMatches=$matches" &&
+${docker} inspect --format 'image={{.Config.Image}}
+imageId={{.Image}}' "$bot" &&
+${docker} image inspect --format 'revision={{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" &&
 ${docker} exec "$bot" python -c ${quote(probe)}`,
     )
     if (result.code !== 0 || configured.code !== 0) throw new ApiError('remote_upgrade_unsafe')
     const facts = parse(result)
-    if (facts.id !== id || facts.version !== configured.stdout.trim())
+    if (
+      facts.id !== id ||
+      !facts.version ||
+      !facts.schema ||
+      !facts.image ||
+      facts.version !== configured.stdout.trim()
+    )
       throw new ApiError('remote_upgrade_unsafe')
-    return { version: facts.version, api: Number(facts.api), schema: facts.schema }
+    return {
+      version: facts.version,
+      api: Number(facts.api),
+      schema: facts.schema,
+      image: facts.image,
+      imageId: facts.imageId,
+      managerMatches: facts.managerMatches === 'true',
+      needsSnowLumaImage: facts.needsSnowLumaImage === 'true',
+      connectorProtocol: Number(facts.connectorProtocol) || undefined,
+      revision:
+        facts.revision && /^[0-9a-f]{40}$/i.test(facts.revision)
+          ? facts.revision.toLowerCase()
+          : undefined,
+    }
   }
-  async upgrade(id: string) {
+  async upgrade(id: string, target: ServerRelease = server, files?: ServerFiles) {
     const { transport, access } = this.saved(id),
       host = await this.host(access)
     try {
-      const matches = (value: Awaited<ReturnType<RemoteYuki['running']>>) =>
-        value.version === server.version &&
-        value.api === server.apiRevision &&
-        value.schema === server.schema
-      const source = await this.running(host, transport, id)
-      const current = matches(source)
+      const source = await this.readRunning(host, transport, id)
+      const current = assertUpgrade(source, target) === 'current'
       if (!current) {
-        // The release guide supports 4.0.2 and its single forward chain, including development DBs.
-        if (
-          source.version !== server.upgradeFrom ||
-          !Number.isInteger(source.api) ||
-          source.api < 10 ||
-          source.api > server.apiRevision ||
-          !source.schema ||
-          !/^\d{4}$/.test(source.schema) ||
-          source.schema < server.firstSchema ||
-          source.schema > server.schema
-        )
-          throw new ApiError('remote_upgrade_unsafe')
+        if (source.needsSnowLumaImage) throw new ApiError('server_snowluma_image_required')
         try {
-          await this.install(host, transport.directory, [])
+          await this.install(
+            host,
+            transport.directory,
+            [],
+            files && { ...files, version: target.version },
+          )
         } catch (error) {
           if (
             error instanceof ApiError &&
@@ -415,16 +453,26 @@ ${docker} exec "$bot" python -c ${quote(probe)}`,
         }
       }
       try {
-        if (!current && !matches(await this.running(host, transport, id)))
-          throw new ApiError('remote_upgrade_incomplete')
+        if (!current) {
+          const running = await this.readRunning(host, transport, id)
+          if (
+            assertUpgrade(running, target) !== 'current' ||
+            (files && running.image !== files.image && running.revision !== target.revision) ||
+            (source.imageId && running.imageId === source.imageId)
+          )
+            throw new ApiError('remote_upgrade_incomplete')
+        }
         const meta = await this.connections.serverInfo(id)
-        if (meta.server_version !== server.version || meta.api_revision !== server.apiRevision)
+        if (
+          meta.server_version !== target.version ||
+          meta.api_revision !== target.apiRevision ||
+          (meta.server_revision && target.revision && meta.server_revision !== target.revision)
+        )
           throw new ApiError('remote_upgrade_incomplete')
       } catch {
         throw new ApiError(current ? 'remote_upgrade_unsafe' : 'remote_upgrade_incomplete')
       }
-      if (!current) this.connections.start(id)
-      return current ? 'current' : 'upgraded'
+      return current ? ('current' as const) : ('upgraded' as const)
     } finally {
       host.close()
     }

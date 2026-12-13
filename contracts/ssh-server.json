@@ -4,6 +4,11 @@
   "schema": "0174",
   "upgradeFrom": "4.0.2",
   "firstSchema": "0156",
+  "firstApiRevision": 10,
+  "firstRevision": "b2d56a9db0efbc31721242cef184c3b963be4b26",
   "installerSha256": "4f9eacc74012aebc2cbcfec9983bcfb3c8f6037aeecfb044c75cedadb9cdefe9",
-  "bundleSha256": "1d66fb69a0409cae286898c12297c92dc6ce19573a6844e6634e1e564372bc82"
+  "bundleSha256": "1d66fb69a0409cae286898c12297c92dc6ce19573a6844e6634e1e564372bc82",
+  "revision": "6b744ad564436b29d94126737f5e0414b58549e4",
+  "connectorProtocol": 5,
+  "connectorVersion": "0.10.3"
 }
