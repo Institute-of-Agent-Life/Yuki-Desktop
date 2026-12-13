@@ -2,28 +2,60 @@ export const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
 export type SnowLumaAction = 'start' | 'stop' | 'restart' | 'disable'
 
-const ALLOWED_ACTIONS = new Set<SnowLumaAction>(['start', 'stop', 'restart', 'disable'])
-
-/**
- * Enables SnowLuma in a Yuki deployment directory with the backend's own script, which writes
- * `.env` (`yuki setup snowluma`) and recreates the Bot with SnowLuma. Shown to the operator for a
- * server reached only by URL; an SSH-managed server runs the same line. The local deployment runs
- * the script's two Compose steps itself (`LocalBot.enableSnowLuma`), since Windows has no sh.
- */
-export const snowLumaCommand = (image: string) => `sh deploy/snowluma.sh ${quote(image.trim())}`
-/** The same line on an SSH-managed server: in its deployment directory, as the deployment's owner. */
+/** The one-argument form also works on old servers. A literal image named like a
+ * subcommand requires explicit enable so a new server won't execute that action. */
+export const snowLumaCommand = (image: string) => {
+  const value = image.trim()
+  const explicit = /^(enable|start|stop|restart|disable|status|logs|help|-h|--help)$/.test(value)
+  return `sh deploy/snowluma.sh ${explicit ? 'enable ' : ''}${quote(value)}`
+}
 export const snowLumaOnServer = (directory: string, image: string, sudo: string) =>
   `cd ${quote(directory)} && ${sudo}${snowLumaCommand(image)}`
 
-/** Independent SnowLuma lifecycle command (`start` / `stop` / `restart` / `disable`). */
-export const snowLumaActionCommand = (action: SnowLumaAction) => {
-  if (!ALLOWED_ACTIONS.has(action)) throw new Error(`unsupported_snowluma_action:${action}`)
-  return `sh deploy/snowluma.sh ${action}`
+export const snowLumaSetup = (mount: string, ...option: ['--image', string] | ['--disable']) => [
+  'run',
+  '--rm',
+  '--no-deps',
+  '-T',
+  '--user',
+  '0:0',
+  '--entrypoint',
+  'yuki',
+  '--volume',
+  mount,
+  'bot',
+  'setup',
+  'snowluma',
+  '--deployment-root',
+  '/deploy',
+  ...option,
+]
+
+/** Older deploy/snowluma.sh scripts treat any single argument as an image. Use
+ * Compose directly and let the deployed Bot accept --disable before stopping QQ. */
+export function snowLumaSteps(action: SnowLumaAction, mount: string): string[][] {
+  switch (action) {
+    case 'start':
+      return [['up', '-d', '--no-deps', 'snowluma']]
+    case 'stop':
+      return [['--profile', 'snowluma', 'stop', 'snowluma']]
+    case 'restart':
+      return [['up', '-d', '--no-deps', '--force-recreate', 'snowluma']]
+    case 'disable':
+      return [
+        snowLumaSetup(mount, '--disable'),
+        ['--profile', 'snowluma', 'stop', 'snowluma'],
+        ['--profile', 'snowluma', 'rm', '-f', 'snowluma'],
+        ['up', '-d', '--no-deps', 'bot'],
+      ]
+    default:
+      throw new Error('unsupported_snowluma_action')
+  }
 }
 
-/** Runs an independent SnowLuma lifecycle command on an SSH-managed server. */
-export const snowLumaActionOnServer = (
-  directory: string,
-  action: SnowLumaAction,
-  sudo: string,
-) => `cd ${quote(directory)} && ${sudo}${snowLumaActionCommand(action)}`
+export function snowLumaActionOnServer(directory: string, action: SnowLumaAction, sudo: string) {
+  const commands = snowLumaSteps(action, '"$PWD:/deploy"').map(
+    (args) => `${sudo}docker compose ${args.join(' ')}`,
+  )
+  return [`cd ${quote(directory)}`, ...commands].join(' && ')
+}

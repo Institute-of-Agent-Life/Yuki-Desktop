@@ -169,7 +169,7 @@ export default {
     'SnowLuma is running on the server. Once Yuki reconnects, scan the code in QQ Sign-In.',
   snowlumaLifecycle: 'SnowLuma Service',
   snowlumaLifecycleDescription:
-    'Start, stop, restart, or disable SnowLuma independently without interrupting Yuki or its sandbox (disabling keeps QQ sign-in data).',
+    'Starting, stopping or restarting affects only SnowLuma. Disabling requires support from the deployed Yuki, keeps QQ sign-in data and may briefly restart Yuki.',
   snowlumaStart: 'Start',
   snowlumaStop: 'Stop',
   snowlumaRestart: 'Restart',

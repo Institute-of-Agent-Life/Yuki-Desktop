@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { access, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve, delimiter, isAbsolute } from 'node:path'
 import { parseEnv } from 'node:util'
+import { snowLumaSetup, snowLumaSteps, type SnowLumaAction } from '../shared/snowluma'
 import type {
   LocalBotConfiguration,
   LocalBotInstallation,
@@ -373,74 +374,28 @@ export class LocalBot {
       value = image.trim()
     if (!value) throw new ApiError('validation_error')
     this.options.progress(t('localBot:snowluma'))
-    await this.compose(item, [
-      'run',
-      '--rm',
-      '--no-deps',
-      '-T',
-      '--user',
-      '0:0',
-      '--entrypoint',
-      'yuki',
-      '--volume',
-      `${item.directory}:/deploy`,
-      'bot',
-      'setup',
-      'snowluma',
-      '--deployment-root',
-      '/deploy',
-      '--image',
-      value,
-    ])
+    await this.compose(item, snowLumaSetup(`${item.directory}:/deploy`, '--image', value))
     await this.compose(item, ['up', '-d', 'bot', 'snowluma'])
     return this.state()
   }
-  async startSnowLuma() {
+  private async snowLumaAction(action: SnowLumaAction) {
     const item = this.installation()
-    await this.compose(item, ['up', '-d', '--no-deps', 'snowluma'])
-    return this.state()
-  }
-  async stopSnowLuma() {
-    const item = this.installation()
-    await this.compose(item, ['--profile', 'snowluma', 'stop', 'snowluma'])
-    return this.state()
-  }
-  async restartSnowLuma() {
-    const item = this.installation()
-    await this.compose(item, ['up', '-d', '--no-deps', '--force-recreate', 'snowluma'])
-    return this.state()
-  }
-  async disableSnowLuma() {
-    const item = this.installation()
-    const existing = (
-      await this.compose(item, ['--profile', 'snowluma', 'ps', '-a', '-q', 'snowluma']).catch(
-        () => '',
-      )
-    ).trim()
-    if (existing) {
-      await this.compose(item, ['--profile', 'snowluma', 'stop', 'snowluma'])
-      await this.compose(item, ['--profile', 'snowluma', 'rm', '-f', 'snowluma'])
+    for (const args of snowLumaSteps(action, `${item.directory}:/deploy`)) {
+      await this.compose(item, args)
     }
-    await this.compose(item, [
-      'run',
-      '--rm',
-      '--no-deps',
-      '-T',
-      '--user',
-      '0:0',
-      '--entrypoint',
-      'yuki',
-      '--volume',
-      `${item.directory}:/deploy`,
-      'bot',
-      'setup',
-      'snowluma',
-      '--deployment-root',
-      '/deploy',
-      '--disable',
-    ])
-    await this.compose(item, ['up', '-d', '--no-deps', 'bot'])
     return this.state()
+  }
+  startSnowLuma() {
+    return this.snowLumaAction('start')
+  }
+  stopSnowLuma() {
+    return this.snowLumaAction('stop')
+  }
+  restartSnowLuma() {
+    return this.snowLumaAction('restart')
+  }
+  disableSnowLuma() {
+    return this.snowLumaAction('disable')
   }
   async stop() {
     const item = this.installation()

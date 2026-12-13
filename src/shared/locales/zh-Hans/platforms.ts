@@ -143,7 +143,8 @@ export default {
     '通过这台电脑保存的 SSH 登录，在服务器的部署目录执行 sh deploy/snowluma.sh，再重启 Yuki 与 SnowLuma。',
   enabledServer: 'SnowLuma 已在服务器上启动。Yuki 重新连上后，就能从「QQ 登录」扫码。',
   snowlumaLifecycle: 'SnowLuma 服务控制',
-  snowlumaLifecycleDescription: '单独启动、停止、重启或停用 SnowLuma，不中断 Yuki 与沙箱（停用会保留 QQ 登录数据）。',
+  snowlumaLifecycleDescription:
+    '启动、停止和重启只影响 SnowLuma。停用需要当前部署的 Yuki 支持，会保留 QQ 登录数据，应用配置时 Yuki 可能短暂重启。',
   snowlumaStart: '启动',
   snowlumaStop: '停止',
   snowlumaRestart: '重启',

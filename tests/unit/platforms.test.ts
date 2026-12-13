@@ -25,7 +25,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => false } }))
 import {
-  snowLumaActionCommand,
   snowLumaActionOnServer,
   snowLumaCommand,
   snowLumaOnServer,
@@ -247,6 +246,13 @@ it('refuses a server below revision 11 and reports its actual revision', async (
   store.db.close()
 })
 
+it('image names cannot select a lifecycle action, and unknown actions never run', () => {
+  for (const name of ['start', 'stop', 'restart', 'disable', 'enable', 'logs', 'status', 'help']) {
+    expect(snowLumaCommand(name)).toBe(`sh deploy/snowluma.sh enable '${name}'`)
+  }
+  expect(() => snowLumaActionOnServer('/srv/yuki', 'unknown' as never, '')).toThrow()
+})
+
 it('local SnowLuma lifecycle: start/stop follows .env, independent start/stop/restart/disable never touch unrelated services', async () => {
   const calls: string[][] = []
   const { bot, directory, store } = await localBot(async (args) => {
@@ -297,13 +303,11 @@ it('local SnowLuma lifecycle: start/stop follows .env, independent start/stop/re
     ['up', '-d', '--no-deps', '--force-recreate', 'snowluma'],
   ])
 
-  // disableSnowLuma stops & removes snowluma BEFORE running setup --disable, then refreshes bot.
+  // Old Bot images must reject --disable before any container is stopped or removed.
   calls.length = 0
   await bot.disableSnowLuma()
   const disableOps = calls.filter((args) => args[0] === 'compose' && !args.includes('ps'))
   expect(disableOps.map((args) => args.slice(own(directory).length))).toEqual([
-    ['--profile', 'snowluma', 'stop', 'snowluma'],
-    ['--profile', 'snowluma', 'rm', '-f', 'snowluma'],
     [
       'run',
       '--rm',
@@ -322,14 +326,10 @@ it('local SnowLuma lifecycle: start/stop follows .env, independent start/stop/re
       '/deploy',
       '--disable',
     ],
+    ['--profile', 'snowluma', 'stop', 'snowluma'],
+    ['--profile', 'snowluma', 'rm', '-f', 'snowluma'],
     ['up', '-d', '--no-deps', 'bot'],
   ])
-
-  // SSH independent SnowLuma commands quote deployment directory cleanly.
-  expect(snowLumaActionCommand('restart')).toBe('sh deploy/snowluma.sh restart')
-  expect(snowLumaActionOnServer("/srv/it's yuki", 'disable', 'sudo -n ')).toBe(
-    `cd '/srv/it'\\''s yuki' && sudo -n sh deploy/snowluma.sh disable`,
-  )
 
   if (process.env.YUKI_SNOWLUMA_DESKTOP_ARTIFACT) {
     await mkdir(join(process.env.YUKI_SNOWLUMA_DESKTOP_ARTIFACT, '..'), { recursive: true })
