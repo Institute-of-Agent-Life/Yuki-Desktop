@@ -269,6 +269,7 @@ export async function yukiFixture(
     native?: boolean
     maxInputCharacters?: number
     richMedia?: boolean
+    refusedTelegram?: boolean
     plugins?: boolean
     snowluma?: boolean
     modelConfiguration?: boolean
@@ -305,7 +306,9 @@ export async function yukiFixture(
               ? [join(process.cwd(), 'tests/fixtures/snowluma_reference_server.py')]
               : options.plugins
                 ? [join(process.cwd(), 'tests/fixtures/plugin_reference_server.py')]
-                : ['-m', 'tests.support.desktop_reference_server']),
+                : options.refusedTelegram
+                  ? [join(process.cwd(), 'tests/fixtures/telegram_reference_server.py')]
+                  : ['-m', 'tests.support.desktop_reference_server']),
           '--root',
           root,
           '--state-file',
