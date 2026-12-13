@@ -4,6 +4,9 @@
 // custom mounts that would be lost, and interrupted downloads before changing files.
 // A migration error, unchanged Bot/Manager or incorrect HTTP identity after switching
 // must keep the new deployment available for diagnosis, with no rollback or re-pairing.
+// A missing, stopped or older Manager must not hide the original Bot or block its
+// upgrade. A Manager belonging to a different directory is never ours to change.
+// After a switch, a stale, missing or stopped Manager is an incomplete upgrade.
 // Repeated commands during a switch must not stop or initialise the same deployment.
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -25,6 +28,7 @@ test('upgrade a registered local Compose deployment in place and verify its orig
     apiRevision: 15,
     schema: '0174',
     firstSchema: '0156',
+    firstApiRevision: 10,
     upgradeFrom: '4.0.2',
     revision: 'a'.repeat(40),
     connectorProtocol: 5,
@@ -80,7 +84,14 @@ test('upgrade a registered local Compose deployment in place and verify its orig
       'port',
       'database',
       'newer',
-      'mixed',
+      'old-manager',
+      'stopped-manager',
+      'absent-manager',
+      'foreign-manager',
+      'stopped-foreign-manager',
+      'manager-not-updated',
+      'manager-did-not-start',
+      'manager-missing-after',
       'pull',
       'label',
       'mapping',
@@ -160,7 +171,18 @@ test('upgrade a registered local Compose deployment in place and verify its orig
           if (command[0] === 'compose') {
             expect(options?.cwd).toBe(directory)
             expect(command[command.indexOf('-p') + 1]).toBe(project)
-            if (command.includes('ps')) return command.at(-1) + '-container'
+            if (command.includes('ps')) {
+              if (command.at(-1) === 'manager') {
+                const missing = switched
+                  ? scenario === 'manager-missing-after'
+                  : scenario === 'absent-manager'
+                const stopped = switched
+                  ? scenario === 'manager-did-not-start'
+                  : scenario.startsWith('stopped-')
+                if (missing || (stopped && !command.includes('--all'))) return ''
+              }
+              return command.at(-1) + '-container'
+            }
             if (command.includes('config')) {
               const staging = command.some((v) => v.includes('.yuki-upgrade-'))
               const volumes = [
@@ -213,15 +235,25 @@ test('upgrade a registered local Compose deployment in place and verify its orig
             })
           if (command[0] === 'container')
             return ['bot', 'manager']
+              .filter((service) => command.includes(service + '-container'))
               .map((service) =>
                 JSON.stringify({
                   service,
                   project,
-                  directory: scenario === 'directory' ? '/foreign' : directory,
-                  running: true,
+                  directory:
+                    scenario === 'directory' ||
+                    (service === 'manager' && scenario.endsWith('foreign-manager'))
+                      ? '/foreign'
+                      : directory,
+                  running:
+                    service === 'bot' ||
+                    !(switched
+                      ? scenario === 'manager-did-not-start'
+                      : scenario.startsWith('stopped-')),
                   image: switched ? files.image : source,
                   imageId:
-                    scenario === 'mixed' && service === 'manager'
+                    service === 'manager' &&
+                    (switched ? scenario === 'manager-not-updated' : scenario === 'old-manager')
                       ? 'sha256:extra'
                       : switched
                         ? 'sha256:target'
@@ -248,8 +280,16 @@ test('upgrade a registered local Compose deployment in place and verify its orig
         },
       })
       const before = await bot.running(id).catch(() => null)
+      const recoverable = ['old-manager', 'stopped-manager', 'absent-manager'].includes(scenario)
+      const incomplete = [
+        'manager-not-updated',
+        'manager-did-not-start',
+        'manager-missing-after',
+      ].includes(scenario)
+      if (recoverable)
+        expect(before).toMatchObject({ version: '4.0.2', api: 10, managerMatches: false })
       const result = bot.upgrade(id, target, files)
-      if (scenario === 'success') {
+      if (scenario === 'success' || recoverable) {
         await expect(bot.stop()).rejects.toThrow()
         await expect(bot.start()).rejects.toThrow()
         await expect(bot.upgrade(id, target, files)).rejects.toThrow()
@@ -257,14 +297,12 @@ test('upgrade a registered local Compose deployment in place and verify its orig
         await expect(bot.upgrade(id, target, files)).resolves.toBe('current')
         expect(actions.filter((action) => action === 'migrate')).toHaveLength(1)
         expect(actions).toContain('ready')
-      } else await expect(result).rejects.toThrow()
-      const changed = [
-        'migration',
-        'unchanged',
-        'wrong-health',
-        'sandbox-offline',
-        'success',
-      ].includes(scenario)
+      } else if (incomplete) await expect(result).rejects.toThrow('remote_upgrade_incomplete')
+      else await expect(result).rejects.toThrow()
+      const changed =
+        recoverable ||
+        incomplete ||
+        ['migration', 'unchanged', 'wrong-health', 'sandbox-offline', 'success'].includes(scenario)
       if (!changed) expect(actions.every((action) => action === 'pull')).toBe(true)
       expect(item).toEqual({ ...initial, image: changed ? files.image : source })
       expect(await readFile(join(directory, '.env'), 'utf8')).toBe(
@@ -278,6 +316,8 @@ test('upgrade a registered local Compose deployment in place and verify its orig
       } else expect(current).toBe(original)
       expect(db.prepare('SELECT * FROM conversations').get()).toEqual(history)
       const after = await bot.running(id).catch(() => null)
+      if (recoverable || incomplete)
+        expect(after).toMatchObject({ version: '4.1.0', managerMatches: recoverable })
       evidence[scenario] = {
         before,
         after,

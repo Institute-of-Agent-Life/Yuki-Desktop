@@ -92,26 +92,34 @@ export class LocalUpgrade {
     return composeLocal(this.run, this.item, this.project, args, undefined, directory)
   }
   async running(id: string): Promise<ServerBuild> {
-    const [botId, managerId] = await Promise.all(
-      ['bot', 'manager'].map(async (name) => (await this.compose(['ps', '-q', name])).trim()),
-    )
-    if (!botId || !managerId) throw new ApiError('remote_upgrade_unsafe')
-    const output = await this.run(['container', 'inspect', '--format', inspect, botId, managerId])
+    // Older Desktop releases could leave only the Bot running. Check the ownership
+    // of even a stopped Manager, but let the Bot describe the build independently.
+    const [botId, managerId] = await Promise.all([
+      this.compose(['ps', '-q', 'bot']).then((value) => value.trim()),
+      this.compose(['ps', '--all', '-q', 'manager']).then((value) => value.trim()),
+    ])
+    if (!botId) throw new ApiError('remote_upgrade_unsafe')
+    const output = await this.run([
+      'container',
+      'inspect',
+      '--format',
+      inspect,
+      botId,
+      ...(managerId ? [managerId] : []),
+    ])
     const [bot, manager] = output
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line) as Service)
     if (
       !bot ||
-      !manager ||
+      !bot.running ||
       bot.service !== 'bot' ||
-      manager.service !== 'manager' ||
-      bot.imageId !== manager.imageId ||
+      (manager && manager.service !== 'manager') ||
       [bot, manager].some(
         (s) =>
-          !s.running ||
-          s.project !== this.project ||
-          resolve(s.directory) !== resolve(this.item.directory),
+          s &&
+          (s.project !== this.project || resolve(s.directory) !== resolve(this.item.directory)),
       ) ||
       !bot.ports?.some((p) => p.HostIp === '127.0.0.1' && p.HostPort === String(this.item.port))
     )
@@ -124,6 +132,7 @@ export class LocalUpgrade {
       ...facts,
       image: bot.image,
       imageId: bot.imageId,
+      managerMatches: Boolean(manager?.running && manager.imageId === bot.imageId),
       ...(/^[0-9a-f]{40}$/i.test(bot.revision) ? { revision: bot.revision.toLowerCase() } : {}),
     }
   }
