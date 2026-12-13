@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { gliding, place } from '../motion/glide'
 
 /** Keep the last message above the real footer, including attachments and work replies. */
 export function useFloatingInsets() {
@@ -21,7 +22,7 @@ export function useFloatingInsets() {
         node.style.setProperty('--notice-h', `${top}px`)
         previousFooter = height
         previousNotices = top
-        if (atBottom && log) log.scrollTop = log.scrollHeight
+        if (atBottom && log && !gliding(log)) place(log, log.scrollHeight - log.clientHeight)
       }
       const current = new Set<Element>([...(footer ? [footer] : []), ...(notices ? [notices] : [])])
       for (const old of observed)
