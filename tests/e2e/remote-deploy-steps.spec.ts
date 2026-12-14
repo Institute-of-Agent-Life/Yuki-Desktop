@@ -16,7 +16,7 @@ const apiKey = 'sk-remote-deploy-' + randomUUID()
 const resources = resolve('resources/local-bot')
 
 async function bundled() {
-  const manifest = JSON.parse(await readFile(join(resources, 'manifest.json'), 'utf8')) as {
+  const manifest = JSON.parse(await readFile('contracts/ssh-server.json', 'utf8')) as {
     version: string
   }
   return {
@@ -81,6 +81,7 @@ test('deploy to my server: Docker install, image pull and installer failures eac
     image: false,
     environmentImage: false,
     env: false,
+    id: '',
     // install.sh's own .env records: the owner it was told to create, and the one it created.
     ownerName: '',
     owner: '',
@@ -156,6 +157,13 @@ test('deploy to my server: Docker install, image pull and installer failures eac
         return server.owner
           ? { stdout: `  Pairing code: ${await rig.code()}\n` }
           : { code: 1, stderr: 'No owner is recorded in .env\n' }
+      if (command.includes('docker ps -a')) return {}
+      if (command.includes('YUKI_OWNER_NAME')) return { code: server.owner ? 1 : 0 }
+      if (command.includes('alembic_version'))
+        return {
+          stdout: `image=fixture:${version}\nmanagerMatches=true\nversion=${version}\napi=15\nschema=0174\nid=${server.id}\n`,
+        }
+      if (command.includes('YUKI_VERSION')) return { stdout: server.env ? version + '\n' : '' }
       if (command.includes('YUKI_PORT')) return { stdout: `${rig.port}\n` }
       if (command.includes('id -u')) return { stdout: 'uid=0\nhome=/root\n' }
       if (command.includes('compose logs')) return { stdout: 'bot-1  | Yuki is ready\n' }
@@ -231,7 +239,7 @@ test('deploy to my server: Docker install, image pull and installer failures eac
     expect(server.owners).toBe(1)
     expect(server.ownerName).toBe('伺服器主人')
     const ownHands = host.execs.filter((item) =>
-      /desktop-pair|\btee\b|YUKI_OWNER_PERSON_ID=/.test(item.command),
+      /desktop-pair|\btee\b|>+\s*['\x22]?[^\s]*\/\.env\b/.test(item.command),
     )
     expect(ownHands).toEqual([])
 
@@ -260,13 +268,17 @@ test('deploy to my server: Docker install, image pull and installer failures eac
       host.execs.filter((item) => item.command.includes('rm -f')).length,
     ).toBeGreaterThanOrEqual(2)
 
-    // Running the deployment again keeps the same owner and the same single connection.
+    // The Compose fixture reports the target. The pinned local API still serves 4.0.2.
+    // The automatic read must reject conflicting evidence without offering installation.
+    server.id = connection.characterId
     await page.keyboard.press('ControlOrMeta+,')
     await category(page, '連線').click()
-    await page.getByRole('button', { name: '升級伺服器上的 Yuki', exact: true }).click()
-    await expect(page.getByText('伺服器上的 Yuki 已升級', { exact: false })).toBeVisible({
+    await expect(page.getByText('無法確認這個 Yuki 可安全升級', { exact: false })).toBeVisible({
       timeout: 60000,
     })
+    expect(host.execs.some((item) => item.command.includes('alembic_version'))).toBe(true)
+    await expect(page.getByRole('button', { name: '更新 Yuki', exact: true })).toHaveCount(0)
+    expect(host.execs.filter((item) => item.command.includes(' --yes '))).toHaveLength(2)
     await page.getByRole('button', { name: '查看伺服器日誌', exact: true }).click()
     await expect(page.getByText('bot-1  | Yuki is ready', { exact: false })).toBeVisible({
       timeout: 30000,

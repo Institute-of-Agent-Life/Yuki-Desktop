@@ -130,6 +130,7 @@ export interface BootInfo {
 }
 
 export interface DesktopBridge {
+  serverUpdates: import('./server-updates').ServerUpdateBridge
   localBot: import('./local-bot').LocalBotBridge
   ssh: import('./ssh').SshBridge
   remoteDeploy: import('./ssh').RemoteDeployBridge

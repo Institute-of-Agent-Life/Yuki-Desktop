@@ -27,7 +27,7 @@
 
 ## 下載
 
-最新測試版：**[1.0.0-beta.9](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases/tag/desktop-v1.0.0-beta.9)**
+最新測試版：**[1.0.0-beta.10](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases/tag/desktop-v1.0.0-beta.10)**
 
 | 平台                | 安裝檔                      |
 | ------------------- | --------------------------- |
@@ -37,12 +37,7 @@
 | Linux x64           | `.AppImage`、`.deb`、`.rpm` |
 | Linux arm64         | `.AppImage`、`.deb`、`.rpm` |
 
-測試版尚未經過平台正式簽章與公證：
-
-- **macOS**：第一次開啟若被擋下，到「系統設定 → 隱私權與安全性」按「強制打開」。如果提示 App「已損毀」，在終端機執行 `xattr -dr com.apple.quarantine /Applications/Yuki.app` 後再開。
-- **Windows**：出現 SmartScreen 時選「其他資訊 → 仍要執行」。
-
-之後可在「設定 → 一般」檢查更新，選擇跟隨正式版或測試版。更新下載完成後由你按「重新啟動以更新」，App 不會在工作途中自行重啟。
+本版未經平台正式簽章與公證。請核對發行頁的 `SHA256SUMS`。macOS 與 Windows 自動安裝需要通過平台簽章驗證，無法安裝時請使用對應測試版安裝檔。更新方式與累計變更見[測試版說明](CHANGELOG.md)。
 
 ## 開始使用
 
@@ -90,6 +85,8 @@
 - 角色資料、頭像和人格（`SOUL.md`）都可以在這裡編輯。
 - 可以看她記得你的事並更正或撤回，也可以暫停、恢復或取消她的安排。
 - 管理員還能設定模型和查看用量。
+- 在「關於 → 能力」核對目前 Yuki 的顯示名稱和外掛狀態。管理員可以編輯已核准外掛的一般設定，停用中的外掛也能設定。選擇「個人」或「群組」時，請填入 Yuki 的內部 Person 或 Space ID。密鑰另行設定，生效時間由外掛決定。
+- 若儲存後斷線，回到同一外掛與範圍，按「查證原請求」確認結果。桌面端只查原回執，不會自動重送。
 
 **其他**
 
@@ -106,12 +103,11 @@
 
 ## 與後端的版本
 
-桌面端需要提供 Client API revision 9 以上的 Yuki 後端，[4.0.2](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.0.2) 即可使用。目前配套的後端提交記在 [contracts/source.json](contracts/source.json)；在本機部署時，用的就是這個版本。
+桌面端需要 Client API revision 11 以上。4.0.2 正式版為 revision 10，請更新到 [Yuki 4.1.0](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.1.0) 或相容版本。本機新部署的配套提交見 [contracts/source.json](contracts/source.json)，同一版本號的開發建置可能有不同的 API revision。
 
-更新桌面端不會升級伺服器。以下兩項需要比 4.0.2 更新的後端，舊後端上會維持原本的顯示方式：
+在「設定 → 連線」選擇 Yuki，檢查目前版本、更新來源與部署方式。管理本機部署或 SSH 主機時，可以在確認前查看更新目標和中斷提示。只有 HTTP(S) 配對時，需由主機管理者執行升級。更新前請備份資料。確認原本的 Yuki 已恢復連線後再繼續工作。
 
-- 表情顯示成表情，而不是附件卡片；
-- Yuki 自行接手的私聊工作只列在「工作」中，不出現在聊天裡。
+桌面應用、服務端和連接器分開更新。此版隨附 Connector 0.10.4，使用協定 5。可在「這台電腦」更新並保留原資料。
 
 從舊版的雙提示詞升級時，見[升級到單一 SOUL](docs/upgrade-soul.md)。
 

@@ -38,7 +38,7 @@ npm run check:package
 
 ## 後端契約與聯調
 
-目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 14；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
+目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 15；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
 
 `contracts/` 保存固定版本的 OpenAPI 與來源提交、內容雜湊。`npm run check:contract` 核對快照及生成型別，建置不讀取其他本機倉庫。需要與後端聯調時，可明確指定隔離的測試 checkout 與 Python 環境：
 
@@ -58,7 +58,40 @@ npm run test:e2e -- tests/e2e/backend.spec.ts
 
 `tests/e2e/real-computer-lifecycle.spec.ts` 另需 `YUKI_DESKTOP_REAL_MANAGER_RESTART=1`，以兩個實際桌面設定檔驗證純等待跨三個控制租約。測試在輸出目錄寫出各次重啟閘點，由操作者核對後只重啟隔離 Manager；以 Linux 核心的 Unix peer PID 確認真重啟，核對原容器、執行與等待持續，最後交回才接續原工作。測試本身不操作部署服務；已有 L1 等待時可沿保留的兩個設定檔接續，不能用已完成工作重新送出。
 
-`tests/e2e/platforms.spec.ts` 經真後端驗證設定的「平台」頁：被拒憑據的原因、revision 衝突、回應遺失後以原請求號確認、設定目錄不可寫，QQ 官方 Bot／SnowLuma 與三種語言的截圖，以及清單與各平台對話框在淺色／深色、透明度 70（預設）／0（不透明）下與「模型」頁同條件的對照截圖、列樣式量測，以及對話框背後頁面文字的透出量（`platforms-looks.json`；不透明時須為零）。本機部署啟用 SnowLuma 由主程序經本機部署自己的 Compose（專案名與 Compose 檔）執行後端 `deploy/snowluma.sh` 的兩步（`yuki setup snowluma` 與 `up -d bot snowluma`），不需要 sh；SSH 管理的伺服器在部署目錄執行 `sh deploy/snowluma.sh '<映像>'`。`tests/unit/platforms.test.ts` 在設定 `YUKI_BACKEND_TEST_ROOT` 時以該 checkout 的實際腳本逐個核對兩次 Compose 呼叫。憑據預檢會以被拒的假憑據實際連到 Telegram 等平台，不呼叫付費服務。舊後端案例另需 `YUKI_BACKEND_PREVIOUS_ROOT` 與 `YUKI_BACKEND_PREVIOUS_PYTHON` 指向 revision 低於 11 的後端 checkout，未設定時跳過。
+`tests/e2e/platforms.spec.ts` 經真後端驗證設定的「平台」頁：被拒憑據的原因、revision 衝突、回應遺失後以原請求號確認、設定目錄不可寫，QQ 官方 Bot／SnowLuma 與三種語言的截圖，以及清單與各平台對話框在淺色／深色、透明度 70（預設）／0（不透明）下與「模型」頁同條件的對照截圖、列樣式量測，以及對話框背後頁面文字的透出量（`platforms-looks.json`；不透明時須為零）。本機部署啟用 SnowLuma 由主程序經本機部署自己的 Compose（專案名與 Compose 檔）執行後端 `deploy/snowluma.sh` 的兩步（`yuki setup snowluma` 與 `up -d bot snowluma`），不需要 sh；SSH 管理的伺服器在部署目錄執行 `sh deploy/snowluma.sh '<映像>'`。`tests/unit/platforms.test.ts` 在設定 `YUKI_BACKEND_TEST_ROOT` 時以該 checkout 的實際腳本逐個核對兩次 Compose 呼叫。Telegram 拒絕案例僅在隔離的參考伺服器內為測試憑據的 `getMe` 提供 401 回應，不連線到 Telegram。預檢、儲存、重讀和再次啟用仍走真實後端；`platforms-telegram.json` 保留被拒和修正儲存後的狀態。舊後端案例另需 `YUKI_BACKEND_PREVIOUS_ROOT` 與 `YUKI_BACKEND_PREVIOUS_PYTHON` 指向 revision 低於 11 的後端 checkout，未設定時跳過。
+
+由桌面端部署的本機 Yuki 與 SSH 管理的部署共用 Compose 步驟。啟動、停止和重啟只操作部署目錄內的 SnowLuma 服務。舊版 `deploy/snowluma.sh` 會將單一參數當成映像名稱，不能用它傳遞控制動作。停用先讓部署中的 Bot 執行 `yuki setup snowluma --disable`。若版本不支援，保留執行中的容器。成功後才停用並移除容器，保留 QQ 登入資料，再讓 Bot 套用設定。此時 Bot 可能短暫重啟。
+
+直連本機回環位址的 Yuki 也可按「尋找本機容器」。主程序只在目前 Docker context 指向本機 socket 或具名管道時查詢，依 `bot` 的 API 發布位址與連接埠辨認唯一的 Compose 專案，核對 Yuki 身分，找出同專案唯一的 `snowluma` 服務容器（包括已停止的容器）。顯示專案名稱後，由使用者選擇啟動、停止或重啟。執行前重新核對連線與目標，僅按原容器 ID 操作，不登記安裝、不套用部署設定或重建容器。
+
+在 macOS 或 Linux 執行 `npx playwright test tests/e2e/snowluma-lifecycle.spec.ts`，透過本機回環 SSH 與暫存目錄中的 Docker 替身核對新舊部署的操作順序與失敗後的行為。測試在 Playwright 輸出目錄產生 `lifecycle.json`，另以無視窗瀏覽器經真實平台面板與主程序的 LocalBot，核對直連探索與控制，產生 `existing-compose.json` 和 `existing-compose.png`。測試不啟動桌面視窗或容器。
+
+## 管理目前 Yuki 的外掛
+
+「關於 → 能力」讀取目前裝置已配對的 Yuki。主程序沿用管理連線的身分核對和裝置憑據，讀取 `/admin/v1/plugins` 和指定外掛的 `configuration`。全域設定沒有擁有者，個人和群組分別指定內部 Person 與 Space UUID。編輯器顯示一般設定結構、原始值與版本，複合欄位支援 JSON。儲存使用讀到的範圍、擁有者、完整值與 `expected_revision`。版本衝突時保留輸入，由使用者決定是否捨棄並重讀。只將未確認的請求 UUID 按 Yuki、原人物、外掛與範圍保留在本機，不持久化設定值或密鑰。回應中斷時以原 UUID 查 `/admin/v1/operations/{request}`，重開後仍能查證。
+
+設定已在 Yuki 上的外掛不需要連接器。現有 `copy_file` 只能把單一檔案放入工作區，缺少將一組檔案交給外掛宿主的接收介面，預設 Compose 的外掛目錄也是唯讀掛載。故此處不提供本機傳輸或安裝動作。外掛與 Yuki 共用程序，交付仍照[外掛安裝流程](https://github.com/YuanYeYouTao/Yuki/blob/main/docs/plugin-development/publishing.md)由管理員審閱完整原始碼、複製目錄、發現、核准和啟用。未來若加入傳輸，需能確認配對對象、來源檔案和同一版目錄清單，在部署端接收與審閱，分開呈現傳輸回執和宿主狀態。
+
+在已安裝測試相依套件的 Yuki checkout 與桌面端執行以下無視窗驗證。
+
+```sh
+YUKI_BACKEND_TEST_ROOT="$PWD/.cache/backend" \
+YUKI_BACKEND_TEST_PYTHON="$PWD/.cache/backend/.venv/bin/python" \
+YUKI_E2E_OUTPUT="$PWD/.cache/plugin-result" \
+npm exec playwright test -- tests/e2e/plugin-configuration.spec.ts
+```
+
+測試以無視窗 Chromium 載入正式面板，用 Playwright 取代 Electron IPC，經主程序的管理客戶端連到臨時回環服務。配對、授權、安裝定義、設定校驗、SQLite 及回執都使用 Yuki 本身。夾具只在暫存目錄建立兩個無網路的合成外掛，從不啟用。輸出目錄內的 `configuration.json` 可核對停用狀態、原請求與查證請求、儲存版本、重讀值和中斷後的重送次數，`plugin-settings.png` 記錄查證舊請求時保留的新草稿。
+
+### 由桌面端管理的本機 Yuki 升級
+
+沿用安裝時的目錄、Compose 專案、連接埠及沙箱模式。其他電腦、SSH 通道和只有連線資訊的 Yuki 不適用。執行中的 Bot 提供映像、對外連接埠、資料庫中的 Yuki 識別碼和 Alembic 版本。舊部署的 Manager 尚未啟動或映像較舊時，仍能查看 Bot 的版本並升級。升級後須核實兩個服務均已在目標映像上執行，且 Bot 能連上沙箱。沙箱首次建立快照或重建期間，沿用發行安裝程式的等候方式，只重查就緒狀態，不重跑遷移或重啟服務。舊版 API 無法通過一般配對時，仍可從原容器取得這些資料。
+
+升級前先備份部署目錄、資料庫及 WAL、外部掛載和命名卷。升級會短暫中斷服務。桌面端使用已核對的發行包，依首次部署的方式產生兩份 Compose 檔案，先檢查原有掛載是否保留。若自行修改過範本，請一併保存變更。升級沿用原本的 `.env`，更新版本後在原目錄執行新版的 `yuki setup platforms-migrate`，只更新 Bot 與 Manager。啟動 Bot 時由它執行資料庫遷移。桌面端不發新配對碼、不另建使用者，不重建 QQ 服務。
+
+若下載或事前核對失敗，原部署仍可繼續使用。若已開始套用新版，請先核對目前映像、資料庫版本和 Bot、Manager 的日誌。遷移中斷時保留現場，依該版升級指南在同一部署目錄用同一新版完成遷移。資料庫已升級後切勿啟動舊映像。若只有桌面端失去連線，服務恢復後重新檢查原 Yuki，無須重新配對。
+
+在檢出目錄執行 `npx playwright test tests/e2e/local-upgrade.spec.ts`，會在 Playwright 輸出目錄產生 `local-upgrade.json`。測試使用暫存部署檔、合成 SQLite 資料庫與模擬 Docker，記錄升級前後的版本、實例核對、服務動作、合成會話及回執，不開啟桌面視窗。
 
 ## 原生殼與平台專項
 
@@ -112,11 +145,25 @@ Windows 專項在未提供測試服務或非 Windows 時明確跳過，不讀取
 
 隔離 profile 只隔離 App 資料。打包程式啟動時仍沿產品行為註冊系統的 `yuki://` 協定，可能把關聯改到測試執行檔；建議使用臨時作業系統帳戶或虛擬機驗收，或在測試後恢復正式安裝的協定關聯。
 
+## 檢查與更新單一 Yuki
+
+在「設定 → 連線 → 更新 Yuki」查看執行版本、API、建置提交、映像與配套連接器協定。新後端可在公開 `/client/v1/meta` 回報 `server_revision` 與 `connector_protocol`，舊後端保留未知值。只用 HTTP(S) 配對時由主機管理員升級，或切換為有部署權限的 SSH 連線。檢查公開版本不放寬配對門檻。桌面 App 與這台電腦的連接器分別在自己的頁面更新。
+
+主程序初次開啟時查詢 Yuki 的 GitHub 最新正式版。後續可按「檢查更新」重查。隨附版以建置時固定的合同與 SHA-256 核對，其他版本以 GitHub Release 的檔案摘要、標籤提交、Client API 與 Connector 原始碼、前一正式版和兩版的 `release-baseline` 為準。檢查失敗時標示已知版本的來源，斷線前核實的建置資訊只供對照。版本同號但提交未知或不符時不宣稱已是最新版。無法確認向前遷移的版本，請依原部署升級指南處理。
+
+SSH 部署若仍啟用舊版 SnowLuma 預設映像，請先設定自備的 `SNOWLUMA_IMAGE` 或停用服務，否則不執行更新。確認時指定原連線與顯示的目標版本。主程序只使用自己查到的安裝材料，核對下載內容後沿原目錄更新。相同實例的重複操作等待同一次更新。完成時重新核對身分、實際執行版本、資料庫、API 與 `/healthz`，重連原會話。失敗時請檢查實際執行的服務、日誌和遷移結果，不自動退回舊程式。
+
+`server-updates.spec.ts` 以合成 Release 和無頭 Chromium 核對來源、摘要、版本與連線頁。 `ssh-upgrade.spec.ts` 以真 ssh2 隧道和測試內的 HTTP 服務核對舊 API、部署衝突、確認後中斷和健康異常。部署命令使用模擬 Docker 回應。各項在 Playwright 輸出目錄保留 JSON、畫面或 trace。
+
 ## 其他 E2E
 
 介面有繁體中文、简体中文與 English，資源與寫法見 [src/shared/locales/README.md](../src/shared/locales/README.md)。E2E 以 zh-TW 系統執行，既有 spec 按繁體文案定位；`languages.spec.ts` 在執行中切換語言，核對選單、托盤、通知、對話框、SC 字形，以及時區、回執 note 與預設檔名不變，並在輸出目錄保留三種語言的設定頁截圖。
 
-SSH 與「部署到我的伺服器」：`prepare-local-bot.mjs` 以後端自己的 `scripts.build_release_bundle` 產生同版本的 `install.sh` 與 `yuki-X.Y.Z-deploy.tar.gz`，放在 `resources/local-bot/server/`（需要 uv）。ssh2 只用純 JavaScript：`electron-builder.yml` 排除其可選原生碼（crypto binding、cpu-features、nan），`check:package` 遇到即失敗。`ssh-connection.spec.ts` 與 `remote-deploy-steps.spec.ts` 以測試內的真 SSH 協定伺服器（ssh2）轉發到隔離後端，覆蓋主機指紋、密碼只在鑰匙圈、重啟後本機連接埠不變、斷線時之後的讀取與從未讀過的頁面都說明 SSH 連不上（而非籠統的無回應）、恢復時登入途中再斷一次仍會重新登入、直接連線與 SSH 互換及各部署步驟的失敗與重試。`remote-deploy.spec.ts` 需要一台可丟棄的 Linux 伺服器：以 `YUKI_TEST_REMOTE_SSH` 傳入 `{host, port, user, key, provideBotImage, provideEnvironmentImage}`，後兩者是在映像加速器提示出現後把映像放進該伺服器的命令；伺服器應連不上 GitHub 與 ghcr.io。輸出目錄保留從部署、對話、升級到第二台桌面經 SSH 配對的截圖序列。
+「部署到我的伺服器」和離線更新使用 `contracts/ssh-server.json` 指定的正式版。執行 `prepare-local-bot.mjs` 時，建置主機會連線至 GitHub 下載該版的安裝程式與部署包，核對 SHA-256 後放在 `resources/local-bot/server/`。本機 Bot 的範本與映像仍用明確選取的後端提交。`930292c` 自報 4.0.2、API 15，正式 v4.0.2 映像只有 API 10，低於配對門檻 11。正式 v4.1.0 為 API 15、資料庫 0174。變更隨附正式版前要對照發布標籤的映像、API、升級指南、遷移鏈與檔案雜湊。
+
+新部署前先排除已存在的同名 Compose 專案（含停止的容器）及已有資料的目錄。首次拉取失敗若僅留下發行範本，或已記下待建立的使用者但尚無資料，可在原目錄重試。從已存的 SSH 連線升級時，桌面先核對原部署目錄、連接埠、執行中 Bot 的版本與 API、資料庫裡的 Yuki 身分及 Alembic 版本。舊 Manager 可以停止或使用較舊的映像。更新後要求兩個服務屬於原部署且正在使用同一個目標映像。4.0.2 的 0156 至 0174 走同一條向前遷移鏈。已符合目標的部署只查驗，未知或較新的版本需依部署的升級指南處理。舊 API 可作為升級來源，新配對仍需滿足桌面最低版本。升級前備份原部署目錄、資料庫及其 WAL、設定和掛載卷，核對 Compose 覆蓋檔。安裝器先替換部署檔案，再遷移平台設定、以 `--remove-orphans` 重建服務，Bot 啟動時遷移資料庫。退出狀態為零後，桌面仍核對執行中的部署與通道內的 `/client/v1/meta`。未核實時先檢查現況，不要對新庫啟動舊映像。
+
+ssh2 只用純 JavaScript：`electron-builder.yml` 排除其可選原生碼（crypto binding、cpu-features、nan），`check:package` 遇到即失敗。`ssh-connection.spec.ts` 與 `remote-deploy-steps.spec.ts` 以測試內的真 SSH 協定伺服器（ssh2）轉發到隔離後端，覆蓋主機指紋、密碼只在鑰匙圈、重啟後本機連接埠不變、斷線時之後的讀取與從未讀過的頁面都說明 SSH 連不上（而非籠統的無回應）、恢復時登入途中再斷一次仍會重新登入、直接連線與 SSH 互換及各部署步驟的失敗與重試。`remote-deploy.spec.ts` 需要一台可丟棄的 Linux 伺服器：以 `YUKI_TEST_REMOTE_SSH` 傳入 `{host, port, user, key, provideBotImage, provideEnvironmentImage}`，後兩者是在映像加速器提示出現後把映像放進該伺服器的命令；伺服器應連不上 GitHub 與 ghcr.io。輸出目錄保留從部署、對話、升級到第二台桌面經 SSH 配對的截圖序列。
 
 `button-fit.spec.ts` 以 renderer fixture 在三種語言、1440×900／960×640／600×720 下量測「這台電腦」、原回執與終端回執對話框及「工作」委派視圖的按鈕：文字不得超出按鈕或超過兩行、按鈕不得重疊或超出所在列與對話框；並核對伺服器提示觸發的背景重讀不改變任何按鈕的狀態與外觀、回執內容不閃成讀取中，只有點擊的重新整理顯示載入直到該次讀取結束。輸出目錄保留各畫面截圖與取樣紀錄。
 

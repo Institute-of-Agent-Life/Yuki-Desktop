@@ -116,10 +116,18 @@ test('deploy to my server, chat through SSH, upgrade, and connect a second deskt
     await page.keyboard.press('ControlOrMeta+,')
     await category(page, '連線').click()
     await shot(page, '09-connection-settings.png')
-    await page.getByRole('button', { name: '升級伺服器上的 Yuki', exact: true }).click()
-    await expect(page.getByText('伺服器上的 Yuki 已升級', { exact: false })).toBeVisible({
-      timeout: 15 * 60 * 1000,
-    })
+    const update = page.locator('[data-server-update]')
+    const upgrade = update.getByRole('button', { name: '更新 Yuki', exact: true })
+    const current = update.getByText('已核實正在執行此版本。')
+    await expect(upgrade.or(current)).toBeVisible({ timeout: 60000 })
+    if (await upgrade.isVisible()) {
+      await upgrade.click()
+      await page.getByRole('button', { name: '確認升級', exact: true }).click()
+      await expect(update.getByText('已更新並核對原 Yuki 的版本與健康狀態。')).toBeVisible({
+        timeout: 15 * 60 * 1000,
+      })
+    }
+    await expect(current).toBeVisible()
     await page.getByRole('button', { name: '查看伺服器日誌', exact: true }).click()
     await expect(page.getByText('bot-1', { exact: false }).first()).toBeVisible({ timeout: 60000 })
     await page.waitForTimeout(800)

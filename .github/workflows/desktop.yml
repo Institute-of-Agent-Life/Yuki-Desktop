@@ -80,6 +80,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/prepare
+      - name: Install FFmpeg for backend audio decoding
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
       - if: runner.os != 'Linux'
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
       - if: runner.os == 'Linux'

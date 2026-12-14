@@ -1,0 +1,48 @@
+.plugin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: var(--line) solid var(--separator);
+}
+.plugin h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.plugin > div,
+.form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meta {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: 13px;
+}
+.owner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.form pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+.form summary {
+  cursor: pointer;
+  color: var(--accent);
+}

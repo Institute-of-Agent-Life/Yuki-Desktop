@@ -38,11 +38,9 @@ export default {
   cancel: 'Cancel',
   connectorNotMoved:
     'The connection method changed, but the Connector address was not updated: {{reason}}',
-  manage: 'Server Management',
-  upgrade: 'Upgrade Yuki on Server',
-  upgradeDescription:
-    'Uploads the Yuki {{version}} installer and deployment package that come with this app and runs them again in the same directory; settings and data are kept.',
-  upgraded: 'Yuki on the server has been upgraded.',
+  confirmUpgrade: 'Confirm Upgrade',
+  upgradeWarning:
+    'Before upgrading {{name}} to {{version}}, back up the database, configuration and volumes. The installer can restart services, replace deployment files, migrate data and remove orphan containers. A failed upgrade may leave changes in place.',
   logs: 'View Logs',
   logsTitle: 'Server Logs',
   close: 'Close',
@@ -54,8 +52,13 @@ export default {
     'First connection: compare it with ssh-keygen -lf on the server. If it ever changes, the connection is refused.',
   changeTransportDescription:
     'Still the same Yuki and your own entry; the credential, conversation and Connector address are kept or moved along.',
-  manageDescription: 'Upgrade or read logs over the same SSH login.',
   problem: {
+    remote_deployment_exists:
+      'This server already has a deployment or data. Connect to it over SSH to manage upgrades.',
+    remote_upgrade_unsafe:
+      'Cannot confirm a supported upgrade for this Yuki. Check the deployment directory, running Bot and Manager versions, API and database revision. No installer was run.',
+    remote_upgrade_incomplete:
+      'Could not confirm the upgrade. Files or data may have changed. Check server logs and the database revision before retrying. Do not start an older image.',
     ssh_host_key_changed:
       'This host’s fingerprint differs from the first connection, so the connection was refused. If the server really was reinstalled, forget the old fingerprint under Connection Method and confirm again; otherwise someone may be impersonating the server.',
     ssh_host_key_unknown:
@@ -76,6 +79,6 @@ export default {
       'The server could not pull the Docker image. Configure a Docker registry mirror for the server: add it to registry-mirrors in /etc/docker/daemon.json, then run systemctl restart docker. Retry this step once it is configured.',
     remote_docker_install_failed: 'Installing Docker did not complete.',
     remote_bundle_mismatch:
-      'The installer and deployment package in this app do not match; please reinstall the app.',
+      'The installer, deployment archive or image does not match the target release. Verify the release and its source.',
   },
 } satisfies English<'ssh'>

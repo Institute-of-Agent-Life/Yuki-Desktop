@@ -84,6 +84,7 @@
   font-size: 17px;
   font-weight: 600;
   line-height: 22px;
+  overflow-wrap: anywhere;
 }
 .status {
   display: flex;
@@ -96,6 +97,34 @@
 .detail section {
   display: flex;
   flex-direction: column;
+}
+.children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.children li + li {
+  border-top: var(--line) solid var(--separator);
+}
+.children button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  justify-items: start;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 8px;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+.children svg {
+  color: var(--text-tertiary);
+}
+.children button > span:last-child {
+  grid-column: 1 / -1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .secondary {
   font-size: 11px;

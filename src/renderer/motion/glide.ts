@@ -18,12 +18,22 @@ export function place(list: HTMLElement, top: number) {
   placed.set(list, list.scrollTop)
 }
 
-/** Whether the list stands exactly where the app last put it, rather than where someone moved it. */
-export const movedByApp = (list: HTMLElement) => placed.get(list) === list.scrollTop
+/** Whether the list stands where the app last put it, rather than where someone moved it. */
+export const movedByApp = (list: HTMLElement) => {
+  const expected = placed.get(list)
+  if (expected === undefined) return false
+  return gliding(list) ? Math.abs(list.scrollTop - expected) <= 1 : expected === list.scrollTop
+}
 
 /** Whether something other than the app has moved the list since the app last put it. */
 export const movedByOther = (list: HTMLElement) =>
   placed.has(list) && placed.get(list) !== list.scrollTop
+
+/** Records that a non-app scroll has been observed, clearing any stale app placement. */
+export function observeOtherScroll(list: HTMLElement) {
+  placed.delete(list)
+  stopGlide(list)
+}
 
 const end = (list: HTMLElement) => list.scrollHeight - list.clientHeight
 
@@ -60,8 +70,9 @@ export function glide(list: HTMLElement, top: number | 'end') {
   glides.set(list, glide)
   let time = performance.now()
   const step = (now: number) => {
+    const expected = placed.get(list)
     // Someone else scrolled since the last frame: they have the list now.
-    if (Math.abs(list.scrollTop - placed.get(list)!) > 1) return glide.stop()
+    if (expected === undefined || Math.abs(list.scrollTop - expected) > 1) return glide.stop()
     if (glide.target === 'end') spring.aim(end(list), springs.bubble)
     spring.step((now - time) / 1000)
     time = now

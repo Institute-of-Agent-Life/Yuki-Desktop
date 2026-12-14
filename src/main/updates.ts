@@ -1,4 +1,10 @@
-import type { AppUpdater, UpdateCheckResult } from 'electron-updater'
+import type {
+  AppUpdater,
+  NsisUpdater,
+  UpdateCheckResult,
+  UpdateDownloadedEvent,
+} from 'electron-updater'
+import { verifySignature } from 'electron-updater/out/windowsExecutableCodeSignatureVerifier.js'
 import { ApiError } from './api/client'
 import { DESKTOP_RELEASES, type UpdateChannel, type UpdateState } from '../shared/updates'
 
@@ -11,12 +17,47 @@ export function updateMode(
 }
 function problem(error: unknown, download = false): UpdateState['problem'] {
   const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : ''
-  if (/CHECKSUM|SIGNATURE|SIGNATURE_VERIFY|DIFFERENTIAL|INVALID_DIGEST/.test(code))
+  if (
+    code === 'ENOENT' &&
+    error &&
+    typeof error === 'object' &&
+    'path' in error &&
+    String(error.path).endsWith('app-update.yml')
+  )
+    return 'configuration'
+  if (/CHECKSUM|SIGNATURE|DIFFERENTIAL|INVALID_DIGEST|INVALID_RELEASE_FEED/.test(code))
     return 'integrity'
   if (/LATEST_VERSION_NOT_FOUND|CHANNEL_FILE_NOT_FOUND|NO_PUBLISHED_VERSIONS/.test(code))
     return 'no-release'
   return download ? 'download' : 'network'
 }
+// In 6.8.9 an unavailable PowerShell verifier can warn and return null (success).
+// Require a clean Authenticode result, including DN matching and a verified file path.
+export const verifyPublisher: NsisUpdater['verifyUpdateCodeSignature'] = async (names, file) => {
+  let warning = false
+  const reject = () => {
+    warning = true
+  }
+  const result = await verifySignature(names, file, { info: () => {}, warn: reject, error: reject })
+  return warning ? 'Incomplete Authenticode verification' : result
+}
+
+// Use the same on-disk publisher list as NSIS. 6.8.9 skips verification without
+// a publisher, and its cache hit skips the download task that verifies fresh bytes.
+async function verifyWindows(sdk: AppUpdater, file: string) {
+  const windows = sdk as NsisUpdater & {
+    configOnDisk: { value: Promise<{ publisherName?: string | string[] }> }
+  }
+  const { publisherName } = await windows.configOnDisk.value
+  const names = Array.isArray(publisherName) ? publisherName : [publisherName]
+  if (
+    !names.length ||
+    !names.every((name): name is string => typeof name === 'string' && !!name.trim()) ||
+    (await windows.verifyUpdateCodeSignature(names, file)) !== null
+  )
+    throw new ApiError('ERR_UPDATER_INVALID_SIGNATURE')
+}
+
 /** One SDK transport at a time; retired checks/downloads cannot change the selected channel. */
 export class AppUpdates {
   private value: UpdateState
@@ -35,6 +76,7 @@ export class AppUpdates {
     },
     private factory: () => AppUpdater,
     private changed: (state: UpdateState) => void,
+    private native?: Electron.AutoUpdater,
   ) {
     this.value = {
       phase: options.packaged ? 'idle' : 'unavailable',
@@ -129,9 +171,13 @@ export class AppUpdates {
       throw new ApiError('update_not_available')
     return this.run(true, async (epoch) => {
       const sdk = this.engine()
-      let downloaded = false
-      const ready = () => {
-        downloaded = true
+      let downloaded: string | undefined, failure: Error | undefined
+      const ready = (event: UpdateDownloadedEvent) => {
+        downloaded = event.downloadedFile
+      }
+      // Squirrel can emit an error setting the native feed before the SDK resolves.
+      const failed = (error: Error) => {
+        failure = error
       }
       const progress = (info: { percent: number; transferred: number; total: number }) => {
         if (epoch === this.epoch)
@@ -141,6 +187,7 @@ export class AppUpdates {
       }
       sdk.on('download-progress', progress)
       sdk.on('update-downloaded', ready)
+      sdk.on('error', failed)
       this.publish({
         phase: 'downloading',
         problem: undefined,
@@ -149,11 +196,15 @@ export class AppUpdates {
       try {
         await sdk.downloadUpdate(this.candidate!.cancellationToken)
         if (epoch !== this.epoch) return
+        if (failure) throw failure
         if (!downloaded) throw new ApiError('update_download_failed')
+        if (this.options.platform === 'win32') await verifyWindows(sdk, downloaded)
+        if (epoch !== this.epoch) return
         this.publish({ phase: 'downloaded', progress: undefined })
       } finally {
         sdk.removeListener('download-progress', progress)
         sdk.removeListener('update-downloaded', ready)
+        sdk.removeListener('error', failed)
       }
     })
   }
@@ -196,10 +247,39 @@ export class AppUpdates {
       throw new ApiError('update_not_downloaded')
     this.publish({ phase: 'installing' })
     // Caller has already finished renderer navigation, control handback and native-effect drain.
+    const sdk = this.engine()
+    const install = () => {
+      try {
+        sdk.quitAndInstall(false, true)
+      } catch {
+        this.installFailed()
+      }
+    }
+    const native = this.native
+    if (!native) return install()
+    // With autoInstallOnAppQuit off, MacUpdater has only staged the ZIP proxy.
+    // Wait for Squirrel's verified receipt before calling the SDK. Asking the SDK
+    // earlier leaves a persistent quit listener behind on each failed attempt.
+    const clear = () => {
+      native.removeListener('update-downloaded', ready)
+      native.removeListener('update-not-available', failed)
+      sdk.removeListener('error', failed)
+    }
+    const ready = () => {
+      clear()
+      install()
+    }
+    const failed = () => {
+      clear()
+      this.installFailed()
+    }
+    native.once('update-downloaded', ready)
+    native.once('update-not-available', failed)
+    sdk.once('error', failed)
     try {
-      this.engine().quitAndInstall(false, true)
+      native.checkForUpdates()
     } catch {
-      this.publish({ phase: 'error', problem: 'installation' })
+      failed()
     }
   }
 }

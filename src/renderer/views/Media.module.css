@@ -44,6 +44,7 @@
   height: auto;
   object-fit: contain;
 }
+.image img[hidden],
 .sticker img[hidden] {
   display: none;
 }

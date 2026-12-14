@@ -17,6 +17,6 @@ export interface UpdateState {
   version?: string
   releaseUrl: string
   progress?: { percent: number; transferred: number; total: number }
-  problem?: 'no-release' | 'network' | 'integrity' | 'download' | 'installation'
+  problem?: 'configuration' | 'no-release' | 'network' | 'integrity' | 'download' | 'installation'
 }
 export const DESKTOP_RELEASES = 'https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases'

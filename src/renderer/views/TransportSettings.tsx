@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Connection } from '../../shared/api'
 import { Banner, Button, SettingsRow, Sheet, TextField } from '../components/Controls'
@@ -156,80 +156,6 @@ export function TransportSettings({
             )}
           </div>
         )}
-      </Sheet>
-    </>
-  )
-}
-
-/** Over SSH, the same login is the hand on the server: upgrade the Yuki there, read its logs. */
-export function ServerManagement({ connection }: { connection: Connection }) {
-  const { t } = useTranslation(['ssh'])
-  const characterId = connection.characterId
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState<unknown>(),
-    [notice, setNotice] = useState<string>(),
-    [logs, setLogs] = useState<string>(),
-    [version, setVersion] = useState<string>()
-  useEffect(() => {
-    void window.yuki.remoteDeploy
-      .state()
-      .then(unwrap)
-      .then((state) => setVersion(state.version))
-  }, [])
-  const run = async (work: () => Promise<void>) => {
-    setBusy(true)
-    setError(undefined)
-    setNotice(undefined)
-    try {
-      await work()
-    } catch (failure) {
-      setError(failure)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <>
-      {notice && (
-        <p role="status" className={styles.notice}>
-          {notice}
-        </p>
-      )}
-      <RemoteProblem error={error} />
-      <SettingsRow
-        label={t('ssh:manage')}
-        description={
-          version ? t('ssh:upgradeDescription', { version }) : t('ssh:manageDescription')
-        }
-      >
-        <Button
-          loading={busy}
-          disabled={!version}
-          onClick={() =>
-            void run(async () => {
-              unwrap(await window.yuki.ssh.upgrade(characterId))
-              setNotice(t('ssh:upgraded'))
-            })
-          }
-        >
-          {t('ssh:upgrade')}
-        </Button>
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void run(async () => setLogs(unwrap(await window.yuki.ssh.logs(characterId))))
-          }
-        >
-          {t('ssh:logs')}
-        </Button>
-      </SettingsRow>
-      <Sheet
-        title={t('ssh:logsTitle')}
-        open={logs !== undefined}
-        onClose={() => setLogs(undefined)}
-        actions={<Button onClick={() => setLogs(undefined)}>{t('ssh:close')}</Button>}
-      >
-        <pre className={styles.terminalOutput}>{logs}</pre>
       </Sheet>
     </>
   )

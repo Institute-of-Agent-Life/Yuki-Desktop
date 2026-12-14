@@ -3,11 +3,15 @@ import type { components } from './contract.gen'
 import type { NavigationTarget } from './desktop'
 import type { MessageReference } from './message'
 import type { ModelsBridge } from './models'
+import type { PluginsBridge } from './plugins'
 import type { PlatformsBridge } from './platforms'
 
 export const REQUIRED_API_REVISION = 11
 
-export type Meta = ServerComponents['schemas']['Meta']
+export type Meta = ServerComponents['schemas']['Meta'] & {
+  server_revision?: string | null
+  connector_protocol?: number
+}
 export type Me = components['schemas']['Me']
 export type ProactiveRoute = components['schemas']['ProactiveRoute']
 export interface LinkCodeRequest {
@@ -268,6 +272,7 @@ export type ApiRead =
 
 export interface ConversationBridge {
   models: ModelsBridge
+  plugins: PluginsBridge
   platforms: PlatformsBridge
   pendingPairings(): Promise<ApiReply<PendingPairing[]>>
   resumePairing(characterId: string, deviceId: string): Promise<ApiReply<Connection>>

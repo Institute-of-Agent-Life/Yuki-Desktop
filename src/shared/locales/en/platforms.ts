@@ -91,6 +91,10 @@ export default {
     qq_official_invalid_response:
       'The QQ open platform’s response couldn’t be read. Try again later.',
     qq_official_rejected: 'The QQ open platform refused the request.',
+    qq_offline: 'The QQ account is offline. Check its sign-in status in QQ Sign-In.',
+    snowluma_receive_stalled: 'SnowLuma’s receive path has stalled. Restart SnowLuma.',
+    heartbeat_stale: 'SnowLuma’s heartbeat timed out. The connection may be stale; reconnecting.',
+    disconnected: 'SnowLuma is not connected to Yuki.',
     other: 'Connection error ({{category}})',
   },
   howTo: 'How to Get Them',
@@ -163,8 +167,28 @@ export default {
     'Uses the SSH sign-in saved on this computer to run sh deploy/snowluma.sh in the server’s deployment directory, then restarts Yuki with SnowLuma.',
   enabledServer:
     'SnowLuma is running on the server. Once Yuki reconnects, scan the code in QQ Sign-In.',
+  snowlumaLifecycle: 'SnowLuma Service',
+  snowlumaLifecycleDescription:
+    'Starting, stopping or restarting affects only SnowLuma. Disabling requires support from the deployed Yuki, keeps QQ sign-in data and may briefly restart Yuki.',
+  snowlumaFind: 'Find Local Container',
+  snowlumaFindDescription:
+    'Use this Yuki’s address to find SnowLuma in the same Compose project on the current local Docker engine.',
+  snowlumaNoMatch:
+    'No unique SnowLuma container matched. Check your local Docker context and Yuki port.',
+  snowlumaExisting:
+    'Local Compose project “{{project}}”. These controls affect only the existing SnowLuma container and leave deployment settings unchanged.',
+  snowlumaStart: 'Start',
+  snowlumaStop: 'Stop',
+  snowlumaRestart: 'Restart',
+  snowlumaDisable: 'Disable',
+  snowlumaActionDone: {
+    start: 'SnowLuma started.',
+    stop: 'SnowLuma stopped.',
+    restart: 'SnowLuma restarted.',
+    disable: 'SnowLuma disabled (QQ sign-in data kept).',
+  },
   serverCommands:
-    'This Yuki isn’t on this computer. Run the following in the Yuki deployment directory on the server (the one with .env):',
+    'To enable SnowLuma manually, run this in the Yuki deployment directory containing .env:',
   copyCommands: 'Copy Commands',
   copied: 'Copied.',
   elsewhereTitle: 'SnowLuma Runs Elsewhere',

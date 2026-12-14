@@ -1,6 +1,7 @@
 import type { ApiReply, Connection } from './api'
 import type { LocalBotConfiguration, SandboxProfile } from './local-bot'
 import type { ProviderPreset } from './models'
+import type { SnowLumaAction } from './snowluma'
 
 export type SshAuth = { kind: 'password' } | { kind: 'key'; path: string } | { kind: 'agent' }
 /** Where and as whom to log in. The password or key passphrase lives in the keychain. */
@@ -45,10 +46,11 @@ export interface SshBridge {
     characterId: string,
     change: TransportChange,
   ): Promise<ApiReply<{ connection: Connection; connectorProblem?: string }>>
-  upgrade(characterId: string): Promise<ApiReply<void>>
   logs(characterId: string): Promise<ApiReply<string>>
   /** The backend's `sh deploy/snowluma.sh '<image>'` in the server's deployment directory. */
   snowLuma(characterId: string, image: string): Promise<ApiReply<void>>
+  /** Independent SnowLuma lifecycle action (`start` / `stop` / `restart` / `disable`). */
+  snowLumaAction(characterId: string, action: SnowLumaAction): Promise<ApiReply<void>>
 }
 
 export interface RemoteCheck {

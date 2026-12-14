@@ -1,11 +1,12 @@
 import type { ComputerScreen } from '../shared/api'
 import electronUpdater from 'electron-updater'
-import { AppUpdates } from './updates'
+import { AppUpdates, verifyPublisher } from './updates'
 import { FeedOnlyUpdater } from './feed-updater'
 import { DesktopReleaseProvider } from './release-provider'
 import { gte, valid } from 'semver'
 import {
   app,
+  autoUpdater,
   clipboard,
   BrowserWindow,
   desktopCapturer,
@@ -88,8 +89,10 @@ import type {
 import type { components } from '../shared/contract.gen'
 import { LocalBot } from './local-bot'
 import { RemoteYuki } from './remote'
+import { ServerUpdates } from './server-updates'
 import type { RemoteDeployInput, SshAccess, TransportChange } from '../shared/ssh'
-import type { LocalBotConfiguration } from '../shared/local-bot'
+import type { ExistingSnowLumaControl, LocalBotConfiguration } from '../shared/local-bot'
+import type { PluginSave, PluginScope } from '../shared/plugins'
 import type { PlatformApplyInput } from '../shared/platforms'
 
 protocol.registerSchemesAsPrivileged([
@@ -253,6 +256,8 @@ else {
           process.platform === 'linux' && !process.env.APPIMAGE
             ? new FeedOnlyUpdater()
             : electronUpdater.autoUpdater
+        if (sdk instanceof electronUpdater.NsisUpdater)
+          sdk.verifyUpdateCodeSignature = verifyPublisher
         sdk.setFeedURL({ provider: 'custom', updateProvider: DesktopReleaseProvider })
         return sdk
       },
@@ -266,6 +271,7 @@ else {
           reveal?.()
         }
       },
+      process.platform === 'darwin' ? autoUpdater : undefined,
     )
     let leaveReady: number | undefined
     let leaving:
@@ -657,6 +663,13 @@ else {
     action('local-bot-stop', () => localBot.stop())
     action('local-bot-connect', () => localBot.connect())
     action('local-bot-snowluma', (image: string) => localBot.enableSnowLuma(image))
+    action('local-bot-existing-snowluma', (id: string, control?: ExistingSnowLumaControl) =>
+      localBot.existingSnowLuma(id, control),
+    )
+    action('local-bot-snowluma-start', () => localBot.startSnowLuma())
+    action('local-bot-snowluma-stop', () => localBot.stopSnowLuma())
+    action('local-bot-snowluma-restart', () => localBot.restartSnowLuma())
+    action('local-bot-snowluma-disable', () => localBot.disableSnowLuma())
     const remote = new RemoteYuki({
       resources: join(resourceRoot, 'local-bot'),
       connections,
@@ -669,9 +682,20 @@ else {
     action('ssh-pair', (input: { access: SshAccess; directory: string; label: string }) =>
       remote.pair(input),
     )
-    action('ssh-upgrade', (id: string) => remote.upgrade(id))
+    const serverUpdates = new ServerUpdates({
+      connections,
+      connector,
+      local: localBot,
+      remote,
+      resources: join(resourceRoot, 'local-bot'),
+    })
+    action('server-inspect', (id: string, check: boolean) => serverUpdates.inspect(id, check))
+    action('server-upgrade', (id: string, version: string) => serverUpdates.apply(id, version))
     action('ssh-logs', (id: string) => remote.logs(id))
     action('ssh-snowluma', (id: string, image: string) => remote.snowLuma(id, image))
+    action('ssh-snowluma-action', (id: string, kind: import('../shared/snowluma').SnowLumaAction) =>
+      remote.snowLumaAction(id, kind),
+    )
     action('remote-deploy-state', () => remote.state())
     action('remote-deploy-check', (access: SshAccess) => remote.check(access))
     action('remote-deploy-install-docker', (access: SshAccess, mirror: boolean) =>
@@ -896,6 +920,16 @@ else {
     )
     clientAction('models-stats', (id: string, query: ModelStatsQuery) =>
       connections.modelStats(id, query),
+    )
+    clientAction('plugins-list', async (id: string) => (await connections.plugins(id)).list())
+    clientAction('plugins-read', async (id: string, plugin: string, scope: PluginScope) =>
+      (await connections.plugins(id)).read(plugin, scope),
+    )
+    clientAction('plugins-save', async (id: string, plugin: string, input: PluginSave) =>
+      (await connections.plugins(id)).save(plugin, input),
+    )
+    clientAction('plugins-receipt', async (id: string, request: string) =>
+      (await connections.plugins(id)).receipt(request),
     )
     clientAction('platforms-read', (id: string) => connections.platforms(id))
     clientAction('platforms-apply', (id: string, input: PlatformApplyInput) =>

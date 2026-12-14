@@ -57,9 +57,6 @@ runs:
     - if: runner.os == 'Linux'
       shell: bash
       run: sudo apt-get install --no-install-recommends -y rpm ffmpeg libnotify4 dbus-x11 gnome-keyring openbox
-    - if: runner.os == 'macOS'
-      shell: bash
-      run: brew install ffmpeg
     - if: runner.os == 'Windows'
       shell: pwsh
       run: |

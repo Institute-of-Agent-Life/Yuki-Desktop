@@ -26,6 +26,7 @@ import type {
   LogoutSummary,
 } from '../shared/api'
 import { REQUIRED_API_REVISION } from '../shared/api'
+import { PluginAdmin } from './api/plugins'
 import type { PlatformApplyInput, PlatformControlResult, PlatformsView } from '../shared/platforms'
 import type {
   ModelApplyInput,
@@ -371,6 +372,14 @@ export class Connections {
     return connection
   }
   private readonly addressChanges = new Map<string, symbol>()
+  /** Only the public version check can inspect an incompatible API. */
+  async inspectServer(id: string) {
+    const { transport, baseUrl } = this.connection(id)
+    if (transport?.kind === 'ssh') await this.tunnels.ensure(transport)
+    const value = await this.meta(baseUrl, true)
+    if (value.character.id !== id) throw new ApiError('different_character')
+    return value
+  }
   async serverInfo(id: string) {
     const value = await this.meta(this.connection(id).baseUrl)
     if (value.character.id !== id) throw new ApiError('different_character')
@@ -406,28 +415,31 @@ export class Connections {
     this.emit(id, 'address', { baseUrl: client.base })
     return updated
   }
-  private async modelClient(id: string) {
+  private async adminClient(id: string) {
     await this.identify(id)
     const client = this.client(id)
     await this.box(id).verifyOwner(client)
     return new ApiClient(client.base, client.token, undefined, this.version, fetch, 'admin/v1')
   }
   async modelBundle(id: string) {
-    return (await this.modelClient(id)).get<ModelBundle>('models')
+    return (await this.adminClient(id)).get<ModelBundle>('models')
   }
   async applyModels(id: string, input: ModelApplyInput) {
-    return (await this.modelClient(id)).post<ModelControlResult>('models/apply', {
+    return (await this.adminClient(id)).post<ModelControlResult>('models/apply', {
       request_id: input.requestId,
       expected_revision: input.expectedRevision,
       document: input.document,
       ...(input.apiKeys === undefined ? {} : { api_keys: input.apiKeys }),
     })
   }
+  async plugins(id: string) {
+    return new PluginAdmin(await this.adminClient(id))
+  }
   async platforms(id: string) {
-    return (await this.modelClient(id)).get<PlatformsView>('platforms')
+    return (await this.adminClient(id)).get<PlatformsView>('platforms')
   }
   async applyPlatform(id: string, input: PlatformApplyInput) {
-    return (await this.modelClient(id)).post<PlatformControlResult>('platforms/apply', {
+    return (await this.adminClient(id)).post<PlatformControlResult>('platforms/apply', {
       request_id: input.requestId,
       expected_revision: input.expectedRevision,
       platform: input.platform,
@@ -437,17 +449,17 @@ export class Connections {
     })
   }
   async testModel(id: string, input: ModelTestInput) {
-    return (await this.modelClient(id)).post<ModelTestResult>('models/test', input)
+    return (await this.adminClient(id)).post<ModelTestResult>('models/test', input)
   }
   async discoverModels(id: string, input: ModelDiscoverInput) {
-    return (await this.modelClient(id)).post<ModelDiscoverResult>('models/discover', input)
+    return (await this.adminClient(id)).post<ModelDiscoverResult>('models/discover', input)
   }
   async modelStats(id: string, query: ModelStatsQuery) {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined && value !== null) params.set(key, value)
     }
-    return (await this.modelClient(id)).get<ModelStatsView>(`models/stats?${params}`)
+    return (await this.adminClient(id)).get<ModelStatsView>(`models/stats?${params}`)
   }
   private async verifyAddress(id: string, server: string, deviceId?: string) {
     const original = this.connection(id),
@@ -963,7 +975,7 @@ export class Connections {
     }
     return result
   }
-  async meta(server: string) {
+  async meta(server: string, inspectOnly = false) {
     const meta = await new ApiClient(server, undefined, undefined, this.version).get<Meta>('meta')
     if (
       !meta?.character ||
@@ -973,8 +985,11 @@ export class Connections {
     )
       throw new ApiError('invalid_response')
     uuid(meta.character.id)
+    if (inspectOnly) return meta
     if (meta.api_revision < REQUIRED_API_REVISION)
-      throw new ApiError('server_upgrade_required', String(meta.api_revision))
+      throw new ApiError('server_upgrade_required', String(meta.api_revision), {
+        server_version: meta.server_version,
+      })
     const compatible =
       meta.min_client.desktop === null || meetsMinimum(this.version, meta.min_client.desktop)
     if (compatible === null) throw new ApiError('invalid_response')

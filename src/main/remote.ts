@@ -1,6 +1,8 @@
-import { access as exists, readFile } from 'node:fs/promises'
+import { assertUpgrade, withReleaseFiles } from './server-release'
+import type { ServerBuild, ServerFiles, ServerRelease } from '../shared/server-updates'
+import server from '../../contracts/ssh-server.json' with { type: 'json' }
 import { createServer } from 'node:net'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import type { ConnectorState } from '../shared/connector'
 import type { SandboxProfile } from '../shared/local-bot'
 import type { ProviderPreset } from '../shared/models'
@@ -14,7 +16,7 @@ import type {
   SshTransport,
   TransportChange,
 } from '../shared/ssh'
-import { snowLumaOnServer } from '../shared/snowluma'
+import { snowLumaActionOnServer, snowLumaOnServer, type SnowLumaAction } from '../shared/snowluma'
 import { ApiError } from './api/client'
 import type { Connections } from './connections'
 import {
@@ -188,19 +190,12 @@ export class RemoteYuki {
       return { bundled: false }
     }
   }
-  /** The installer and package this desktop ships, for the backend version it was built with. */
+  /** The published Docker tag is independent of the local Bot's development checkout. */
   private async bundle() {
-    const { version } = JSON.parse(
-      await readFile(join(this.options.resources, 'manifest.json'), 'utf8'),
-    ) as { version: string }
-    const installer = join(this.options.resources, 'server', 'install.sh'),
-      bundle = join(this.options.resources, 'server', `yuki-${version}-deploy.tar.gz`),
-      script = await readFile(installer, 'utf8')
-    await exists(bundle)
-    const image = /^BOT_IMAGE="([^"]+)"$/m.exec(script)?.[1]
-    if (/^VERSION="([^"]+)"$/m.exec(script)?.[1] !== version || !image)
-      throw new ApiError('remote_bundle_mismatch')
-    return { version, installer, bundle, image: `${image}:${version}` }
+    return withReleaseFiles(this.options.resources, server, async (files) => ({
+      ...files,
+      version: server.version,
+    }))
   }
 
   async check(access: SshAccess): Promise<RemoteCheck> {
@@ -250,9 +245,14 @@ export class RemoteYuki {
       host.close()
     }
   }
-  private async install(host: RemoteHost, directory: string, options: string[]) {
-    const files = await this.bundle(),
-      stage = `${host.home}/.yuki-desktop`,
+  private async install(
+    host: RemoteHost,
+    directory: string,
+    options: string[],
+    verified?: ServerFiles & { version: string },
+  ) {
+    const files = verified ?? (await this.bundle()),
+      stage = `${host.home}/.yuki-desktop/${files.version}`,
       bundle = `${stage}/${basename(files.bundle)}`
     this.options.progress('upload')
     await host.upload(files.installer, `${stage}/install.sh`)
@@ -283,6 +283,28 @@ export class RemoteYuki {
     const host = await this.host(input.access)
     try {
       const directory = host.directory(input.directory)
+      // The shipped Compose file always names its project "yuki". Even a stopped
+      // deployment in a different directory would be replaced by up --remove-orphans.
+      const projects = await host.run(
+        `${host.sudo}docker ps -aq --filter label=com.docker.compose.project=yuki`,
+      )
+      if (projects.code !== 0) throw new ApiError('ssh_failed')
+      if (projects.stdout.trim()) throw new ApiError('remote_deployment_exists')
+
+      // A failed pull may leave templates, or a pending first owner before the database exists.
+      const env = quote(directory + '/.env'),
+        data = quote(directory + '/data')
+      const fresh = await host.run(
+        `if ${host.sudo}test -d ${data}; then
+  entries=$(${host.sudo}find -H ${data} -mindepth 1 ! -name .gitkeep -print -quit) && test -z "$entries"
+fi &&
+if ${host.sudo}test -e ${env}; then
+  ${host.sudo}grep -Fxq 'YUKI_VERSION=${server.version}' ${env} &&
+  ${host.sudo}grep -q '^YUKI_OWNER_NAME=.' ${env} &&
+  ! ${host.sudo}grep -q '^YUKI_OWNER_PERSON_ID=.' ${env}
+fi`,
+      )
+      if (fresh.code !== 0) throw new ApiError('remote_deployment_exists')
       const model = { ...input.model },
         endpoint = new URL(model.base_url)
       // The server's own loopback, as the Bot's container reaches it.
@@ -323,12 +345,134 @@ export class RemoteYuki {
       host.close()
     }
   }
-  /** Upload this desktop's installer and package and run them again in the same directory. */
-  async upgrade(id: string) {
+  /** Read the selected deployment's Bot, Manager and actual SQLite head.
+   * The source can be API 10, too old for a normal Desktop connection. */
+  async running(id: string): Promise<ServerBuild> {
+    const { transport, access } = this.saved(id)
+    const host = await this.host(access)
+    try {
+      return await this.readRunning(host, transport, id)
+    } finally {
+      host.close()
+    }
+  }
+  private async readRunning(
+    host: RemoteHost,
+    transport: SshTransport,
+    id: string,
+  ): Promise<ServerBuild> {
+    const { directory, remotePort } = transport
+    if ((await host.port(directory)) !== remotePort) throw new ApiError('remote_upgrade_unsafe')
+    const configured = await host.run(
+      `${host.sudo}sed -n 's/^YUKI_VERSION=//p' ${quote(directory + '/.env')}`,
+    )
+    const docker = host.sudo + 'docker'
+    const probe = String.raw`import sqlite3
+from yuki import __version__
+from yuki.client_api.version import CLIENT_API_REVISION
+from yuki.config import Settings
+from yuki.external_agents.service import CONNECTOR_PROTOCOL
+with sqlite3.connect(Settings().sqlite_path.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    [(head,)] = db.execute("SELECT version_num FROM alembic_version")
+    [(identity,)] = db.execute("SELECT id FROM character_profile")
+print(f"version={__version__}\napi={CLIENT_API_REVISION}\nschema={head}\nid={identity}\nconnectorProtocol={CONNECTOR_PROTOCOL}")`
+    // A stopped or older Manager can be upgraded with its Bot. Both must serve
+    // the selected project and run the same immutable image after installation.
+    const owner = `${docker} inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}} {{index .Config.Labels "com.docker.compose.project"}}'`
+    const result = await host.run(
+      `cd ${quote(directory)} &&
+bot=$(${docker} compose ps -q bot) &&
+manager=$(${docker} compose ps -q manager --all) &&
+image=$(${docker} inspect --format '{{.Image}}' "$bot") &&
+project=$(${docker} inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$bot") &&
+expected="$(pwd -P) $project" &&
+test "$(${owner} "$bot")" = "$expected" &&
+matches=false &&
+if [ -n "$manager" ]; then
+  test "$(${owner} "$manager")" = "$expected" || exit 1
+  if [ "$(${docker} inspect --format '{{.State.Running}} {{.Image}}' "$manager")" = "true $image" ]; then matches=true; fi
+fi &&
+services=$(${docker} compose config --services) &&
+if printf '%s\\n' "$services" | grep -Fxq snowluma &&
+   ! ${docker} compose config --environment | grep -E '^SNOWLUMA_IMAGE=[^[:space:]]' >/dev/null; then
+  echo needsSnowLumaImage=true
+fi &&
+echo "managerMatches=$matches" &&
+${docker} inspect --format 'image={{.Config.Image}}
+imageId={{.Image}}' "$bot" &&
+${docker} image inspect --format 'revision={{index .Config.Labels "org.opencontainers.image.revision"}}' "$image" &&
+${docker} exec "$bot" python -c ${quote(probe)}`,
+    )
+    if (result.code !== 0 || configured.code !== 0) throw new ApiError('remote_upgrade_unsafe')
+    const facts = parse(result)
+    if (
+      facts.id !== id ||
+      !facts.version ||
+      !facts.schema ||
+      !facts.image ||
+      facts.version !== configured.stdout.trim()
+    )
+      throw new ApiError('remote_upgrade_unsafe')
+    return {
+      version: facts.version,
+      api: Number(facts.api),
+      schema: facts.schema,
+      image: facts.image,
+      imageId: facts.imageId,
+      managerMatches: facts.managerMatches === 'true',
+      needsSnowLumaImage: facts.needsSnowLumaImage === 'true',
+      connectorProtocol: Number(facts.connectorProtocol) || undefined,
+      revision:
+        facts.revision && /^[0-9a-f]{40}$/i.test(facts.revision)
+          ? facts.revision.toLowerCase()
+          : undefined,
+    }
+  }
+  async upgrade(id: string, target: ServerRelease = server, files?: ServerFiles) {
     const { transport, access } = this.saved(id),
       host = await this.host(access)
     try {
-      await this.install(host, transport.directory, [])
+      const source = await this.readRunning(host, transport, id)
+      const current = assertUpgrade(source, target) === 'current'
+      if (!current) {
+        if (source.needsSnowLumaImage) throw new ApiError('server_snowluma_image_required')
+        try {
+          await this.install(
+            host,
+            transport.directory,
+            [],
+            files && { ...files, version: target.version },
+          )
+        } catch (error) {
+          if (
+            error instanceof ApiError &&
+            ['remote_upload_failed', 'remote_bundle_mismatch'].includes(error.code)
+          )
+            throw error
+          throw new ApiError('remote_upgrade_incomplete')
+        }
+      }
+      try {
+        if (!current) {
+          const running = await this.readRunning(host, transport, id)
+          if (
+            assertUpgrade(running, target) !== 'current' ||
+            (files && running.image !== files.image && running.revision !== target.revision) ||
+            (source.imageId && running.imageId === source.imageId)
+          )
+            throw new ApiError('remote_upgrade_incomplete')
+        }
+        const meta = await this.connections.serverInfo(id)
+        if (
+          meta.server_version !== target.version ||
+          meta.api_revision !== target.apiRevision ||
+          (meta.server_revision && target.revision && meta.server_revision !== target.revision)
+        )
+          throw new ApiError('remote_upgrade_incomplete')
+      } catch {
+        throw new ApiError(current ? 'remote_upgrade_unsafe' : 'remote_upgrade_incomplete')
+      }
+      return current ? ('current' as const) : ('upgraded' as const)
     } finally {
       host.close()
     }
@@ -344,12 +488,22 @@ export class RemoteYuki {
       host.close()
     }
   }
+  async snowLumaAction(id: string, action: SnowLumaAction) {
+    const { transport, access } = this.saved(id),
+      host = await this.host(access)
+    try {
+      const result = await host.run(snowLumaActionOnServer(transport.directory, action, host.sudo))
+      if (result.code !== 0) throw new ApiError('ssh_failed', tail(result))
+    } finally {
+      host.close()
+    }
+  }
   async logs(id: string) {
     const { transport, access } = this.saved(id),
       host = await this.host(access)
     try {
       const result = await host.run(
-        `cd ${quote(transport.directory)} && ${host.sudo}docker compose logs --tail 200 --no-color bot manager`,
+        `cd ${quote(transport.directory)} && ${host.sudo}docker compose logs --tail 200 --no-color bot manager && if [ -n "$(${host.sudo}docker compose --profile snowluma ps -a -q snowluma 2>/dev/null || true)" ]; then ${host.sudo}docker compose --profile snowluma logs --tail 200 --no-color snowluma; fi`,
       )
       if (result.code !== 0) throw new ApiError('ssh_failed', tail(result))
       return result.stdout + result.stderr

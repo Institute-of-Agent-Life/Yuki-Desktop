@@ -1,3 +1,4 @@
+import server from '../contracts/ssh-server.json' with { type: 'json' }
 import { createHash } from 'node:crypto'
 import {
   readFileSync,
@@ -80,7 +81,7 @@ export function checkProductResources(resources) {
     'config/SOUL.md',
     // "Deploy to my server" uploads the matching release installer and package.
     'server/install.sh',
-    `server/yuki-${source.version}-deploy.tar.gz`,
+    `server/yuki-${server.version}-deploy.tar.gz`,
   ]
   const actualBot = entries(bot)
   if (actualBot.length !== templates.length || actualBot.some((path) => !templates.includes(path)))

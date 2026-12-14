@@ -146,6 +146,14 @@ export function UpdatePanel({
           <UpdateReadyButton />
         </SettingsRow>
       )}
+      {(state?.problem === 'configuration' || state?.problem === 'installation') && (
+        <Button
+          disabled={busy}
+          onClick={() => void run(() => window.yuki.client.external(state.releaseUrl).then(unwrap))}
+        >
+          {t('updates:releasePage')}
+        </Button>
+      )}
       {(error || loadFailed || state?.problem) && (
         <Banner status="failed">
           {error ||

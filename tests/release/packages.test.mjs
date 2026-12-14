@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import server from '../../contracts/ssh-server.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, writeFile, readFile, rm, access } from 'node:fs/promises'
 import { join, basename } from 'node:path'
@@ -24,22 +25,43 @@ const run = promisify(execFile)
 const sha512 = (body) => createHash('sha512').update(body).digest('base64')
 // Feed and assembly unit tests substitute content inspection; archive rejection below uses real 7-Zip.
 const audit = async (file) => ({ file: basename(file), archives: 1 })
-test('stable and beta feeds are explicit and signing configurations resolve against the fixed builder schema', async () => {
+test('stable and beta feeds are explicit and signing configurations resolve against the fixed builder schema', async (t) => {
+  const original = process.env
+  t.after(() => {
+    process.env = original
+  })
+  process.env = {
+    ...original,
+    YUKI_MAC_SIGNING_IDENTITY: 'Developer ID Application: Example (TESTTEAMID)',
+    YUKI_WINDOWS_PUBLISHER: 'CN=Example, O=Example',
+    YUKI_AZURE_SIGNING_ENDPOINT: 'https://example.invalid',
+    YUKI_AZURE_CERTIFICATE_PROFILE: 'example-profile',
+    YUKI_AZURE_SIGNING_ACCOUNT: 'example-account',
+  }
   assert.equal(releaseChannel('1.0.0-beta.1'), 'beta')
   assert.equal(releaseChannel('1.0.0'), 'latest')
   assert.throws(() => releaseChannel('1.0.0-alpha.1'))
   assert.throws(() => releaseChannel('not-a-version'))
-  for (const file of ['electron-builder.release-mac.yml', 'electron-builder.release-win.yml']) {
+  for (const file of ['electron-builder.release-mac.mjs', 'electron-builder.release-win.mjs']) {
     const config = await getConfig(process.cwd(), file, null)
     await validateConfiguration(config, new DebugLogger(false))
     assert.equal(config.forceCodeSigning, true)
     assert.equal(config.publish.channel, 'beta')
     if (file.includes('mac')) {
+      assert.equal(config.mac.identity, 'Example (TESTTEAMID)')
+      assert.equal(config.mac.type, 'distribution')
+      assert.equal(typeof config.afterSign, 'function')
       assert.equal(config.mac.hardenedRuntime, true)
       assert.equal(config.mac.notarize, true)
       assert.equal(config.dmg.writeUpdateInfo, false)
       assert.equal(config.dmg.sign, true)
-    } else assert.ok(config.win.azureSignOptions.publisherName)
+    } else
+      assert.deepEqual(config.win.azureSignOptions, {
+        publisherName: 'CN=Example, O=Example',
+        endpoint: 'https://example.invalid',
+        certificateProfileName: 'example-profile',
+        codeSigningAccountName: 'example-account',
+      })
   }
 })
 async function fixture(run) {
@@ -300,7 +322,7 @@ async function packagedFixture(root, packed = {}) {
     'out/renderer/assets/diff.worker-fixture.js': 'onmessage = () => {}',
     'resources/icons/trayTemplate.png': 'icon fixture',
     'resources/icons/trayTemplate@2x.png': 'icon fixture',
-    'package.json': '{"name":"integrity-fixture"}',
+    'package.json': '{"name":"yuki-desktop","version":"1.0.0-beta.9"}',
     LICENSE: 'unit fixture',
     'node_modules/ssh2/lib/index.js': 'module.exports = {}',
     ...packed,
@@ -334,6 +356,14 @@ async function packagedFixture(root, packed = {}) {
   const extra = Object.fromEntries(
     Object.entries(runtimeFiles).map(([path, body]) => ['agent-connector/' + path, body]),
   )
+  extra['app-update.yml'] = dump({
+    provider: 'github',
+    owner: 'Institute-of-Agent-Life',
+    repo: 'Yuki-Desktop',
+    tagNamePrefix: 'desktop-v',
+    channel: 'beta',
+    updaterCacheDirName: 'yuki-desktop-updater',
+  })
   extra['agent-connector/manifest.json'] = JSON.stringify({
     version: '0.3.5',
     protocol: 3,
@@ -350,7 +380,7 @@ async function packagedFixture(root, packed = {}) {
     'docker-compose.local.yml',
     'config/SOUL.md',
     'server/install.sh',
-    'server/yuki-1.2.3-deploy.tar.gz',
+    `server/yuki-${server.version}-deploy.tar.gz`,
   ])
     extra['local-bot/' + name] = 'template fixture'
   extra['local-bot/manifest.json'] = JSON.stringify({
@@ -585,4 +615,22 @@ test('local Bot resources reject an accidental private env file', async () =>
     const { directory } = await packagedFixture(root)
     await writeFile(join(directory, 'local-bot/.env'), 'isolated synthetic private value')
     assert.throws(() => checkPackage(directory), /Unexpected local Bot resources/)
+  }))
+
+test('package audit rejects missing or misdirected updater metadata in the actual resources', async () =>
+  fixture(async (root) => {
+    const { directory, extra } = await packagedFixture(root)
+    const path = join(directory, 'app-update.yml')
+    const config = load(extra['app-update.yml'])
+    await rm(path)
+    assert.throws(() => checkPackage(directory), /app-update.yml/)
+    for (const change of [
+      { channel: 'latest' },
+      { repo: 'Other' },
+      { updaterCacheDirName: '../other' },
+      { tagNamePrefix: 'v' },
+    ]) {
+      await writeFile(path, dump({ ...config, ...change }))
+      assert.throws(() => checkPackage(directory), /app-update.yml/)
+    }
   }))

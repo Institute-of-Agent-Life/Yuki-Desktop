@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, vi } from 'vitest'
-import { AppImageUpdater } from 'electron-updater'
+import { AppImageUpdater, NsisUpdater } from 'electron-updater'
 import type { AppAdapter } from 'electron-updater/out/AppAdapter'
 import { NodeHttpExecutor } from 'builder-util/out/nodeHttpExecutor'
 import { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor'
@@ -19,6 +19,7 @@ it('real SDK rejects tampered bytes, retries the original feed, and sends no per
   let corrupt = true
   const requests: { path: string; headers: IncomingHttpHeaders }[] = []
   const server = createServer((request, response) => {
+    response.setHeader('Connection', 'close')
     const path = new URL(request.url!, 'http://fixture').pathname
     requests.push({ path, headers: request.headers })
     if (path.endsWith('.yml')) {
@@ -126,6 +127,28 @@ it('real SDK rejects tampered bytes, retries the original feed, and sends no per
     expect(relaunch).not.toHaveBeenCalled()
     expect(requests.filter((item) => item.path.endsWith('.yml')).length).toBeGreaterThan(0)
     expect(requests.filter((item) => item.path.endsWith('.AppImage'))).toHaveLength(2)
+    // The NSIS SDK normally accepts a missing publisher without calling Authenticode.
+    // This package and a publisher rejected by the signing verifier must never be installable.
+    for (const publisher of ['', 'publisherName: Example Issuer']) {
+      await writeFile(
+        config,
+        `provider: generic\nurl: ${url}\nupdaterCacheDirName: win-wire\n${publisher}\n`,
+      )
+      const windows = new NsisUpdater(undefined, adapter)
+      Reflect.set(windows, 'httpExecutor', executor)
+      windows.disableDifferentialDownload = true
+      const verify = vi.fn(async () => 'invalid signature')
+      windows.verifyUpdateCodeSignature = verify
+      const win = new AppUpdates(
+        { version: '1.0.0', packaged: true, platform: 'win32', channel: 'stable' },
+        () => windows,
+        () => {},
+      )
+      expect((await win.check()).phase).toBe('available')
+      expect(await win.download()).toMatchObject({ phase: 'error', problem: 'integrity' })
+      expect(win.canInstall()).toBe(false)
+      if (publisher) expect(verify).toHaveBeenCalledWith(['Example Issuer'], expect.any(String))
+    }
     for (const request of requests) {
       expect(request.headers['x-user-staging-id'] ?? '').toBe('')
       expect(request.headers.authorization).toBeUndefined()

@@ -12,6 +12,8 @@ import { LocalStore } from '../../src/main/store'
 import type { Me } from '../../src/shared/api'
 import type { LocalBotInstallation } from '../../src/shared/local-bot'
 
+// Compose down can spend Vitest's entire default hook timeout waiting for the Bot to stop.
+const deploymentTimeout = 180_000
 const resources: {
   root: string
   store: LocalStore
@@ -42,7 +44,7 @@ afterEach(async () => {
     value.store.db.close()
     await rm(value.root, { recursive: true, force: true })
   }
-})
+}, deploymentTimeout)
 
 it.skipIf(process.env.YUKI_TEST_DOCKER !== '1')(
   'deploys a real App-only Bot, creates the original Person and pairs without platform accounts',
@@ -192,5 +194,5 @@ it.skipIf(process.env.YUKI_TEST_DOCKER !== '1')(
       ),
     )
   },
-  180_000,
+  deploymentTimeout,
 )

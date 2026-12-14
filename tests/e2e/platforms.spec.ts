@@ -31,8 +31,9 @@ import { chooseTransparency } from '../fixtures/transparency'
  * A lost apply response is retried with a new request ID instead of the original one.
  * A server that cannot write its settings directory still offers a save.
  * A server below Client API revision 11 shows a broken page instead of its actual revision.
- * Real backend; the only external calls are the platforms' own credential checks with refused
- * credentials (no paid service).
+ * The refused Telegram case must not depend on Internet access, conflate a transport
+ * failure with a 401, or bypass the real preflight, saved settings and second check.
+ * Only the synthetic token's Telegram getMe response is supplied by the test server.
  */
 
 // A deployment has its settings directory (the reference server starts without one).
@@ -124,7 +125,7 @@ const applies = (app: ElectronApplication) =>
 
 test('a refused Telegram token is explained and not saved; a corrected save goes through', async () => {
   test.setTimeout(120000)
-  const rig = await deployment(),
+  const rig = await deployment({ refusedTelegram: true }),
     app = await rig.launch('platforms-telegram')
   let success = false
   try {

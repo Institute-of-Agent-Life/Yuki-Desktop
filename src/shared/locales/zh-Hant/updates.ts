@@ -2,6 +2,7 @@
 export default {
   // Keyed by `UpdateState['problem']`.
   problem: {
+    configuration: '這個 App 缺少更新設定。請從下載頁手動安裝簽章版本。',
     'no-release': '目前還沒有可用的更新發布。',
     network: '無法檢查更新，請稍後再試。',
     integrity: '下載內容或簽章未通過核對，請重新檢查更新。',

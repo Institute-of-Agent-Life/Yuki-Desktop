@@ -14,7 +14,8 @@ import { unwrap, problemText, hidesPrivateData } from '../queries/client'
 import { useTranslation } from '../i18n'
 import { PendingRequest } from './SettingsRow'
 import { LogoutFlow } from './LogoutFlow'
-import { ServerManagement, TransportSettings } from './TransportSettings'
+import { TransportSettings } from './TransportSettings'
+import { ServerUpdate } from './ServerUpdate'
 import styles from './Settings.module.css'
 
 export function ServerSettings({
@@ -166,8 +167,8 @@ export function ServerSettings({
                 </Button>
               )}
             </SettingsRow>
-            {connection.transport?.kind === 'ssh' && <ServerManagement connection={connection} />}
           </SettingsGroup>
+          <ServerUpdate key={id + connection.baseUrl} connection={connection} />
           <SettingsGroup data-frost-children heading={t('connection:proactive')}>
             {route.isError && <Banner status="failed">{route.error.message}</Banner>}
             {error && <Banner status="failed">{error}</Banner>}

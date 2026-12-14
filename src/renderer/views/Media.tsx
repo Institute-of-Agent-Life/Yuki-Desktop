@@ -63,9 +63,10 @@ export function MessageAttachment({
     url = content.data?.preview?.url
   const [menuError, setMenuError] = useState('')
   const status = content.error?.message
-  // A sticker keeps its waiting square until its picture has loaded, so its row never shrinks.
+  // Keep the placeholder until the picture has loaded, so its row never shrinks to 0 while decoding.
   const [shown, setShown] = useState<string>()
-  const waiting = !!sticker && (!url || shown !== url)
+  const loaded = !!url && shown === url
+  const waiting = !!sticker && !loaded
   return (
     <button
       ref={element}
@@ -102,13 +103,13 @@ export function MessageAttachment({
         <img
           src={url}
           alt={sticker ?? attachment.filename ?? t('media:imageAttachment')}
-          hidden={waiting}
+          hidden={!loaded}
           onLoad={() => setShown(url)}
         />
       )}
       {waiting ? (
         <span className={styles.stickerWaiting} role="img" aria-label={sticker} />
-      ) : image && url ? null : (
+      ) : image && loaded ? null : (
         <div className={styles.file}>
           <span>
             {image ? <ImageIcon size={20} /> : voice ? <Mic size={20} /> : <File size={20} />}
