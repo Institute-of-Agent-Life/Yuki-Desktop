@@ -174,7 +174,8 @@ export interface ShareableInstance {
   label: string | null
   driver: string | null
   device: { id: string; label: string }
-  environment: { isolation: string; dedicated?: boolean } | null
+  /** What the connector declared (isolation, evidence, dedicated, fingerprint). */
+  environment: Record<string, unknown> | null
   shareable: boolean
 }
 export interface ShareGroup {

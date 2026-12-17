@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   AgentShareCommand,
@@ -71,6 +71,17 @@ export function AgentShares({ connection }: { connection: Connection }) {
         .then(unwrap)
         .then((page) => page.requests),
   })
+  // While this page is open, each commit the server announces may be a new approval;
+  // nothing is pushed while it is closed (the page says so).
+  useEffect(
+    () =>
+      window.yuki.client.onHint((character, kind) => {
+        if (character !== id || kind !== 'refresh') return
+        for (const key of ['agent-shares', 'agent-share-requests'])
+          void query.invalidateQueries({ queryKey: [id, key] })
+      }),
+    [id, query],
+  )
   // A command whose reply never came keeps its request ID: sending the same command again
   // reads the server's receipt of the first instead of making a second.
   const requestIds = useRef(new Map<string, string>())

@@ -213,15 +213,37 @@ function apply(command: AgentShareCommand) {
   }
   return null
 }
+const hints = new Set<(character: string, kind: string, data: unknown) => void>()
 Object.assign(window, {
   __calls: calls,
+  // The grantee's run raises another approval; the server's stream says `refresh`.
+  __newApproval: () => {
+    requests = [
+      ...requests,
+      {
+        permission_id: '42',
+        grant_id: GRANT,
+        grant_label: '容器裡的 Codex',
+        grantee: '成員 B',
+        operation_id: 'op-queued',
+        tool: 'Bash',
+        request: { command: 'pytest -q' },
+        options: [{ optionId: 'once', name: 'Allow once', kind: 'allow_once' }],
+        received_at: '2026-12-17T01:07:00Z',
+      },
+    ]
+    for (const listener of hints) listener('role', 'refresh', {})
+  },
   // Someone else answered the approval first (another device, or the request ended).
   __answeredElsewhere: () => {
     requests = []
   },
   yuki: {
     client: {
-      onHint: () => () => {},
+      onHint: (listener: (character: string, kind: string, data: unknown) => void) => {
+        hints.add(listener)
+        return () => hints.delete(listener)
+      },
       read: async (_id: string, route: ApiRead) => {
         calls.reads.push(route.kind)
         if (route.kind === 'agent-shares')

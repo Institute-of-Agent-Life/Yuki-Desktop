@@ -4,7 +4,7 @@ import type { English } from '../types'
 export default {
   heading: 'Shared with group members',
   description:
-    'Share an agent instance that runs in a dedicated container or virtual machine with one member of a group. They can only delegate new work through Yuki; resource approvals, stopping and revoking stay with you.',
+    'Share an agent instance that runs in a dedicated container or virtual machine with one member of a group. They can only delegate new work through Yuki; resource approvals, stopping and revoking stay with you. Approval requests are not pushed to you: they show and update only while this page is open, and their Yuki knows it is waiting for your approval.',
   noneShareable:
     'No instance can be shared yet: only an instance its connector declares dedicated and that runs in a container or virtual machine can be shared.',
   publish: 'Publish a Share…',

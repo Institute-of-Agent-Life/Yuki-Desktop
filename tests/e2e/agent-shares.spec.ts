@@ -23,6 +23,9 @@ import { writeFile } from 'node:fs/promises'
 //     its permission ID; an approval answered elsewhere says so instead of failing silently.
 // F9  A share received from another person shows its provider, group, state and scope, with
 //     no owner controls; a share ended by an environment change shows that fact.
+// F10 (cross review) An approval raised while the page is open does not appear until the
+//     window is refocused; or the page reads the server on its own with no hint (polling).
+//     The page says approvals are not pushed while it is closed.
 interface Calls {
   reads: string[]
   commands: (Record<string, unknown> & { requestId: string; action: string })[]
@@ -219,4 +222,21 @@ test('F9 received shares show their facts without owner controls; ended shares s
   await expect(ended.getByText('共享給 成員 C，qq 群 100200，執行環境已變更')).toBeVisible()
   await expect(ended.getByRole('button')).toHaveCount(0)
   await evidence(page, 'received')
+})
+
+test('F10 a new approval appears on the server’s refresh hint, never by polling', async ({
+  page,
+}) => {
+  await open(page)
+  await expect(page.getByText('審批請求不會主動通知你', { exact: false })).toBeVisible()
+  await expect(page.locator('[data-share-request]')).toHaveCount(1)
+  const before = (await calls(page)).reads.length
+  // No hint: the page sends nothing however long it stays open.
+  await page.waitForTimeout(1500)
+  expect((await calls(page)).reads.length).toBe(before)
+  await page.evaluate(() => (window as unknown as { __newApproval(): void }).__newApproval())
+  await expect(page.locator('[data-share-request]')).toHaveCount(2)
+  await expect(page.getByText('成員 B 經「容器裡的 Codex」請求使用 Bash')).toBeVisible()
+  expect((await calls(page)).reads.slice(before)).toEqual(['agent-shares', 'agent-share-requests'])
+  await evidence(page, 'approval-pushed')
 })
