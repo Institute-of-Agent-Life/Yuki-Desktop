@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { rm, stat } from 'node:fs/promises'
 import type {
+  AgentShareCommand,
   ApiRead,
   AttachmentSource,
   ArtifactSource,
@@ -743,6 +744,38 @@ export class Connections {
       },
     )
   }
+  /** One command on a shared instance under its own request ID: the server replays the
+   * same ID as the same command, so a lost reply is asked again with it. Any person may
+   * publish their own instance or answer for it; the server checks ownership. */
+  async agentShare(id: string, command: AgentShareCommand) {
+    uuid(command.requestId)
+    const client = this.client(id)
+    await this.identify(id)
+    if (command.action === 'publish')
+      return client.post<unknown>('agent-shares', {
+        request_id: command.requestId,
+        instance_id: artifactIdentity(command.instanceId),
+        space_binding_id: uuid(command.spaceBindingId),
+        grantee_person_id: uuid(command.granteePersonId),
+        label: command.label,
+        scope: command.scope,
+      })
+    if (command.action === 'revoke')
+      return client.post<unknown>(`agent-shares/${uuid(command.grantId)}/revoke`, {
+        request_id: command.requestId,
+        stop: command.stop,
+      })
+    if (command.action === 'stop')
+      return client.post<unknown>(`agent-shares/${uuid(command.grantId)}/stop`, {
+        request_id: command.requestId,
+        ...(command.operationId ? { operation_id: command.operationId } : {}),
+      })
+    if (!/^[1-9][0-9]*$/.test(command.permissionId)) throw new ApiError('validation_error')
+    return client.post<unknown>(`agent-shares/requests/${command.permissionId}/answer`, {
+      request_id: command.requestId,
+      ...(command.response ? { response: command.response } : { option_id: command.optionId }),
+    })
+  }
   async workCommand(id: string, command: WorkCommand, question?: WorkDraftQuestion) {
     uuid(command.workId)
     const commands = this.commands(id),
@@ -1108,7 +1141,9 @@ export class Connections {
     } else if (route.kind === 'delegations') {
       if (!['active', 'ended'].includes(route.group)) throw new ApiError('validation_error')
       path = `delegations?group=${route.group}`
-    } else if (route.kind === 'artifacts') {
+    } else if (route.kind === 'agent-shares') path = 'agent-shares'
+    else if (route.kind === 'agent-share-requests') path = 'agent-shares/requests'
+    else if (route.kind === 'artifacts') {
       const params = new URLSearchParams({ kind: route.category, limit: '50' })
       if (route.cursor) params.set('cursor', route.cursor)
       path = `artifacts?${params}`
@@ -1123,6 +1158,11 @@ export class Connections {
       const meta = await this.identify(id)
       // Servers before Client API 14 keep no delegation or observation records.
       if (route.kind === 'delegations' && meta.api_revision < 14) return { delegations: [] } as T
+      // Servers before Client API 18 cannot share an instance.
+      if (route.kind === 'agent-shares' && meta.api_revision < 18)
+        return { published: [], received: [], instances: [], groups: [] } as T
+      if (route.kind === 'agent-share-requests' && meta.api_revision < 18)
+        return { requests: [] } as T
       const value = await this.client(id).get<T>(path)
       if (!['me', 'request', 'proactive-route'].includes(route.kind)) box.cache(path, value)
       if (route.kind === 'character') {
