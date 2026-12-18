@@ -54,6 +54,8 @@ test('the original computer keeps its identity as the client address moves it an
     })
     expect(pairedResponse.ok).toBe(true)
     const paired = (await pairedResponse.json()) as { device_id: string; token: string }
+    // The Connector owns this file and rewrites every field of its config on each change, so the
+    // original is written with all of them (dedicated_environment since 0.10.9, Yuki #897).
     const dataDirectory = join(rig.root, 'original-connector'),
       configPath = join(dataDirectory, 'config.json'),
       original = {
@@ -62,6 +64,7 @@ test('the original computer keeps its identity as the client address moves it an
         token: paired.token,
         instances: [],
         full_access: false,
+        dedicated_environment: false,
       }
     await mkdir(dataDirectory)
     await writeFile(configPath, JSON.stringify(original), { mode: 0o600 })

@@ -213,6 +213,16 @@ async function nav(page: Page, label: string | RegExp) {
 async function settings(page: Page, tab: string) {
   if (!(await page.locator('#settings-panel').count())) await page.keyboard.press('ControlOrMeta+,')
   await category(page, tab).click()
+  // A first release check or a background refresh can move the cards below it between shots.
+  // The bundled release also offers the guide when GitHub is offline.
+  if (tab === '連線') {
+    const update = page.locator('[data-server-update]')
+    await expect(update.getByRole('button', { name: '升級指南', exact: true })).toBeVisible()
+    await expect(update.getByRole('button', { name: '檢查更新', exact: true })).toBeEnabled()
+  }
+  // The unpaired Connector's form moves the troubleshooting card when its IPC reply arrives.
+  if (tab === '這台電腦')
+    await expect(page.getByRole('button', { name: '連接這台電腦', exact: true })).toBeVisible()
 }
 
 async function choose(app: ElectronApplication, page: Page) {
