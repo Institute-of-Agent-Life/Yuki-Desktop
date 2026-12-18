@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { Fragment, useRef, useState, type DragEvent } from 'react'
 import { Sidebar, SidebarGroup, SidebarItem } from 'meniscus-glass/react'
 import { backdropUrl, blurBackdrop, importBackdrop, keepBackdrop } from '../materials/backdrop'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -535,15 +535,15 @@ export function Settings({
               />
             )
           ) : shown === 'computer' ? (
-            <>
+            // One key for the page: siblings sharing a key leave one behind on the next page.
+            <Fragment key={connection?.characterId}>
               <AgentConnector
-                key={connection?.characterId}
                 connection={connection}
                 deviceLabel={boot.deviceLabel}
                 onUpdates={() => onCategory('updates')}
               />
-              {connection && <AgentShares key={connection.characterId} connection={connection} />}
-            </>
+              {connection && <AgentShares connection={connection} />}
+            </Fragment>
           ) : shown === 'devices' ? (
             connection && <DeviceSecurity key={connection.characterId} connection={connection} />
           ) : shown === 'connection' ? (
