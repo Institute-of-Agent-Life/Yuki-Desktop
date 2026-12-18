@@ -709,6 +709,7 @@ window.yuki = {
     linkCodeRequests: async () => ({ ok: true, value: [] }),
     verifyLinkCode: async () => ({ ok: false, code: 'fixture_only' }),
     nativeAnswer: async () => ({ ok: false, code: 'fixture_only' }),
+    agentShare: async () => ({ ok: false, code: 'fixture_only' }),
     serverInfo: async () => ({ ok: false, code: 'fixture_only' }),
     soulDocument: async () => ({ ok: false, code: 'fixture_only' }),
     soulEdit: async () => ({ ok: false, code: 'fixture_only' }),

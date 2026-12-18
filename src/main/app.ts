@@ -55,6 +55,7 @@ import type {
   WorkCommand,
   WorkDraftQuestion,
   NativeAnswer,
+  AgentShareCommand,
   ComputerCommand,
   Profile,
   SoulCommand,
@@ -1077,6 +1078,9 @@ else {
       'native-answer',
       (id: string, work: string, permission: string, answer: NativeAnswer) =>
         connections.nativeAnswer(id, work, permission, answer),
+    )
+    clientAction('agent-share', (id: string, command: AgentShareCommand) =>
+      connections.agentShare(id, command),
     )
     clientAction(
       'work-draft',

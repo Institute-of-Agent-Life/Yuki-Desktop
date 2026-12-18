@@ -757,3 +757,128 @@ it.each(['request_already_answered', 'observe_only', 'not_found'])(
     expect(posts).toBe(1)
   },
 )
+const GRANT_ID = '00000000-0000-4000-8000-0000000000c1',
+  REQUEST_ID = '00000000-0000-4000-8000-0000000000c2'
+// Shared agent instances (Client API 18). The pinned contract predates these routes, so the
+// server's replies are plain JSON here. Failure cases, written first:
+// - a server before Client API 18 is never asked and reads as having no shares or approvals;
+// - each command goes to its own route with the server's field names and its request ID;
+// - an instance ID is a UUID of any version (the server derives them as UUID5), while grant,
+//   group and person IDs stay UUID4 and a permission ID stays a positive integer;
+// - a bad ID is refused before anything is sent.
+it.each([17, 18])(
+  'reads shares and owner approvals only from a Client API 18 server (revision %s)',
+  async (revision) => {
+    const connections = setup(),
+      requested: string[] = []
+    connections.credentials.set(
+      `device/${original.characterId}/${original.personId}`,
+      'fixture-only',
+    )
+    vi.stubGlobal('fetch', async (input: string) => {
+      if (input.endsWith('/meta'))
+        return data('Envelope_Meta_', { ...meta, api_revision: revision })
+      requested.push(input.slice(`${original.baseUrl}/client/v1/`.length))
+      return Response.json({
+        data: input.endsWith('/requests') ? { requests: ['fixture'] } : { published: ['fixture'] },
+      })
+    })
+    const shares = await connections.read(original.characterId, { kind: 'agent-shares' })
+    const requests = await connections.read(original.characterId, {
+      kind: 'agent-share-requests',
+    })
+    if (revision < 18) {
+      expect(shares).toEqual({ published: [], received: [], instances: [], groups: [] })
+      expect(requests).toEqual({ requests: [] })
+      expect(requested).toEqual([])
+    } else {
+      expect(shares).toEqual({ published: ['fixture'] })
+      expect(requests).toEqual({ requests: ['fixture'] })
+      expect(requested).toEqual(['agent-shares', 'agent-shares/requests'])
+    }
+  },
+)
+it('sends each share command once to its own route under its request ID', async () => {
+  const connections = setup(),
+    posts: { path: string; body: unknown }[] = []
+  connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 18 })
+    expect(init.method).toBe('POST')
+    posts.push({
+      path: input.slice(`${original.baseUrl}/client/v1/`.length),
+      body: JSON.parse(init.body as string),
+    })
+    return Response.json({ data: { ok: true } })
+  })
+  const requestId = '00000000-0000-4000-8000-0000000000b1',
+    grantId = '00000000-0000-4000-8000-0000000000b2',
+    group = '00000000-0000-4000-8000-0000000000b3',
+    person = '00000000-0000-4000-8000-0000000000b4',
+    instance = '5a1f0000-0000-5000-8000-0000000000b5'
+  const scope = { write_paths: ['/work'], network: false, commands: [] }
+  for (const command of [
+    {
+      action: 'publish' as const,
+      instanceId: instance,
+      spaceBindingId: group,
+      granteePersonId: person,
+      label: 'Codex',
+      scope,
+    },
+    { action: 'revoke' as const, grantId, stop: true },
+    { action: 'stop' as const, grantId, operationId: 'op-1' },
+    { action: 'stop' as const, grantId },
+    { action: 'answer' as const, permissionId: '41', optionId: 'once' },
+    { action: 'answer' as const, permissionId: '42', response: { decision: 'accept' } },
+  ])
+    await connections.agentShare(original.characterId, { requestId, ...command })
+  expect(posts).toEqual([
+    {
+      path: 'agent-shares',
+      body: {
+        request_id: requestId,
+        instance_id: instance,
+        space_binding_id: group,
+        grantee_person_id: person,
+        label: 'Codex',
+        scope,
+      },
+    },
+    { path: `agent-shares/${grantId}/revoke`, body: { request_id: requestId, stop: true } },
+    {
+      path: `agent-shares/${grantId}/stop`,
+      body: { request_id: requestId, operation_id: 'op-1' },
+    },
+    { path: `agent-shares/${grantId}/stop`, body: { request_id: requestId } },
+    { path: 'agent-shares/requests/41/answer', body: { request_id: requestId, option_id: 'once' } },
+    {
+      path: 'agent-shares/requests/42/answer',
+      body: { request_id: requestId, response: { decision: 'accept' } },
+    },
+  ])
+})
+it.each([
+  ['a request ID that is not UUID4', { requestId: 'again', action: 'stop', grantId: GRANT_ID }],
+  [
+    'a grant ID that is not UUID4',
+    { requestId: REQUEST_ID, action: 'revoke', grantId: '../x', stop: false },
+  ],
+  [
+    'a permission ID that is not a positive integer',
+    { requestId: REQUEST_ID, action: 'answer', permissionId: '../41', optionId: 'once' },
+  ],
+] as const)('refuses %s before sending anything', async (_name, command) => {
+  const connections = setup()
+  let posts = 0
+  connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 18 })
+    posts++
+    return Response.json({ data: {} })
+  })
+  await expect(connections.agentShare(original.characterId, command)).rejects.toMatchObject({
+    code: expect.stringMatching(/invalid_response|validation_error/),
+  })
+  expect(posts).toBe(0)
+})

@@ -132,6 +132,93 @@ export type NativeAnswer = { requestId: string } & (
   | { response: Record<string, components['schemas']['JsonValue']>; optionId?: never }
 )
 export type ArtifactPage = components['schemas']['ArtifactPage']
+/** Sharing a dedicated agent instance with one person in one group (Client API 18). The
+ * pinned contract predates these routes, so their shapes are written here. */
+export type AgentShareState =
+  'active' | 'revoked' | 'device_revoked' | 'instance_removed' | 'environment_changed'
+export interface AgentShareScope {
+  write_paths: string[]
+  network: boolean
+  commands: string[]
+}
+interface AgentShareCommon {
+  id: string
+  label: string
+  state: AgentShareState
+  scope: AgentShareScope
+  environment: { isolation: 'container' | 'vm'; fingerprint: string }
+  group: { space_binding_id: string; platform: string | null; external_id: string | null }
+  created_at: string
+  revoked_at: string | null
+}
+/** A run on the owner's instance: its receipt only, never the brief. */
+export interface AgentShareOperation {
+  operation_id: string
+  action: string
+  created_at: string
+  pending: boolean | null
+  status: string | null
+  executed: boolean | null
+  detached: boolean
+}
+export interface PublishedAgentShare extends AgentShareCommon {
+  instance_id: string
+  grantee: { person_id: string; name: string | null }
+  operations: AgentShareOperation[]
+}
+export interface ReceivedAgentShare extends AgentShareCommon {
+  provider: string | null
+}
+export interface ShareableInstance {
+  instance_id: string
+  label: string | null
+  driver: string | null
+  device: { id: string; label: string }
+  /** What the connector declared (isolation, evidence, dedicated, fingerprint). */
+  environment: Record<string, unknown> | null
+  shareable: boolean
+}
+export interface ShareGroup {
+  space_binding_id: string
+  platform: string
+  external_id: string
+  members: { person_id: string; name: string | null }[]
+}
+export interface AgentShares {
+  published: PublishedAgentShare[]
+  received: ReceivedAgentShare[]
+  instances: ShareableInstance[]
+  groups: ShareGroup[]
+}
+/** A resource approval on the owner's shared run: only what the decision needs. */
+export interface AgentShareRequest {
+  permission_id: string
+  grant_id: string
+  grant_label: string
+  grantee: string | null
+  operation_id: string
+  tool: string | null
+  request: unknown
+  /** The native request's own options and body, as the connector sent them. */
+  options: unknown
+  received_at: string
+}
+export type AgentShareCommand = { requestId: string } & (
+  | {
+      action: 'publish'
+      instanceId: string
+      spaceBindingId: string
+      granteePersonId: string
+      label: string
+      scope: AgentShareScope
+    }
+  | { action: 'revoke'; grantId: string; stop: boolean }
+  | { action: 'stop'; grantId: string; operationId?: string }
+  | ({ action: 'answer'; permissionId: string } & (
+      | { optionId: string; response?: never }
+      | { response: Record<string, components['schemas']['JsonValue']>; optionId?: never }
+    ))
+)
 export type ComputerScreen = 'sandbox' | 'qq-view' | 'qq-control'
 export type Computer = components['schemas']['ComputerView']
 export type ComputerResult = components['schemas']['ComputerResult']
@@ -269,6 +356,7 @@ export type ApiRead =
   | { kind: 'delegations'; group: 'active' | 'ended' }
   | { kind: 'artifacts'; category: 'all' | 'image' | 'document' | 'code'; cursor?: string }
   | { kind: 'activity'; conversationId: string }
+  | { kind: 'agent-shares' | 'agent-share-requests' }
 
 export interface ConversationBridge {
   models: ModelsBridge
@@ -365,6 +453,9 @@ export interface ConversationBridge {
     permissionId: string,
     answer: NativeAnswer,
   ): Promise<ApiReply<NativeAnswerReceipt>>
+  /** Publish, revoke or stop a shared instance, or answer an approval on it (Client API 18);
+   * the same request ID is the same command. */
+  agentShare(characterId: string, command: AgentShareCommand): Promise<ApiReply<unknown>>
   workDraft(
     characterId: string,
     workId: string,

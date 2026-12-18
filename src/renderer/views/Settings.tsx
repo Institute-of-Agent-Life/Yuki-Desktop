@@ -27,6 +27,7 @@ import { EdgeFade, useScrolledUnder } from '../components/EdgeFade'
 import { ServerSettings } from './ServerSettings'
 import { DeviceSecurity } from './DeviceSecurity'
 import { AgentConnector } from './AgentConnector'
+import { AgentShares } from './AgentShares'
 import { ModelSettings, type ModelPage } from './ModelSettings'
 import { Platforms } from './Platforms'
 import { LogoutFlow } from './LogoutFlow'
@@ -534,12 +535,15 @@ export function Settings({
               />
             )
           ) : shown === 'computer' ? (
-            <AgentConnector
-              key={connection?.characterId}
-              connection={connection}
-              deviceLabel={boot.deviceLabel}
-              onUpdates={() => onCategory('updates')}
-            />
+            <>
+              <AgentConnector
+                key={connection?.characterId}
+                connection={connection}
+                deviceLabel={boot.deviceLabel}
+                onUpdates={() => onCategory('updates')}
+              />
+              {connection && <AgentShares key={connection.characterId} connection={connection} />}
+            </>
           ) : shown === 'devices' ? (
             connection && <DeviceSecurity key={connection.characterId} connection={connection} />
           ) : shown === 'connection' ? (
