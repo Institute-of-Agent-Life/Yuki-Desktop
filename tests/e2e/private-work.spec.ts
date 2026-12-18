@@ -16,21 +16,23 @@ test('a Work the Host opened for a private request stays out of the chat but in 
     const connection = await currentConnection(page)
     const box = page.getByRole('textbox', { name: `和 ${connection.name} 說點什麼`, exact: true })
     const send = page.getByRole('button', { name: '送出', exact: true })
-    const works = () =>
-      page.evaluate(async (id) => {
-        const result = await window.yuki.client.read<{ works: Work[] }>(id, {
-          kind: 'works',
-          group: 'ended',
-          origin: 'all',
-        })
-        const active = await window.yuki.client.read<{ works: Work[] }>(id, {
-          kind: 'works',
-          group: 'active',
-          origin: 'all',
-        })
-        if (!result.ok || !active.ok) throw Error('works unavailable')
-        return [...active.value.works, ...result.value.works]
-      }, connection.characterId)
+    const works = (groups: ('active' | 'ended')[] = ['active', 'ended']) =>
+      page.evaluate(
+        async ({ id, groups }) => {
+          const listed: Work[] = []
+          for (const group of groups) {
+            const result = await window.yuki.client.read<{ works: Work[] }>(id, {
+              kind: 'works',
+              group,
+              origin: 'all',
+            })
+            if (!result.ok) throw Error('works unavailable')
+            listed.push(...result.value.works)
+          }
+          return listed
+        },
+        { id: connection.characterId, groups },
+      )
 
     // The model's first call is a tool other than send, so the Host admits the Work itself.
     await fetch(`${rig.base}/__test/private-execution-scenario`, {
@@ -51,6 +53,13 @@ test('a Work the Host opened for a private request stays out of the chat but in 
     evidence.hosted = { work_id: hosted.work_id, goal: hosted.goal, admission: hosted.admission }
     // 7: no card for it in the conversation...
     await expect(page.getByRole('heading', { name: hosted.goal, exact: true })).toHaveCount(0)
+    // It ends before the next message: since Yuki #829 a direct request that arrives while it is
+    // still running is transferred to a Work of its own instead of starting the scripted one.
+    await expect
+      .poll(async () => (await works(['ended'])).some((w) => w.work_id === hosted!.work_id), {
+        timeout: 20_000,
+      })
+      .toBe(true)
 
     // ...while a Work started explicitly keeps its card.
     await fetch(`${rig.base}/__test/link-work-scenario`, {
