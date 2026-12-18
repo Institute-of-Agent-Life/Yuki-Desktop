@@ -46,9 +46,8 @@ export function modelProfileLabel(
   id: string,
 ) {
   const profile = data.document.profiles[id]!,
-    resolved = data.resolved_profiles?.[id],
-    name = String(resolved?.model ?? profile.model),
-    address = resolved?.base_url ?? profile.base_url,
+    name = String(profile.model),
+    address = profile.base_url,
     presets = data.provider_presets.filter(
       (preset) => preset.provider === profile.provider && preset.protocol === profile.protocol,
     ),
@@ -56,9 +55,7 @@ export function modelProfileLabel(
       (presets.find((preset) => preset.default_base_url === address) ?? presets[0])?.display_name ??
       profile.provider!,
     peers = Object.entries(data.document.profiles).filter(
-      ([otherId, other]) =>
-        String(data.resolved_profiles?.[otherId]?.model ?? other.model) === name &&
-        other.provider === profile.provider,
+      ([, other]) => String(other.model) === name && other.provider === profile.provider,
     ),
     detail = [provider]
   if (peers.some(([, other]) => other.protocol !== profile.protocol)) detail.push(profile.protocol!)

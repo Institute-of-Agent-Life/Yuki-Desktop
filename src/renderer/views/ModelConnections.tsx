@@ -26,8 +26,7 @@ type Bundle = Extract<ModelBundle, { valid: true }>
 
 function references(t: TFunction<['models']>, data: Bundle, id: string) {
   const document = data.document,
-    profile = document.profiles[id]!,
-    resolved = data.resolved_profiles?.[id]
+    profile = document.profiles[id]!
   const used = Object.entries(document.routes)
     .filter(([, value]) => value === id)
     .map(([task]) => modelTaskLabel(t, task))
@@ -38,8 +37,8 @@ function references(t: TFunction<['models']>, data: Bundle, id: string) {
     const connection = document[field]
     if (
       connection &&
-      connection.base_url === (resolved?.base_url ?? profile.base_url) &&
-      connection.model === (resolved?.model ?? profile.model) &&
+      connection.base_url === profile.base_url &&
+      connection.model === profile.model &&
       connection.api_key_env === profile.api_key_env
     )
       used.push(t(`models:use.${field}`))
@@ -81,9 +80,13 @@ export function ModelConnections({
   const [deleting, setDeleting] = useState<string[]>()
   const groups = new Map<string, [string, ModelProfile][]>()
   for (const entry of Object.entries(data.document.profiles)) {
-    const [id, profile] = entry,
-      address = data.resolved_profiles?.[id]?.base_url ?? profile.base_url
-    const group = JSON.stringify([profile.provider, profile.protocol, address, profile.api_key_env])
+    const [, profile] = entry
+    const group = JSON.stringify([
+      profile.provider,
+      profile.protocol,
+      profile.base_url,
+      profile.api_key_env,
+    ])
     const entries = groups.get(group) ?? []
     entries.push(entry)
     groups.set(group, entries)
@@ -134,8 +137,8 @@ export function ModelConnections({
         </SettingsRow>
       </SettingsGroup>
       {[...groups.entries()].map(([group, entries]) => {
-        const [firstId, first] = entries[0]!,
-          address = data.resolved_profiles?.[firstId]?.base_url ?? first.base_url ?? ''
+        const [, first] = entries[0]!,
+          address = first.base_url ?? ''
         const title =
           (
             data.provider_presets.find(
@@ -182,7 +185,7 @@ export function ModelConnections({
               return (
                 <SettingsRow key={id} label={label.name} description={label.detail}>
                   <ModelTest
-                    key={JSON.stringify([profile, data.resolved_profiles?.[id]])}
+                    key={JSON.stringify(profile)}
                     characterId={characterId}
                     input={{ profile_id: id }}
                     disabled={busy || pending}
@@ -346,7 +349,6 @@ export function ModelConnections({
             <ModelSchemaFields
               schema={schema}
               value={editing.profile as Record<string, unknown>}
-              effective={data.resolved_profiles?.[editing.id]}
               fields={['base_url', 'model']}
               change={(profile) => setEditing({ ...editing, profile: profile as ModelProfile })}
             />
@@ -358,7 +360,6 @@ export function ModelConnections({
               <ModelSchemaFields
                 schema={schema}
                 value={editing.profile as Record<string, unknown>}
-                effective={data.resolved_profiles?.[editing.id]}
                 fields={Object.keys(schema.properties!).filter(
                   (name) => !['base_url', 'model'].includes(name),
                 )}

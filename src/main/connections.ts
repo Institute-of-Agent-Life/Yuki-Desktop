@@ -744,9 +744,9 @@ export class Connections {
       },
     )
   }
-  /** One command on a shared instance under its own request ID: the server replays the
+  /** One command on a granted instance under its own request ID: the server replays the
    * same ID as the same command, so a lost reply is asked again with it. Any person may
-   * publish their own instance or answer for it; the server checks ownership. */
+   * grant their own instance or answer for it; the server checks ownership. */
   async agentShare(id: string, command: AgentShareCommand) {
     uuid(command.requestId)
     const client = this.client(id)
@@ -755,10 +755,10 @@ export class Connections {
       return client.post<unknown>('agent-shares', {
         request_id: command.requestId,
         instance_id: artifactIdentity(command.instanceId),
-        space_binding_id: uuid(command.spaceBindingId),
-        grantee_person_id: uuid(command.granteePersonId),
+        // The person may be typed by hand; it goes in the body, and the server answers a
+        // malformed one with validation_error.
+        grantee_person_id: command.granteePersonId,
         label: command.label,
-        scope: command.scope,
       })
     if (command.action === 'revoke')
       return client.post<unknown>(`agent-shares/${uuid(command.grantId)}/revoke`, {
@@ -1158,10 +1158,11 @@ export class Connections {
       const meta = await this.identify(id)
       // Servers before Client API 14 keep no delegation or observation records.
       if (route.kind === 'delegations' && meta.api_revision < 14) return { delegations: [] } as T
-      // Servers before Client API 18 cannot share an instance.
-      if (route.kind === 'agent-shares' && meta.api_revision < 18)
-        return { published: [], received: [], instances: [], groups: [] } as T
-      if (route.kind === 'agent-share-requests' && meta.api_revision < 18)
+      // Servers before Client API 19 cannot grant an instance to a person (18 shared it in a
+      // group under a scope, a shape this app no longer reads).
+      if (route.kind === 'agent-shares' && meta.api_revision < 19)
+        return { published: [], received: [], instances: [], candidates: [] } as T
+      if (route.kind === 'agent-share-requests' && meta.api_revision < 19)
         return { requests: [] } as T
       const value = await this.client(id).get<T>(path)
       if (!['me', 'request', 'proactive-route'].includes(route.kind)) box.cache(path, value)

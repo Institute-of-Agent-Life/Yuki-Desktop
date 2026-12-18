@@ -38,7 +38,7 @@ const problemMessage = (t: T, code: string) =>
   Object.hasOwn(source.problem, code)
     ? t(`connector:problem.${code as keyof typeof source.problem}`)
     : undefined
-const driverName = (driver: string) =>
+export const driverName = (driver: string) =>
   driver === 'codex'
     ? 'Codex'
     : driver === 'claude'

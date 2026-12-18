@@ -4,10 +4,8 @@ import type {
   AgentShareCommand,
   AgentShareRequest,
   AgentShares as Overview,
-  AgentShareScope,
   Connection,
   PublishedAgentShare,
-  ShareGroup,
 } from '../../shared/api'
 import {
   Banner,
@@ -18,14 +16,13 @@ import {
   SettingsRow,
   Sheet,
   StatusPill,
-  TextArea,
   TextField,
-  Toggle,
   type Status,
 } from '../components/Controls'
 import { ClientProblem, problemText, unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
 import { useDisplayTime } from '../state/time'
+import { driverName } from './AgentConnector'
 import { NativeRequest } from './NativeRequest'
 import styles from './Settings.module.css'
 import worksStyles from './Works.module.css'
@@ -37,22 +34,39 @@ type Unsent = AgentShareCommand extends infer C
     : never
   : never
 type Feedback = { status: Status; text: string }
+type Instance = Overview['instances'][number]
+type Run = PublishedAgentShare['operations'][number]
+
+/** The picker's choice of someone outside the server's candidates, named by Person ID. */
+const OTHER = 'other'
+/** What a grantee can do with the owner's agent, in the order the confirmation lists it. */
+const RISKS = [
+  'account',
+  'files',
+  'accounts',
+  'usage',
+  'workingDirectory',
+  'revoke',
+  'injection',
+] as const
 
 const stateStatus = (state: PublishedAgentShare['state']): Status =>
   state === 'active' ? 'done' : 'offline'
 /** A run the owner can still stop: not detached and not known to have ended. */
-const stoppable = (run: PublishedAgentShare['operations'][number]) =>
-  !run.detached && run.pending !== false
-const lines = (text: string) =>
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+const stoppable = (run: Run) => !run.detached && run.pending !== false
+const latest = (runs: Run[]) =>
+  runs.reduce<Run | undefined>(
+    (last, run) => (!last || run.created_at > last.created_at ? run : last),
+    undefined,
+  )
+const instanceName = (instance: Instance) =>
+  `${instance.label ?? instance.instance_id} · ${instance.device.label}`
 
 /**
- * Settings → This Computer: the person's shares of dedicated agent instances (Client API 18).
- * The server decides ownership, isolation and membership; this only shows its facts and sends
- * each command once under one request ID.
+ * Settings → This Computer: letting another person use one of my agent instances, and those
+ * others let me use (Client API 19). Any configured instance can be granted to any person; the
+ * server decides ownership and who exists. This only shows its facts, confirms the risks before
+ * a grant and sends each command once under one request ID.
  */
 export function AgentShares({ connection }: { connection: Connection }) {
   const id = connection.characterId
@@ -88,16 +102,14 @@ export function AgentShares({ connection }: { connection: Connection }) {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<Feedback>()
   const [publishing, setPublishing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [revoking, setRevoking] = useState<PublishedAgentShare>()
   const [stopToo, setStopToo] = useState(false)
   const publishForm = useId()
   const [instanceId, setInstanceId] = useState('')
-  const [groupId, setGroupId] = useState('')
-  const [memberId, setMemberId] = useState('')
+  const [person, setPerson] = useState('')
+  const [typedPerson, setTypedPerson] = useState('')
   const [label, setLabel] = useState('')
-  const [writePaths, setWritePaths] = useState('')
-  const [network, setNetwork] = useState(false)
-  const [commands, setCommands] = useState('')
 
   async function send(command: Unsent, done: string) {
     const key = JSON.stringify(command)
@@ -122,7 +134,9 @@ export function AgentShares({ connection }: { connection: Connection }) {
           ? t('agentShares:unconfirmed')
           : code === 'request_already_answered'
             ? t('agentShares:answeredElsewhere')
-            : problemText(code),
+            : command.action === 'publish' && code === 'not_found'
+              ? t('agentShares:publishNotFound')
+              : problemText(code),
       })
       return false
     } finally {
@@ -135,33 +149,22 @@ export function AgentShares({ connection }: { connection: Connection }) {
   const data = overview.data
   if (!data) return null
   const pending = requests.data ?? []
-  const shareable = data.instances.filter((instance) => instance.shareable)
   if (!data.published.length && !data.received.length && !data.instances.length) return null
-  const groupName = (group: { platform: string | null; external_id: string | null }) =>
-    group.platform && group.external_id
-      ? t('agentShares:group', { platform: group.platform, id: group.external_id })
-      : t('agentShares:unknownGroup')
-  const chosenGroup: ShareGroup | undefined = data.groups.find(
-    (group) => group.space_binding_id === groupId,
-  )
-  const members = (chosenGroup?.members ?? []).filter(
-    (member) => member.person_id !== connection.personId,
-  )
-  const scope = (value: AgentShareScope) => (
-    <>
-      <span>
-        {value.write_paths.length
-          ? t('agentShares:scopeWrite', { paths: value.write_paths.join(', ') })
-          : t('agentShares:scopeWriteNone')}
-      </span>
-      <span>{value.network ? t('agentShares:networkOn') : t('agentShares:networkOff')}</span>
-      <span>
-        {value.commands.length
-          ? t('agentShares:scopeCommands', { commands: value.commands.join(', ') })
-          : t('agentShares:scopeCommandsNone')}
-      </span>
-    </>
-  )
+  const chosen = data.instances.find((instance) => instance.instance_id === instanceId)
+  const grantee = person === OTHER ? typedPerson.trim() : person
+  const granteeName =
+    person === OTHER
+      ? grantee
+      : (data.candidates.find((candidate) => candidate.person_id === grantee)?.name ?? grantee)
+  const ready = !!chosen && !!grantee && !!label.trim()
+  const grantedInstance = (share: PublishedAgentShare) => {
+    const instance = data.instances.find((item) => item.instance_id === share.instance_id)
+    return instance
+      ? instanceName(instance)
+      : share.driver
+        ? driverName(share.driver)
+        : share.instance_id
+  }
 
   return (
     <>
@@ -218,89 +221,18 @@ export function AgentShares({ connection }: { connection: Connection }) {
             />
           </div>
         ))}
-        {data.published.map((share) => {
-          const running = share.operations.filter(stoppable)
-          return (
-            <SettingsRow
-              key={share.id}
-              data-share={share.id}
-              label={share.label}
-              description={
-                <span className={styles.shareFacts}>
-                  <span>
-                    {t('agentShares:publishedRow', {
-                      grantee: share.grantee.name ?? t('agentShares:unknownPerson'),
-                      group: groupName(share.group),
-                      state: t(`agentShares:state.${share.state}`),
-                    })}
-                  </span>
-                  {scope(share.scope)}
-                  {!!share.operations.length && (
-                    <span>{t('agentShares:runs', { count: share.operations.length })}</span>
-                  )}
-                  {share.operations.map((run) =>
-                    stoppable(run) ? (
-                      <span key={run.operation_id} className={styles.shareRun}>
-                        {t('agentShares:runAt', { time: date(run.created_at) })}{' '}
-                        <Button
-                          disabled={busy}
-                          aria-label={t('agentShares:stopName', { time: date(run.created_at) })}
-                          onClick={() =>
-                            void send(
-                              { action: 'stop', grantId: share.id, operationId: run.operation_id },
-                              t('agentShares:stopped'),
-                            )
-                          }
-                        >
-                          {t('agentShares:stop')}
-                        </Button>
-                      </span>
-                    ) : null,
-                  )}
-                </span>
-              }
-            >
-              <StatusPill status={stateStatus(share.state)}>
-                {t(`agentShares:state.${share.state}`)}
-              </StatusPill>
-              {running.length > 1 && (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    void send({ action: 'stop', grantId: share.id }, t('agentShares:stopped'))
-                  }
-                >
-                  {t('agentShares:stopAll')}
-                </Button>
-              )}
-              {share.state === 'active' && (
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    setStopToo(false)
-                    setRevoking(share)
-                  }}
-                >
-                  {t('agentShares:revoke')}
-                </Button>
-              )}
-            </SettingsRow>
-          )
-        })}
         <SettingsRow
           label={t('agentShares:publishTitle')}
-          description={shareable.length ? undefined : t('agentShares:noneShareable')}
+          description={data.instances.length ? undefined : t('agentShares:noInstances')}
         >
           <Button
-            disabled={busy || !shareable.length}
+            disabled={busy || !data.instances.length}
             onClick={() => {
               setInstanceId('')
-              setGroupId('')
-              setMemberId('')
+              setPerson('')
+              setTypedPerson('')
               setLabel('')
-              setWritePaths('')
-              setNetwork(false)
-              setCommands('')
+              setConfirming(false)
               setFeedback(undefined)
               setPublishing(true)
             }}
@@ -309,6 +241,88 @@ export function AgentShares({ connection }: { connection: Connection }) {
           </Button>
         </SettingsRow>
       </SettingsGroup>
+      {!!data.published.length && (
+        <SettingsGroup data-frost-children heading={t('agentShares:publishedHeading')}>
+          {data.published.map((share) => {
+            const running = share.operations.filter(stoppable)
+            const last = latest(share.operations)
+            return (
+              <SettingsRow
+                key={share.id}
+                data-share={share.id}
+                label={share.label}
+                description={
+                  <span className={styles.shareFacts}>
+                    <span>
+                      {t('agentShares:publishedRow', {
+                        grantee: share.grantee.name ?? t('agentShares:unknownPerson'),
+                        state: t(`agentShares:state.${share.state}`),
+                      })}
+                    </span>
+                    <span>{t('agentShares:instance', { name: grantedInstance(share) })}</span>
+                    <span>
+                      {last
+                        ? t('agentShares:lastRun', { time: date(last.created_at) })
+                        : t('agentShares:noRuns')}
+                    </span>
+                    {!!share.operations.length && (
+                      <span>{t('agentShares:runs', { count: share.operations.length })}</span>
+                    )}
+                    {share.operations.map((run) =>
+                      stoppable(run) ? (
+                        <span key={run.operation_id} className={styles.shareRun}>
+                          {t('agentShares:runAt', { time: date(run.created_at) })}{' '}
+                          <Button
+                            disabled={busy}
+                            aria-label={t('agentShares:stopName', { time: date(run.created_at) })}
+                            onClick={() =>
+                              void send(
+                                {
+                                  action: 'stop',
+                                  grantId: share.id,
+                                  operationId: run.operation_id,
+                                },
+                                t('agentShares:stopped'),
+                              )
+                            }
+                          >
+                            {t('agentShares:stop')}
+                          </Button>
+                        </span>
+                      ) : null,
+                    )}
+                  </span>
+                }
+              >
+                <StatusPill status={stateStatus(share.state)}>
+                  {t(`agentShares:state.${share.state}`)}
+                </StatusPill>
+                {running.length > 1 && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void send({ action: 'stop', grantId: share.id }, t('agentShares:stopped'))
+                    }
+                  >
+                    {t('agentShares:stopAll')}
+                  </Button>
+                )}
+                {share.state === 'active' && (
+                  <Button
+                    disabled={busy}
+                    onClick={() => {
+                      setStopToo(false)
+                      setRevoking(share)
+                    }}
+                  >
+                    {t('agentShares:revoke')}
+                  </Button>
+                )}
+              </SettingsRow>
+            )
+          })}
+        </SettingsGroup>
+      )}
       {!!data.received.length && (
         <SettingsGroup data-frost-children heading={t('agentShares:receivedHeading')}>
           {data.received.map((share) => (
@@ -321,11 +335,10 @@ export function AgentShares({ connection }: { connection: Connection }) {
                   <span>
                     {t('agentShares:receivedRow', {
                       provider: share.provider ?? t('agentShares:unknownPerson'),
-                      group: groupName(share.group),
                       state: t(`agentShares:state.${share.state}`),
                     })}
                   </span>
-                  {scope(share.scope)}
+                  {share.driver && <span>{driverName(share.driver)}</span>}
                 </span>
               }
             >
@@ -337,143 +350,142 @@ export function AgentShares({ connection }: { connection: Connection }) {
         </SettingsGroup>
       )}
       <Sheet
-        title={t('agentShares:publishTitle')}
+        title={
+          confirming && chosen
+            ? t('agentShares:confirmTitle', {
+                person: granteeName,
+                instance: chosen.label ?? chosen.instance_id,
+              })
+            : t('agentShares:publishTitle')
+        }
         width={560}
         open={publishing}
         onClose={() => {
           if (!busy) setPublishing(false)
         }}
         actions={
-          <>
-            <Button disabled={busy} onClick={() => setPublishing(false)}>
-              {t('common:action.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              form={publishForm}
-              variant="primary"
-              loading={busy}
-              disabled={!instanceId || !groupId || !memberId || !label.trim()}
-            >
-              {t('agentShares:publishAction')}
-            </Button>
-          </>
+          confirming ? (
+            <>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  setFeedback(undefined)
+                  setConfirming(false)
+                }}
+              >
+                {t('agentShares:back')}
+              </Button>
+              <Button
+                variant="primary"
+                loading={busy}
+                onClick={() =>
+                  void send(
+                    {
+                      action: 'publish',
+                      instanceId,
+                      granteePersonId: grantee,
+                      label: label.trim(),
+                    },
+                    t('agentShares:published'),
+                  ).then((sent) => {
+                    if (sent) setPublishing(false)
+                  })
+                }
+              >
+                {t('agentShares:publishAction')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button onClick={() => setPublishing(false)}>{t('common:action.cancel')}</Button>
+              <Button type="submit" form={publishForm} variant="primary" disabled={!ready}>
+                {t('agentShares:continue')}
+              </Button>
+            </>
+          )
         }
       >
-        <form
-          id={publishForm}
-          onSubmit={(event) => {
-            event.preventDefault()
-            void send(
-              {
-                action: 'publish',
-                instanceId,
-                spaceBindingId: groupId,
-                granteePersonId: memberId,
-                label: label.trim(),
-                scope: { write_paths: lines(writePaths), network, commands: lines(commands) },
-              },
-              t('agentShares:published'),
-            ).then((sent) => {
-              if (sent) setPublishing(false)
-            })
-          }}
-        >
-          {feedback && feedback.status !== 'done' && (
-            <Banner status={feedback.status}>{feedback.text}</Banner>
-          )}
-          <SettingsGroup data-frost-children>
-            <SettingsRow label={t('agentShares:field.instance')}>
-              <Select
-                aria-label={t('agentShares:field.instance')}
-                value={instanceId}
-                onChange={(event) => {
-                  setInstanceId(event.target.value)
-                  const chosen = data.instances.find(
-                    (instance) => instance.instance_id === event.target.value,
-                  )
-                  if (!label.trim() && chosen?.label) setLabel(chosen.label)
-                }}
-              >
-                <option value="">{t('agentShares:choose')}</option>
-                {data.instances.map((instance) => (
-                  <option
-                    key={instance.instance_id}
-                    value={instance.instance_id}
-                    disabled={!instance.shareable}
-                  >
-                    {instance.shareable
-                      ? `${instance.label ?? instance.instance_id} · ${instance.device.label}`
-                      : t('agentShares:notShareable', {
-                          name: instance.label ?? instance.instance_id,
-                        })}
-                  </option>
-                ))}
-              </Select>
-            </SettingsRow>
-            <SettingsRow label={t('agentShares:field.group')}>
-              <Select
-                aria-label={t('agentShares:field.group')}
-                value={groupId}
-                onChange={(event) => {
-                  setGroupId(event.target.value)
-                  setMemberId('')
-                }}
-              >
-                <option value="">{t('agentShares:choose')}</option>
-                {data.groups.map((group) => (
-                  <option key={group.space_binding_id} value={group.space_binding_id}>
-                    {groupName(group)}
-                  </option>
-                ))}
-              </Select>
-            </SettingsRow>
-            <SettingsRow label={t('agentShares:field.member')}>
-              <Select
-                aria-label={t('agentShares:field.member')}
-                value={memberId}
-                disabled={!chosenGroup}
-                onChange={(event) => setMemberId(event.target.value)}
-              >
-                <option value="">{t('agentShares:choose')}</option>
-                {members.map((member) => (
-                  <option key={member.person_id} value={member.person_id}>
-                    {member.name ?? member.person_id}
-                  </option>
-                ))}
-              </Select>
-            </SettingsRow>
-            <SettingsRow label={t('agentShares:field.label')}>
-              <TextField
-                aria-label={t('agentShares:field.label')}
-                value={label}
-                maxLength={128}
-                onChange={(event) => setLabel(event.target.value)}
-              />
-            </SettingsRow>
-            <SettingsRow label={t('agentShares:field.writePaths')}>
-              <TextArea
-                aria-label={t('agentShares:field.writePaths')}
-                value={writePaths}
-                onChange={(event) => setWritePaths(event.target.value)}
-              />
-            </SettingsRow>
-            <SettingsRow label={t('agentShares:field.network')}>
-              <Toggle
-                label={t('agentShares:field.network')}
-                checked={network}
-                onChange={setNetwork}
-              />
-            </SettingsRow>
-            <SettingsRow label={t('agentShares:field.commands')}>
-              <TextArea
-                aria-label={t('agentShares:field.commands')}
-                value={commands}
-                onChange={(event) => setCommands(event.target.value)}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-        </form>
+        {feedback && feedback.status !== 'done' && (
+          <Banner status={feedback.status}>{feedback.text}</Banner>
+        )}
+        {confirming ? (
+          <div className={styles.grantRisks}>
+            <p>{t('agentShares:confirmLead', { person: granteeName })}</p>
+            <ul>
+              {RISKS.map((risk) => (
+                <li key={risk}>{t(`agentShares:risk.${risk}`)}</li>
+              ))}
+            </ul>
+            <p className={styles.notice}>{t('agentShares:notProvided')}</p>
+            <p className={styles.notice}>{t('agentShares:approvals')}</p>
+            <p className={styles.notice}>{t('agentShares:mitigations')}</p>
+          </div>
+        ) : (
+          <form
+            id={publishForm}
+            onSubmit={(event) => {
+              event.preventDefault()
+              setFeedback(undefined)
+              setConfirming(true)
+            }}
+          >
+            <SettingsGroup data-frost-children>
+              <SettingsRow label={t('agentShares:field.instance')}>
+                <Select
+                  aria-label={t('agentShares:field.instance')}
+                  value={instanceId}
+                  onChange={(event) => {
+                    setInstanceId(event.target.value)
+                    const picked = data.instances.find(
+                      (instance) => instance.instance_id === event.target.value,
+                    )
+                    if (!label.trim() && picked?.label) setLabel(picked.label)
+                  }}
+                >
+                  <option value="">{t('agentShares:choose')}</option>
+                  {data.instances.map((instance) => (
+                    <option key={instance.instance_id} value={instance.instance_id}>
+                      {instanceName(instance)}
+                    </option>
+                  ))}
+                </Select>
+              </SettingsRow>
+              <SettingsRow label={t('agentShares:field.person')}>
+                <Select
+                  aria-label={t('agentShares:field.person')}
+                  value={person}
+                  onChange={(event) => setPerson(event.target.value)}
+                >
+                  <option value="">{t('agentShares:choose')}</option>
+                  {data.candidates.map((candidate) => (
+                    <option key={candidate.person_id} value={candidate.person_id}>
+                      {candidate.name ?? candidate.person_id}
+                    </option>
+                  ))}
+                  <option value={OTHER}>{t('agentShares:otherPerson')}</option>
+                </Select>
+              </SettingsRow>
+              {person === OTHER && (
+                <SettingsRow label={t('agentShares:field.personId')}>
+                  <TextField
+                    aria-label={t('agentShares:field.personId')}
+                    value={typedPerson}
+                    spellCheck={false}
+                    onChange={(event) => setTypedPerson(event.target.value)}
+                  />
+                </SettingsRow>
+              )}
+              <SettingsRow label={t('agentShares:field.label')}>
+                <TextField
+                  aria-label={t('agentShares:field.label')}
+                  value={label}
+                  maxLength={128}
+                  onChange={(event) => setLabel(event.target.value)}
+                />
+              </SettingsRow>
+            </SettingsGroup>
+          </form>
+        )}
       </Sheet>
       <Sheet
         title={t('agentShares:revokeTitle', { name: revoking?.label ?? '' })}

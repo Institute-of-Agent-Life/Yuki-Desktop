@@ -1,4 +1,4 @@
-// Shared agent instances (Client API 18) as the server projects them, behind the real
+// Agents granted to other people (Client API 19) as the server projects them, behind the real
 // Settings view. The bridge here is the server: it keeps the grants, applies each command
 // once per request ID and records what the view sent, for the spec to read.
 import { createRoot } from 'react-dom/client'
@@ -16,37 +16,53 @@ import '../../src/renderer/tokens.css'
 import '../../src/renderer/materials/materials.css'
 
 const params = new URLSearchParams(location.search)
-// `revision=17`: a server before sharing; `none=1`: a person with no instance or grant;
-// `host=1`: only instances on the owner's own computer (isolation none);
-// `refuse=<code>`: the server refuses the first publish; `lost=1`: the first reply of each
-// command is lost after the server applied it.
-const revision = Number(params.get('revision') ?? 18)
+// `revision=18`: a server whose shares were bound to groups and scopes, which the app reads as
+// none; `none=1`: a person with no instance or grant; `refuse=<code>`: the server refuses the
+// first grant; `lost=1`: the first reply of each command is lost after the server applied it;
+// `legacy=1`: the projections also carry the fields revision 18 had (group, scope, environment,
+// shareable, groups), which the view must not show.
+const revision = Number(params.get('revision') ?? 19)
 const refuse = params.get('refuse')
 const lost = params.has('lost')
+const empty = { published: [], received: [], instances: [], candidates: [] }
 
 const A = 'a0000000-0000-4000-8000-00000000000a'
 const B = 'b0000000-0000-4000-8000-00000000000b'
 const C = 'c0000000-0000-4000-8000-00000000000c'
-const G = '90000000-0000-4000-8000-000000000001'
 const GRANT = 'e0000000-0000-4000-8000-000000000001'
 const ENDED = 'e0000000-0000-4000-8000-000000000002'
-const dedicated = { isolation: 'container' as const, fingerprint: 'f'.repeat(64) }
-const group = { space_binding_id: G, platform: 'qq', external_id: '100200' }
-const scope = { write_paths: ['/work'], network: false, commands: ['pytest'] }
+const CODEX = '5a1f0000-0000-5000-8000-000000000001'
+const CLAUDE = '5a1f0000-0000-5000-8000-000000000003'
+const names: Record<string, string> = { [A]: '機主 A', [B]: '成員 B', [C]: '成員 C' }
+const legacy = params.has('legacy')
+  ? {
+      scope: { write_paths: ['/legacy-path'], network: true, commands: ['legacy-command'] },
+      environment: { isolation: 'container', fingerprint: 'f'.repeat(64) },
+      group: { space_binding_id: 'g', platform: 'qq', external_id: '100200' },
+    }
+  : {}
 
 const published: PublishedAgentShare[] = [
   {
+    ...legacy,
     id: GRANT,
-    label: '容器裡的 Codex',
+    label: '給 B 的 Codex',
+    driver: 'codex',
     state: 'active',
-    scope,
-    environment: dedicated,
-    group,
     created_at: '2026-12-17T01:00:00Z',
     revoked_at: null,
-    instance_id: '5a1f0000-0000-5000-8000-000000000001',
+    instance_id: CODEX,
     grantee: { person_id: B, name: '成員 B' },
     operations: [
+      {
+        operation_id: 'op-ended',
+        action: 'prompt',
+        created_at: '2026-12-17T01:00:30Z',
+        pending: false,
+        status: 'completed',
+        executed: true,
+        detached: false,
+      },
       {
         operation_id: 'op-running',
         action: 'prompt',
@@ -65,24 +81,14 @@ const published: PublishedAgentShare[] = [
         executed: null,
         detached: false,
       },
-      {
-        operation_id: 'op-ended',
-        action: 'prompt',
-        created_at: '2026-12-17T01:00:30Z',
-        pending: false,
-        status: 'completed',
-        executed: true,
-        detached: false,
-      },
     ],
   },
   {
+    ...legacy,
     id: ENDED,
-    label: '舊的共享',
-    state: 'environment_changed',
-    scope,
-    environment: dedicated,
-    group,
+    label: '舊的授權',
+    driver: 'claude',
+    state: 'instance_removed',
     created_at: '2026-12-16T01:00:00Z',
     revoked_at: null,
     instance_id: '5a1f0000-0000-5000-8000-000000000002',
@@ -91,51 +97,42 @@ const published: PublishedAgentShare[] = [
   },
 ]
 const overview: Overview = params.has('none')
-  ? { published: [], received: [], instances: [], groups: [] }
+  ? structuredClone(empty)
   : {
-      published: params.has('host') ? [] : published,
-      received: params.has('host')
-        ? []
-        : [
-            {
-              id: 'e0000000-0000-4000-8000-000000000003',
-              label: 'C 的測試機',
-              state: 'active',
-              scope: { write_paths: [], network: true, commands: [] },
-              environment: { isolation: 'vm', fingerprint: 'e'.repeat(64) },
-              group,
-              created_at: '2026-12-17T02:00:00Z',
-              revoked_at: null,
-              provider: '成員 C',
-            },
-          ],
-      instances: [
+      ...(legacy.group ? { groups: [{ ...legacy.group, members: [] }] } : {}),
+      published,
+      received: [
         {
-          instance_id: '5a1f0000-0000-5000-8000-000000000001',
-          label: '容器裡的 Codex',
-          driver: 'codex',
-          device: { id: 'device-1', label: '共享容器' },
-          environment: { isolation: 'container', dedicated: true },
-          shareable: !params.has('host'),
-        },
-        {
-          instance_id: '5a1f0000-0000-5000-8000-000000000003',
-          label: '本機 Claude Code',
+          ...legacy,
+          id: 'e0000000-0000-4000-8000-000000000003',
+          label: 'C 的 Claude Code',
           driver: 'claude',
-          device: { id: 'device-2', label: 'A 的 MacBook' },
-          environment: { isolation: 'none', dedicated: false },
-          shareable: false,
+          state: 'active',
+          created_at: '2026-12-17T02:00:00Z',
+          revoked_at: null,
+          provider: '成員 C',
         },
       ],
-      groups: [
+      // Both run on the owner's own computer: before revision 19 neither could be shared.
+      instances: [
         {
-          ...group,
-          members: [
-            { person_id: A, name: '機主 A' },
-            { person_id: B, name: '成員 B' },
-            { person_id: C, name: '成員 C' },
-          ],
+          ...(legacy.environment ? { environment: { isolation: 'none' }, shareable: false } : {}),
+          instance_id: CODEX,
+          label: '本機 Codex',
+          driver: 'codex',
+          device: { id: 'device-1', label: 'A 的 MacBook' },
         },
+        {
+          instance_id: CLAUDE,
+          label: '本機 Claude Code',
+          driver: 'claude',
+          device: { id: 'device-1', label: 'A 的 MacBook' },
+        },
+      ],
+      // The server lists people seen in the owner's groups, never the owner.
+      candidates: [
+        { person_id: B, name: '成員 B' },
+        { person_id: C, name: '成員 C' },
       ],
     }
 let requests: AgentShareRequest[] = params.has('none')
@@ -144,11 +141,11 @@ let requests: AgentShareRequest[] = params.has('none')
       {
         permission_id: '41',
         grant_id: GRANT,
-        grant_label: '容器裡的 Codex',
+        grant_label: '給 B 的 Codex',
         grantee: '成員 B',
         operation_id: 'op-running',
         tool: 'edit',
-        request: { message: '修改 /work/app.py' },
+        request: { message: '修改 app.py' },
         options: [
           { optionId: 'once', name: 'Allow once', kind: 'allow_once' },
           { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
@@ -194,19 +191,18 @@ function apply(command: AgentShareCommand) {
       return { ok: false, code: 'request_already_answered' } as const
     requests = requests.filter((item) => item.permission_id !== command.permissionId)
   } else {
-    overview.published.push({
+    const instance = overview.instances.find((item) => item.instance_id === command.instanceId)!
+    overview.published.unshift({
       id: 'e0000000-0000-4000-8000-000000000009',
       label: command.label,
+      driver: instance.driver,
       state: 'active',
-      scope: command.scope,
-      environment: dedicated,
-      group,
       created_at: '2026-12-17T04:00:00Z',
       revoked_at: null,
       instance_id: command.instanceId,
       grantee: {
         person_id: command.granteePersonId,
-        name: command.granteePersonId === B ? '成員 B' : '成員 C',
+        name: names[command.granteePersonId] ?? null,
       },
       operations: [],
     })
@@ -223,7 +219,7 @@ Object.assign(window, {
       {
         permission_id: '42',
         grant_id: GRANT,
-        grant_label: '容器裡的 Codex',
+        grant_label: '給 B 的 Codex',
         grantee: '成員 B',
         operation_id: 'op-queued',
         tool: 'Bash',
@@ -246,16 +242,11 @@ Object.assign(window, {
       },
       read: async (_id: string, route: ApiRead) => {
         calls.reads.push(route.kind)
+        // As the main process answers for a server before Client API 19 (unit-tested there).
         if (route.kind === 'agent-shares')
-          return {
-            ok: true,
-            value:
-              revision < 18
-                ? { published: [], received: [], instances: [], groups: [] }
-                : structuredClone(overview),
-          }
+          return { ok: true, value: revision < 19 ? empty : structuredClone(overview) }
         if (route.kind === 'agent-share-requests')
-          return { ok: true, value: { requests: revision < 18 ? [] : structuredClone(requests) } }
+          return { ok: true, value: { requests: revision < 19 ? [] : structuredClone(requests) } }
         throw Error(`unexpected route ${route.kind}`)
       },
       agentShare: async (_id: string, command: AgentShareCommand) => {

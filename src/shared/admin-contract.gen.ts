@@ -1214,10 +1214,6 @@ export interface components {
             } | null;
             /** Provider Presets */
             provider_presets: components["schemas"]["ProviderPresetView"][];
-            /** Resolved Profiles */
-            resolved_profiles?: {
-                [key: string]: components["schemas"]["ResolvedModelProfile"];
-            } | null;
             /** Revision */
             revision: number;
             /** Saved Api Key Profiles */
@@ -1844,14 +1840,6 @@ export interface components {
              */
             request_id: string;
         };
-        /** ResolvedModelProfile */
-        ResolvedModelProfile: {
-            /** Base Url */
-            base_url: string;
-            /** Model */
-            model: string;
-            reasoning_effort: components["schemas"]["ReasoningEffort"] | null;
-        };
         /** SavedModelConnection */
         SavedModelConnection: {
             /** Profile Id */
@@ -2024,10 +2012,6 @@ export interface components {
             };
             /** Provider Presets */
             provider_presets: components["schemas"]["ProviderPresetView"][];
-            /** Resolved Profiles */
-            resolved_profiles?: {
-                [key: string]: components["schemas"]["ResolvedModelProfile"];
-            } | null;
             /** Revision */
             revision: number;
             /** Saved Api Key Profiles */
