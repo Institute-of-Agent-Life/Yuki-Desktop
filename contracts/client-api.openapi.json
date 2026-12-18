@@ -12052,23 +12052,6 @@
         "operationId": "stream_client_v1_stream_get",
         "parameters": [
           {
-            "in": "query",
-            "name": "works",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "const": "active",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Works"
-            }
-          },
-          {
             "in": "header",
             "name": "authorization",
             "required": false,

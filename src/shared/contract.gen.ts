@@ -5509,9 +5509,7 @@ export interface operations {
     };
     stream_client_v1_stream_get: {
         parameters: {
-            query?: {
-                works?: "active" | null;
-            };
+            query?: never;
             header?: {
                 authorization?: string | null;
                 "x-yuki-entry"?: string | null;
