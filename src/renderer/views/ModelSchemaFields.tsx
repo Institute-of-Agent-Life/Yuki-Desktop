@@ -168,14 +168,12 @@ export function ModelSchemaFields({
   value,
   change,
   fields = Object.keys(schema.properties!),
-  effective,
 }: {
   schema: JsonSchema
   root?: JsonSchema
   value: Record<string, unknown>
   change(value: Record<string, unknown>): void
   fields?: string[]
-  effective?: Record<string, unknown>
 }) {
   return (
     <div className={styles.formFields}>
@@ -187,9 +185,7 @@ export function ModelSchemaFields({
             name={name}
             source={schema.properties![name]!}
             root={root}
-            value={
-              effective && name in effective && value[`${name}_env`] ? effective[name] : value[name]
-            }
+            value={value[name]}
             required={schema.required?.includes(name) === true}
             change={(next) => {
               const updated = { ...value, [name]: next }

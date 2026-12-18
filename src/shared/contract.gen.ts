@@ -242,6 +242,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client/v1/agent-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shares Overview */
+        get: operations["shares_overview_client_v1_agent_shares_get"];
+        put?: never;
+        /** Share Publish */
+        post: operations["share_publish_client_v1_agent_shares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/v1/agent-shares/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Share Requests */
+        get: operations["share_requests_client_v1_agent_shares_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/v1/agent-shares/requests/{permission_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share Answer */
+        post: operations["share_answer_client_v1_agent_shares_requests__permission_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/v1/agent-shares/{identity}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share Revoke */
+        post: operations["share_revoke_client_v1_agent_shares__identity__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/v1/agent-shares/{identity}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Share Stop */
+        post: operations["share_stop_client_v1_agent_shares__identity__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client/v1/artifacts": {
         parameters: {
             query?: never;
@@ -977,6 +1063,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client/v1/works/{identity}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Work Move */
+        post: operations["work_move_client_v1_works__identity__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client/v1/works/{identity}/native-requests/{permission_id}/answer": {
         parameters: {
             query?: never;
@@ -1045,6 +1148,148 @@ export interface components {
             origin: string;
             /** Started At */
             started_at: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AgentShareAnswerReceipt */
+        AgentShareAnswerReceipt: {
+            error?: components["schemas"]["JsonValue"];
+            /** Operation Id */
+            operation_id: string;
+            /** Permission Id */
+            permission_id: string;
+            /** Status */
+            status: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * AgentShareOperation
+         * @description A run on the owner's instance: its receipt only, never the brief.
+         */
+        AgentShareOperation: {
+            /** Action */
+            action: string;
+            /** Created At */
+            created_at: string;
+            /** Detached */
+            detached: boolean;
+            /** Executed */
+            executed: boolean | null;
+            /** Operation Id */
+            operation_id: string;
+            /** Pending */
+            pending: boolean | null;
+            /** Status */
+            status: string | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AgentShareOverview */
+        AgentShareOverview: {
+            /** Candidates */
+            candidates: components["schemas"]["AgentSharePerson"][];
+            /** Instances */
+            instances: components["schemas"]["ShareableInstance"][];
+            /** Published */
+            published: components["schemas"]["PublishedAgentShare"][];
+            /** Received */
+            received: components["schemas"]["ReceivedAgentShare"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AgentSharePerson */
+        AgentSharePerson: {
+            /** Name */
+            name: string | null;
+            /** Person Id */
+            person_id: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * AgentShareRequest
+         * @description A resource approval on a grantee's run on my instance: only what the decision needs.
+         */
+        AgentShareRequest: {
+            /** Grant Id */
+            grant_id: string;
+            /** Grant Label */
+            grant_label: string;
+            /** Grantee */
+            grantee: string | null;
+            /** Operation Id */
+            operation_id: string;
+            options: components["schemas"]["JsonValue"];
+            /** Permission Id */
+            permission_id: string;
+            /** Received At */
+            received_at: string;
+            request: components["schemas"]["JsonValue"];
+            /** Tool */
+            tool: string | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AgentShareRequests */
+        AgentShareRequests: {
+            /** Requests */
+            requests: components["schemas"]["AgentShareRequest"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AgentShareRevocation */
+        AgentShareRevocation: {
+            /** Created At */
+            created_at: string;
+            /** Denied */
+            denied: components["schemas"]["AgentShareAnswerReceipt"][];
+            /** Driver */
+            driver: string | null;
+            grantee: components["schemas"]["AgentSharePerson"];
+            /** Id */
+            id: string;
+            /** Instance Id */
+            instance_id: string;
+            /** Label */
+            label: string;
+            /** Operations */
+            operations: components["schemas"]["AgentShareOperation"][];
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "revoked" | "device_revoked" | "instance_removed";
+            /** Stopped */
+            stopped: components["schemas"]["AgentShareStopReceipt"][];
+            /** Told Records */
+            told_records: number;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** AgentShareStop */
+        AgentShareStop: {
+            /** Grant Id */
+            grant_id: string;
+            /** Stopped */
+            stopped: components["schemas"]["AgentShareStopReceipt"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * AgentShareStopReceipt
+         * @description A native cancel was requested; what happened is the original run's receipt.
+         */
+        AgentShareStopReceipt: {
+            /** Cancel Operation Id */
+            cancel_operation_id: string | null;
+            error?: components["schemas"]["JsonValue"];
+            /** Operation Id */
+            operation_id: string;
+            /** Status */
+            status: string | null;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -1696,6 +1941,26 @@ export interface components {
         Envelope_Activity_: {
             data: components["schemas"]["Activity"];
         };
+        /** Envelope[AgentShareAnswerReceipt] */
+        Envelope_AgentShareAnswerReceipt_: {
+            data: components["schemas"]["AgentShareAnswerReceipt"];
+        };
+        /** Envelope[AgentShareOverview] */
+        Envelope_AgentShareOverview_: {
+            data: components["schemas"]["AgentShareOverview"];
+        };
+        /** Envelope[AgentShareRequests] */
+        Envelope_AgentShareRequests_: {
+            data: components["schemas"]["AgentShareRequests"];
+        };
+        /** Envelope[AgentShareRevocation] */
+        Envelope_AgentShareRevocation_: {
+            data: components["schemas"]["AgentShareRevocation"];
+        };
+        /** Envelope[AgentShareStop] */
+        Envelope_AgentShareStop_: {
+            data: components["schemas"]["AgentShareStop"];
+        };
         /** Envelope[ArtifactPage] */
         Envelope_ArtifactPage_: {
             data: components["schemas"]["ArtifactPage"];
@@ -1792,6 +2057,10 @@ export interface components {
         Envelope_ProactiveRoute_: {
             data: components["schemas"]["ProactiveRoute"];
         };
+        /** Envelope[PublishedAgentShare] */
+        Envelope_PublishedAgentShare_: {
+            data: components["schemas"]["PublishedAgentShare"];
+        };
         /** Envelope[RequestReceipt] */
         Envelope_RequestReceipt_: {
             data: components["schemas"]["RequestReceipt"];
@@ -1811,6 +2080,10 @@ export interface components {
         /** Envelope[WorkCancelReceipt] */
         Envelope_WorkCancelReceipt_: {
             data: components["schemas"]["WorkCancelReceipt"];
+        };
+        /** Envelope[WorkMove] */
+        Envelope_WorkMove_: {
+            data: components["schemas"]["WorkMove"];
         };
         /** Envelope[WorkPage] */
         Envelope_WorkPage_: {
@@ -2153,7 +2426,11 @@ export interface components {
             /** Capabilities */
             capabilities: string[];
             character: components["schemas"]["PublicCharacter"];
+            /** Connector Protocol */
+            connector_protocol: number;
             min_client: components["schemas"]["MinimumClient"];
+            /** Server Revision */
+            server_revision: string | null;
             /** Server Version */
             server_version: string;
         };
@@ -2222,6 +2499,8 @@ export interface components {
             devices: components["schemas"]["NativeDevice"][];
             /** Instances */
             instances: components["schemas"]["NativeInstance"][];
+            /** Min Connector Protocol */
+            min_connector_protocol: number;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -2476,14 +2755,64 @@ export interface components {
             /** Updated At */
             updated_at: string;
         };
+        /** PublishedAgentShare */
+        PublishedAgentShare: {
+            /** Created At */
+            created_at: string;
+            /** Driver */
+            driver: string | null;
+            grantee: components["schemas"]["AgentSharePerson"];
+            /** Id */
+            id: string;
+            /** Instance Id */
+            instance_id: string;
+            /** Label */
+            label: string;
+            /** Operations */
+            operations: components["schemas"]["AgentShareOperation"][];
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "revoked" | "device_revoked" | "instance_removed";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ReceivedAgentShare */
+        ReceivedAgentShare: {
+            /** Created At */
+            created_at: string;
+            /** Driver */
+            driver: string | null;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Provider */
+            provider: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "revoked" | "device_revoked" | "instance_removed";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** RequestReceipt */
         RequestReceipt: {
+            adopted_work?: components["schemas"]["LinkedWork"] | null;
             /** Conversation Id */
             conversation_id?: string | null;
             /** Event Id */
             event_id?: number | null;
             /** Found */
             found: boolean;
+            /** Input Disposition */
+            input_disposition?: string | null;
             /** Operation Kind */
             operation_kind?: string | null;
             /** Payload Hash */
@@ -2508,6 +2837,78 @@ export interface components {
             target?: string | null;
             turn?: components["schemas"]["TurnState"] | null;
             work?: components["schemas"]["LinkedWork"] | null;
+            /** Works */
+            works?: components["schemas"]["LinkedWork"][] | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * SharePublishBody
+         * @description Grant one of my instances to one Person, who then uses it as I do.
+         */
+        SharePublishBody: {
+            /**
+             * Grantee Person Id
+             * Format: uuid4
+             */
+            grantee_person_id: string;
+            /**
+             * Instance Id
+             * Format: uuid
+             */
+            instance_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Request Id
+             * Format: uuid4
+             */
+            request_id: string;
+        };
+        /** ShareRevokeBody */
+        ShareRevokeBody: {
+            /**
+             * Request Id
+             * Format: uuid4
+             */
+            request_id: string;
+            /**
+             * Stop
+             * @default false
+             */
+            stop: boolean;
+        };
+        /** ShareStopBody */
+        ShareStopBody: {
+            /** Operation Id */
+            operation_id?: string | null;
+            /**
+             * Request Id
+             * Format: uuid4
+             */
+            request_id: string;
+        };
+        /** ShareableDevice */
+        ShareableDevice: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /**
+         * ShareableInstance
+         * @description A configured instance on one of my connectors; any of them can be granted.
+         */
+        ShareableInstance: {
+            device: components["schemas"]["ShareableDevice"];
+            /** Driver */
+            driver: string | null;
+            /** Instance Id */
+            instance_id: string;
+            /** Label */
+            label: string | null;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -2743,6 +3144,7 @@ export interface components {
             goal: string;
             /** Help Requested */
             help_requested?: boolean | null;
+            move?: components["schemas"]["WorkMove"] | null;
             /** Parent Work Id */
             parent_work_id?: string | null;
             /** Reason */
@@ -2820,6 +3222,38 @@ export interface components {
             request_id: string;
             /** Text */
             text: string;
+        };
+        /** WorkMove */
+        WorkMove: {
+            /** Conversation Id */
+            conversation_id: string;
+            /** Generation */
+            generation: number;
+            /** Id */
+            id: string;
+            /** Previous Id */
+            previous_id: string | null;
+            /** Replay */
+            replay?: boolean | null;
+            /** Work Id */
+            work_id: string;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** WorkMoveBody */
+        WorkMoveBody: {
+            /**
+             * Conversation Id
+             * Format: uuid4
+             */
+            conversation_id: string;
+            /** Previous Id */
+            previous_id?: string | null;
+            /**
+             * Request Id
+             * Format: uuid4
+             */
+            request_id: string;
         };
         /** WorkPage */
         WorkPage: {
@@ -3372,6 +3806,226 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_Activity_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shares_overview_client_v1_agent_shares_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AgentShareOverview_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_publish_client_v1_agent_shares_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharePublishBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublishedAgentShare_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_requests_client_v1_agent_shares_requests_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AgentShareRequests_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_answer_client_v1_agent_shares_requests__permission_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                permission_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NativeAnswerBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AgentShareAnswerReceipt_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_revoke_client_v1_agent_shares__identity__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareRevokeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AgentShareRevocation_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_stop_client_v1_agent_shares__identity__stop_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareStopBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AgentShareStop_"];
                 };
             };
             /** @description Validation Error */
@@ -5065,6 +5719,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_InputReceipt_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    work_move_client_v1_works__identity__move_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkMoveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_WorkMove_"];
                 };
             };
             /** @description Validation Error */

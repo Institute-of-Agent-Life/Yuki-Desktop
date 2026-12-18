@@ -105,7 +105,7 @@ test('same-name model connections retain separate original profiles and saved cr
   }
 })
 
-test('editing resolved public environment fields retires only their original indirections', async () => {
+test('fields with environment sources show their own values, and editing retires only their indirections', async () => {
   test.setTimeout(120000)
   const publicEnvironment = {
     LLM_BASE_URL: 'https://env-fixture.invalid/v1',
@@ -160,28 +160,22 @@ test('editing resolved public environment fields retires only their original ind
       )
     expect(seeded.applied).toMatchObject({ ok: true, value: { success: true } })
     if (!seeded.saved.ok || !seeded.saved.value.valid) throw Error('Expected persisted seed bundle')
-    expect(seeded.saved.value.resolved_profiles?.main).toMatchObject({
-      base_url: publicEnvironment.LLM_BASE_URL,
-      model: 'fake-model',
-      reasoning_effort: publicEnvironment.LLM_REASONING_EFFORT,
-    })
-    const effective = seeded.saved.value.resolved_profiles!.main!
-    for (const key of ['base_url', 'model', 'reasoning_effort'] as const)
-      expect(effective[key]).not.toBe(seeded.saved.value.document.profiles.main![key])
+    // Since Yuki #822 a read carries no value resolved from the environment (it could be a
+    // secret): the form shows what the document says, and an edit retires its indirection.
+    expect(seeded.saved.value).not.toHaveProperty('resolved_profiles')
+    expect(JSON.stringify(seeded.saved.value)).not.toContain(publicEnvironment.LLM_BASE_URL)
     await page.evaluate(() =>
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
     await category(page, '模型').click()
-    await page.getByRole('button', { name: /^編輯 fake-model ·/ }).click()
+    await page.getByRole('button', { name: /^編輯 literal-fixture-model ·/ }).click()
     const edit = page.getByRole('dialog', { name: '編輯模型' })
     await edit.getByText('進階', { exact: true }).click()
     await expect(edit.getByLabel('服務位址', { exact: true })).toHaveValue(
-      String(effective.base_url),
+      'https://literal-fixture.invalid/v1',
     )
-    await expect(edit.getByLabel('模型 ID', { exact: true })).toHaveValue(String(effective.model))
-    await expect(edit.getByLabel('思考程度', { exact: true })).toHaveValue(
-      String(effective.reasoning_effort),
-    )
+    await expect(edit.getByLabel('模型 ID', { exact: true })).toHaveValue('literal-fixture-model')
+    await expect(edit.getByLabel('思考程度', { exact: true })).toHaveValue('high')
     await edit.getByLabel('服務位址', { exact: true }).fill('https://edited-fixture.invalid/v1')
     await edit.getByLabel('模型 ID', { exact: true }).fill('fixture-edited-model')
     await edit.getByLabel('思考程度', { exact: true }).selectOption('medium')
@@ -201,11 +195,6 @@ test('editing resolved public environment fields retires only their original ind
       reasoning_effort: 'medium',
       thinking_mode: 'disabled',
       thinking_enabled: false,
-    })
-    expect(saved.value.resolved_profiles?.main).toMatchObject({
-      base_url: 'https://edited-fixture.invalid/v1',
-      model: 'fixture-edited-model',
-      reasoning_effort: 'medium',
     })
     const unchanged = { ...seeded.saved.value.document.profiles.main },
       after = { ...main }

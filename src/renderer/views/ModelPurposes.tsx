@@ -63,11 +63,10 @@ export function ModelPurposes({
     )
   const patch = (value: Partial<ModelDocument>) => save({ ...document, ...value })
   const resolved = (id: string) => {
-    const profile = document.profiles[id]!,
-      effective = data.resolved_profiles?.[id]
+    const profile = document.profiles[id]!
     return {
-      base_url: effective?.base_url ?? profile.base_url ?? '',
-      model: effective?.model ?? profile.model ?? '',
+      base_url: profile.base_url ?? '',
+      model: profile.model ?? '',
       api_key_env: profile.api_key_env ?? '',
     }
   }

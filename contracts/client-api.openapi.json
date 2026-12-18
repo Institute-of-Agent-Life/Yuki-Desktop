@@ -93,6 +93,429 @@
         "title": "ActivitySource",
         "type": "object"
       },
+      "AgentShareAnswerReceipt": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "permission_id": {
+            "title": "Permission Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "permission_id",
+          "operation_id",
+          "status"
+        ],
+        "title": "AgentShareAnswerReceipt",
+        "type": "object"
+      },
+      "AgentShareOperation": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "description": "A run on the owner's instance: its receipt only, never the brief.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "detached": {
+            "title": "Detached",
+            "type": "boolean"
+          },
+          "executed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "operation_id",
+          "action",
+          "created_at",
+          "pending",
+          "status",
+          "executed",
+          "detached"
+        ],
+        "title": "AgentShareOperation",
+        "type": "object"
+      },
+      "AgentShareOverview": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSharePerson"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "instances": {
+            "items": {
+              "$ref": "#/components/schemas/ShareableInstance"
+            },
+            "title": "Instances",
+            "type": "array"
+          },
+          "published": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedAgentShare"
+            },
+            "title": "Published",
+            "type": "array"
+          },
+          "received": {
+            "items": {
+              "$ref": "#/components/schemas/ReceivedAgentShare"
+            },
+            "title": "Received",
+            "type": "array"
+          }
+        },
+        "required": [
+          "published",
+          "received",
+          "instances",
+          "candidates"
+        ],
+        "title": "AgentShareOverview",
+        "type": "object"
+      },
+      "AgentSharePerson": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "person_id": {
+            "title": "Person Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "name"
+        ],
+        "title": "AgentSharePerson",
+        "type": "object"
+      },
+      "AgentShareRequest": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "description": "A resource approval on a grantee's run on my instance: only what the decision needs.",
+        "properties": {
+          "grant_id": {
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "grant_label": {
+            "title": "Grant Label",
+            "type": "string"
+          },
+          "grantee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grantee"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "options": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "permission_id": {
+            "title": "Permission Id",
+            "type": "string"
+          },
+          "received_at": {
+            "title": "Received At",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          }
+        },
+        "required": [
+          "permission_id",
+          "grant_id",
+          "grant_label",
+          "grantee",
+          "operation_id",
+          "tool",
+          "request",
+          "options",
+          "received_at"
+        ],
+        "title": "AgentShareRequest",
+        "type": "object"
+      },
+      "AgentShareRequests": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/AgentShareRequest"
+            },
+            "title": "Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "title": "AgentShareRequests",
+        "type": "object"
+      },
+      "AgentShareRevocation": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "denied": {
+            "items": {
+              "$ref": "#/components/schemas/AgentShareAnswerReceipt"
+            },
+            "title": "Denied",
+            "type": "array"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver"
+          },
+          "grantee": {
+            "$ref": "#/components/schemas/AgentSharePerson"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "title": "Instance Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/AgentShareOperation"
+            },
+            "title": "Operations",
+            "type": "array"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "revoked",
+              "device_revoked",
+              "instance_removed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stopped": {
+            "items": {
+              "$ref": "#/components/schemas/AgentShareStopReceipt"
+            },
+            "title": "Stopped",
+            "type": "array"
+          },
+          "told_records": {
+            "title": "Told Records",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "driver",
+          "state",
+          "created_at",
+          "revoked_at",
+          "instance_id",
+          "grantee",
+          "operations",
+          "told_records",
+          "denied",
+          "stopped"
+        ],
+        "title": "AgentShareRevocation",
+        "type": "object"
+      },
+      "AgentShareStop": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "grant_id": {
+            "title": "Grant Id",
+            "type": "string"
+          },
+          "stopped": {
+            "items": {
+              "$ref": "#/components/schemas/AgentShareStopReceipt"
+            },
+            "title": "Stopped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "grant_id",
+          "stopped"
+        ],
+        "title": "AgentShareStop",
+        "type": "object"
+      },
+      "AgentShareStopReceipt": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "description": "A native cancel was requested; what happened is the original run's receipt.",
+        "properties": {
+          "cancel_operation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Operation Id"
+          },
+          "error": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "operation_id",
+          "cancel_operation_id",
+          "status"
+        ],
+        "title": "AgentShareStopReceipt",
+        "type": "object"
+      },
       "AgentTarget": {
         "additionalProperties": false,
         "properties": {
@@ -2119,6 +2542,66 @@
         "title": "Envelope[Activity]",
         "type": "object"
       },
+      "Envelope_AgentShareAnswerReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentShareAnswerReceipt"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AgentShareAnswerReceipt]",
+        "type": "object"
+      },
+      "Envelope_AgentShareOverview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentShareOverview"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AgentShareOverview]",
+        "type": "object"
+      },
+      "Envelope_AgentShareRequests_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentShareRequests"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AgentShareRequests]",
+        "type": "object"
+      },
+      "Envelope_AgentShareRevocation_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentShareRevocation"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AgentShareRevocation]",
+        "type": "object"
+      },
+      "Envelope_AgentShareStop_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AgentShareStop"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AgentShareStop]",
+        "type": "object"
+      },
       "Envelope_ArtifactPage_": {
         "properties": {
           "data": {
@@ -2407,6 +2890,18 @@
         "title": "Envelope[ProactiveRoute]",
         "type": "object"
       },
+      "Envelope_PublishedAgentShare_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PublishedAgentShare"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[PublishedAgentShare]",
+        "type": "object"
+      },
       "Envelope_RequestReceipt_": {
         "properties": {
           "data": {
@@ -2465,6 +2960,18 @@
           "data"
         ],
         "title": "Envelope[WorkCancelReceipt]",
+        "type": "object"
+      },
+      "Envelope_WorkMove_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WorkMove"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[WorkMove]",
         "type": "object"
       },
       "Envelope_WorkPage_": {
@@ -3394,8 +3901,23 @@
           "character": {
             "$ref": "#/components/schemas/PublicCharacter"
           },
+          "connector_protocol": {
+            "title": "Connector Protocol",
+            "type": "integer"
+          },
           "min_client": {
             "$ref": "#/components/schemas/MinimumClient"
+          },
+          "server_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Revision"
           },
           "server_version": {
             "title": "Server Version",
@@ -3405,6 +3927,8 @@
         "required": [
           "api_revision",
           "server_version",
+          "server_revision",
+          "connector_protocol",
           "character",
           "min_client",
           "capabilities"
@@ -3583,9 +4107,14 @@
             },
             "title": "Instances",
             "type": "array"
+          },
+          "min_connector_protocol": {
+            "title": "Min Connector Protocol",
+            "type": "integer"
           }
         },
         "required": [
+          "min_connector_protocol",
           "connector_protocol",
           "devices",
           "instances"
@@ -4414,11 +4943,172 @@
         "title": "PublicStep",
         "type": "object"
       },
+      "PublishedAgentShare": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver"
+          },
+          "grantee": {
+            "$ref": "#/components/schemas/AgentSharePerson"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "title": "Instance Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/AgentShareOperation"
+            },
+            "title": "Operations",
+            "type": "array"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "revoked",
+              "device_revoked",
+              "instance_removed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "driver",
+          "state",
+          "created_at",
+          "revoked_at",
+          "instance_id",
+          "grantee",
+          "operations"
+        ],
+        "title": "PublishedAgentShare",
+        "type": "object"
+      },
+      "ReceivedAgentShare": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "revoked",
+              "device_revoked",
+              "instance_removed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "driver",
+          "state",
+          "created_at",
+          "revoked_at",
+          "provider"
+        ],
+        "title": "ReceivedAgentShare",
+        "type": "object"
+      },
       "RequestReceipt": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
         },
         "properties": {
+          "adopted_work": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkedWork"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "conversation_id": {
             "anyOf": [
               {
@@ -4444,6 +5134,17 @@
           "found": {
             "title": "Found",
             "type": "boolean"
+          },
+          "input_disposition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Disposition"
           },
           "operation_kind": {
             "anyOf": [
@@ -4572,12 +5273,173 @@
                 "type": "null"
               }
             ]
+          },
+          "works": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LinkedWork"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Works"
           }
         },
         "required": [
           "found"
         ],
         "title": "RequestReceipt",
+        "type": "object"
+      },
+      "SharePublishBody": {
+        "additionalProperties": false,
+        "description": "Grant one of my instances to one Person, who then uses it as I do.",
+        "properties": {
+          "grantee_person_id": {
+            "format": "uuid4",
+            "title": "Grantee Person Id",
+            "type": "string"
+          },
+          "instance_id": {
+            "format": "uuid",
+            "title": "Instance Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "instance_id",
+          "grantee_person_id",
+          "label"
+        ],
+        "title": "SharePublishBody",
+        "type": "object"
+      },
+      "ShareRevokeBody": {
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "stop": {
+            "default": false,
+            "title": "Stop",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "title": "ShareRevokeBody",
+        "type": "object"
+      },
+      "ShareStopBody": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "title": "ShareStopBody",
+        "type": "object"
+      },
+      "ShareableDevice": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "ShareableDevice",
+        "type": "object"
+      },
+      "ShareableInstance": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "description": "A configured instance on one of my connectors; any of them can be granted.",
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/ShareableDevice"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver"
+          },
+          "instance_id": {
+            "title": "Instance Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "required": [
+          "instance_id",
+          "label",
+          "driver",
+          "device"
+        ],
+        "title": "ShareableInstance",
         "type": "object"
       },
       "SoulDocument": {
@@ -5340,6 +6202,16 @@
             ],
             "title": "Help Requested"
           },
+          "move": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkMove"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "parent_work_id": {
             "anyOf": [
               {
@@ -5607,6 +6479,93 @@
         "title": "WorkInputBody",
         "type": "object"
       },
+      "WorkMove": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "generation": {
+            "title": "Generation",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "previous_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Id"
+          },
+          "replay": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replay"
+          },
+          "work_id": {
+            "title": "Work Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "work_id",
+          "conversation_id",
+          "generation",
+          "previous_id"
+        ],
+        "title": "WorkMove",
+        "type": "object"
+      },
+      "WorkMoveBody": {
+        "additionalProperties": false,
+        "properties": {
+          "conversation_id": {
+            "format": "uuid4",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "previous_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Id"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "conversation_id"
+        ],
+        "title": "WorkMoveBody",
+        "type": "object"
+      },
       "WorkPage": {
         "properties": {
           "next_before": {
@@ -5856,8 +6815,8 @@
   },
   "info": {
     "title": "Yuki personal API",
-    "version": "4.0.2",
-    "x-yuki-api-revision": 15
+    "version": "4.1.0",
+    "x-yuki-api-revision": 19
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6872,6 +7831,541 @@
           }
         },
         "summary": "Activity"
+      }
+    },
+    "/client/v1/agent-shares": {
+      "get": {
+        "operationId": "shares_overview_client_v1_agent_shares_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AgentShareOverview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Shares Overview"
+      },
+      "post": {
+        "operationId": "share_publish_client_v1_agent_shares_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharePublishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PublishedAgentShare_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share Publish"
+      }
+    },
+    "/client/v1/agent-shares/requests": {
+      "get": {
+        "operationId": "share_requests_client_v1_agent_shares_requests_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AgentShareRequests_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share Requests"
+      }
+    },
+    "/client/v1/agent-shares/requests/{permission_id}/answer": {
+      "post": {
+        "operationId": "share_answer_client_v1_agent_shares_requests__permission_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "permission_id",
+            "required": true,
+            "schema": {
+              "title": "Permission Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeAnswerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AgentShareAnswerReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share Answer"
+      }
+    },
+    "/client/v1/agent-shares/{identity}/revoke": {
+      "post": {
+        "operationId": "share_revoke_client_v1_agent_shares__identity__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid4",
+              "title": "Identity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareRevokeBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AgentShareRevocation_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share Revoke"
+      }
+    },
+    "/client/v1/agent-shares/{identity}/stop": {
+      "post": {
+        "operationId": "share_stop_client_v1_agent_shares__identity__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid4",
+              "title": "Identity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareStopBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AgentShareStop_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share Stop"
       }
     },
     "/client/v1/artifacts": {
@@ -11187,6 +12681,104 @@
           }
         },
         "summary": "Work Input"
+      }
+    },
+    "/client/v1/works/{identity}/move": {
+      "post": {
+        "operationId": "work_move_client_v1_works__identity__move_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid4",
+              "title": "Identity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkMoveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_WorkMove_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Work Move"
       }
     },
     "/client/v1/works/{identity}/native-requests/{permission_id}/answer": {

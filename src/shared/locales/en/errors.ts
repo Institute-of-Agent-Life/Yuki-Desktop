@@ -60,10 +60,8 @@ export default {
   different_character: 'This address is a different Yuki. Check the original Yuki’s new address.',
   client_upgrade_required: 'This server needs a newer desktop app. Update first.',
   validation_error: 'Check what you entered.',
-  share_environment_not_isolated:
-    'This instance does not run in a dedicated container or virtual machine, so it cannot be shared.',
-  share_not_group_member: 'That person, or you, is not a member of this group.',
-  share_environment_changed: 'This instance’s environment has changed. Publish it again.',
+  idempotency_conflict:
+    'This request ID was already used for something else; it was not sent again.',
   control_held: 'Another device has taken over the computer.',
   snapshot_in_progress: 'Another snapshot is being taken. Wait for it to finish.',
   restore_in_progress: 'The computer is being restored. Wait for it to finish.',

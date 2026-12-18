@@ -1,31 +1,40 @@
 import { expect, test, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 
-// Shared agent instances (Client API 18, Yuki #864 #865 #866) through the real Settings view,
-// with the server's projections and command receipts from tests/fixtures/agent-shares.tsx.
-// Each case leaves a screenshot and the recorded calls in its output directory.
+// Letting others use my agents (Client API 19, Yuki #913) through the real Settings view, with
+// the server's projections and command receipts from tests/fixtures/agent-shares.tsx. Each case
+// leaves a screenshot and the recorded calls in its output directory.
 //
 // Failure cases, written before the view:
-// F1  A server before Client API 18, or a person with no instance and no grant: no panel.
-// F2  Only instances on the owner's own computer (isolation none): publishing is not offered;
-//     those instances are listed as not shareable, never selectable.
-// F3  The publish form lists the group's other members, never the owner; it cannot be sent
-//     until instance, group, member and name are chosen.
-// F4  The server refuses (share_environment_not_isolated): the reason is shown, the form stays
-//     open, and a changed command goes out under a new request ID.
-// F5  A reply is lost after the server applied the command: the view says it is unconfirmed,
+// F1  A server before Client API 19 (its 18 shares are bound to groups and scopes), or a person
+//     with no instance and no grant: no panel.
+// F2  An instance on the owner's own computer is filtered out, marked "not isolated" or makes
+//     the page say nothing can be shared: every configured instance must be selectable.
+// F3  The person picker is not the server's candidates, or a person outside them cannot be
+//     named by Person ID; the grant can be continued before instance, person and name are set.
+// F4  A grant goes out without a confirmation, or the confirmation hides a risk: it must name
+//     the person and the instance and say that it runs as the owner's system account with full
+//     access; reads and writes files, uses the network and runs commands; uses the instance's
+//     accounts, MCP and local services; bills usage to the owner; that the working directory is
+//     no boundary; and that revoking cannot stop or undo what was done. "Back" keeps the form.
+// F5  The grant sends anything but the instance, the person and the name (no group, no scope).
+// F6  The server refuses (not_found: the person is unknown or disabled, or the instance is not
+//     the owner's): the reason is not shown in the confirmation, or a changed grant reuses the
+//     refused request ID.
+// F7  A reply is lost after the server applied the command: the view says it is unconfirmed,
 //     and sending the same command again reuses the request ID (one effect, not two).
-// F6  Stopping one run sends that run's operation ID only; an ended or detached run offers no
-//     stop; "stop all" appears only while more than one run can be stopped.
-// F7  Revoking asks first; "also stop" is sent only when ticked; afterwards the share reads
-//     revoked and offers no revoke or stop.
-// F8  An owner approval shows the native request with one-time options only and answers by
-//     its permission ID; an approval answered elsewhere says so instead of failing silently.
-// F9  A share received from another person shows its provider, group, state and scope, with
-//     no owner controls; a share ended by an environment change shows that fact.
-// F10 (cross review) An approval raised while the page is open does not appear until the
-//     window is refocused; or the page reads the server on its own with no hint (polling).
-//     The page says approvals are not pushed while it is closed.
+// F8  The owner's list loses the grantee, the state, the latest run or the stop: stopping one
+//     run sends that run's operation ID only; ended runs offer no stop; "stop all" appears only
+//     while more than one run can be stopped.
+// F9  Revoking does not ask first, sends "stop" unticked, or leaves owner controls afterwards.
+// F10 An owner approval offers more than one-time options, or an approval answered elsewhere
+//     fails silently.
+// F11 A grant received from another person is missing its provider, state or agent, or offers
+//     owner controls; a grant whose instance was removed does not say so.
+// F12 Revision 18's fields still render: group, scope (paths, network, commands), environment,
+//     "not shareable", or the group, member, path, network and command fields of the form.
+// F13 An approval raised while the page is open does not appear on the server's refresh hint,
+//     or the page reads the server on its own (polling). The page says approvals are not pushed.
 interface Calls {
   reads: string[]
   commands: (Record<string, unknown> & { requestId: string; action: string })[]
@@ -53,14 +62,27 @@ const open = async (page: Page, query = '') => {
   await page.goto(`http://127.0.0.1:4178/agent-shares.html${query}`)
   return page
 }
-const heading = (page: Page) => page.getByRole('heading', { name: '共享給群成員', exact: true })
+const heading = (page: Page) =>
+  page.getByRole('heading', { name: '授權他人使用我的 Agent', exact: true })
 const share = (page: Page, id: string) => page.locator(`[data-share="${id}"]`)
 const GRANT = 'e0000000-0000-4000-8000-000000000001'
 const ENDED = 'e0000000-0000-4000-8000-000000000002'
+const NEW = 'e0000000-0000-4000-8000-000000000009'
 const B = 'b0000000-0000-4000-8000-00000000000b'
+const C = 'c0000000-0000-4000-8000-00000000000c'
+const CODEX = '5a1f0000-0000-5000-8000-000000000001'
+const CLAUDE = '5a1f0000-0000-5000-8000-000000000003'
+const RISKS = [
+  '以你的系統帳號執行，預設完全訪問',
+  '能讀寫你的檔案、聯網、執行命令',
+  '能使用這個實例登入的帳號、MCP 與本機服務',
+  '用量算你的',
+  '工作目錄不是邊界',
+  '撤銷之後，已經做出的改動無法停下或回收',
+]
 
-test('F1 no panel before Client API 18 or without any instance or grant', async ({ page }) => {
-  for (const query of ['?revision=17', '?none=1']) {
+test('F1 no panel before Client API 19 or without any instance or grant', async ({ page }) => {
+  for (const query of ['?revision=18', '?none=1']) {
     await open(page, query)
     await expect.poll(async () => (await calls(page)).reads).toContain('agent-shares')
     await expect(heading(page)).toHaveCount(0)
@@ -68,58 +90,121 @@ test('F1 no panel before Client API 18 or without any instance or grant', async 
   await evidence(page, 'no-panel')
 })
 
-test('F2 instances on the owner’s own computer are never offered for sharing', async ({ page }) => {
-  await open(page, '?host=1')
-  await expect(heading(page)).toBeVisible()
-  await expect(page.getByText('目前沒有可共享的實例', { exact: false })).toBeVisible()
-  await expect(page.getByRole('button', { name: '發布共享…' })).toBeDisabled()
-  await evidence(page, 'host-only')
-})
-
-test('F3 F4 publishing: members exclude the owner, a refusal keeps the form, a changed command gets a new request ID', async ({
+test('F2 F3 every configured instance can be granted, to a candidate or a Person ID', async ({
   page,
 }) => {
-  await open(page, '?refuse=share_environment_not_isolated')
-  await page.getByRole('button', { name: '發布共享…' }).click()
+  await open(page)
+  await expect(heading(page)).toBeVisible()
+  await page.getByRole('button', { name: '授權…' }).click()
   const dialog = page.getByRole('dialog')
-  const publish = dialog.getByRole('button', { name: '發布', exact: true })
-  await expect(publish).toBeDisabled()
+  const next = dialog.getByRole('button', { name: '繼續', exact: true })
+  await expect(next).toBeDisabled()
   const instance = dialog.getByRole('combobox', { name: '實例' })
-  await expect(instance.locator('option[disabled]')).toHaveText([
-    '本機 Claude Code（未隔離，不能共享）',
+  await expect(instance.locator('option')).toHaveText([
+    '請選擇…',
+    '本機 Codex · A 的 MacBook',
+    '本機 Claude Code · A 的 MacBook',
   ])
-  await instance.selectOption('5a1f0000-0000-5000-8000-000000000001')
-  await expect(dialog.getByRole('textbox', { name: '共享名稱' })).toHaveValue('容器裡的 Codex')
-  const member = dialog.getByRole('combobox', { name: '成員' })
-  await expect(member).toBeDisabled()
-  await dialog.getByRole('combobox', { name: '群組' }).selectOption({ label: 'qq 群 100200' })
-  await expect(member.locator('option')).toHaveText(['請選擇…', '成員 B', '成員 C'])
-  await member.selectOption(B)
-  await dialog
-    .getByRole('textbox', { name: '可寫入的路徑（每行一個）' })
-    .fill('/work\n\n /tmp/out ')
-  await dialog.getByRole('textbox', { name: '可執行的命令（每行一個）' }).fill('pytest')
-  await publish.click()
-  await expect(dialog.getByText('這個實例沒有在專用的容器或虛擬機裡執行，不能共享。')).toBeVisible()
-  await evidence(page, 'publish-refused')
-  await dialog.getByRole('textbox', { name: '共享名稱' }).fill('給 B 的 Codex')
-  await publish.click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.locator('[data-share]').filter({ hasText: '給 B 的 Codex' })).toBeVisible()
-  const sent = (await calls(page)).commands.filter((item) => item.action === 'publish')
-  expect(sent).toHaveLength(2)
-  expect(sent[0]!.requestId).not.toBe(sent[1]!.requestId)
-  expect(sent[1]).toMatchObject({
-    instanceId: '5a1f0000-0000-5000-8000-000000000001',
-    spaceBindingId: '90000000-0000-4000-8000-000000000001',
-    granteePersonId: B,
-    label: '給 B 的 Codex',
-    scope: { write_paths: ['/work', '/tmp/out'], network: false, commands: ['pytest'] },
-  })
-  await evidence(page, 'published')
+  await expect(instance.locator('option[disabled]')).toHaveCount(0)
+  await instance.selectOption(CLAUDE)
+  await expect(dialog.getByRole('textbox', { name: '授權名稱' })).toHaveValue('本機 Claude Code')
+  await expect(next).toBeDisabled()
+  const person = dialog.getByRole('combobox', { name: '授權給' })
+  await expect(person.locator('option')).toHaveText([
+    '請選擇…',
+    '成員 B',
+    '成員 C',
+    '其他人（輸入 Person ID）',
+  ])
+  await person.selectOption(C)
+  await expect(next).toBeEnabled()
+  await evidence(page, 'grant-form')
+  await person.selectOption({ label: '其他人（輸入 Person ID）' })
+  const typed = dialog.getByRole('textbox', { name: 'Person ID' })
+  await expect(next).toBeDisabled()
+  await typed.fill(` ${B} `)
+  await expect(next).toBeEnabled()
+  await dialog.getByRole('textbox', { name: '授權名稱' }).fill('')
+  await expect(next).toBeDisabled()
+  await dialog.getByRole('textbox', { name: '授權名稱' }).fill('給 B 的 Claude')
+  await next.click()
+  await expect(
+    dialog.getByRole('heading', { name: `讓 ${B} 使用「本機 Claude Code」？` }),
+  ).toBeVisible()
+  await evidence(page, 'grant-typed-person')
+  expect((await calls(page)).commands).toEqual([])
 })
 
-test('F5 a lost reply is retried under the same request ID and applied once', async ({ page }) => {
+test('F4 F5 a grant is confirmed with every risk first and sends only instance, person and name', async ({
+  page,
+}) => {
+  await open(page)
+  await page.getByRole('button', { name: '授權…' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: '實例' }).selectOption(CODEX)
+  await dialog.getByRole('combobox', { name: '授權給' }).selectOption(B)
+  await dialog.getByRole('button', { name: '繼續', exact: true }).click()
+  await expect(
+    dialog.getByRole('heading', { name: '讓 成員 B 使用「本機 Codex」？' }),
+  ).toBeVisible()
+  const risks = dialog.getByRole('listitem')
+  for (const risk of RISKS) await expect(risks.filter({ hasText: risk })).toHaveCount(1)
+  await expect(dialog.getByText('資源審批仍然交給你', { exact: false })).toBeVisible()
+  await evidence(page, 'grant-confirm')
+  expect((await calls(page)).commands).toEqual([])
+  // Back keeps what was chosen.
+  await dialog.getByRole('button', { name: '返回', exact: true }).click()
+  await expect(dialog.getByRole('combobox', { name: '實例' })).toHaveValue(CODEX)
+  await expect(dialog.getByRole('combobox', { name: '授權給' })).toHaveValue(B)
+  await expect(dialog.getByRole('textbox', { name: '授權名稱' })).toHaveValue('本機 Codex')
+  await dialog.getByRole('button', { name: '繼續', exact: true }).click()
+  await dialog.getByRole('button', { name: '授權', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('已授權。')).toBeVisible()
+  await expect(share(page, NEW).getByText('授權給 成員 B，可用')).toBeVisible()
+  const sent = (await calls(page)).commands
+  expect(sent).toHaveLength(1)
+  expect(Object.keys(sent[0]!).sort()).toEqual(
+    ['action', 'granteePersonId', 'instanceId', 'label', 'requestId'].sort(),
+  )
+  expect(sent[0]).toMatchObject({
+    action: 'publish',
+    instanceId: CODEX,
+    granteePersonId: B,
+    label: '本機 Codex',
+  })
+  await evidence(page, 'granted')
+})
+
+test('F6 a refusal is shown in the confirmation and a changed grant gets a new request ID', async ({
+  page,
+}) => {
+  await open(page, '?refuse=not_found')
+  await page.getByRole('button', { name: '授權…' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox', { name: '實例' }).selectOption(CODEX)
+  await dialog.getByRole('combobox', { name: '授權給' }).selectOption(C)
+  await dialog.getByRole('button', { name: '繼續', exact: true }).click()
+  await dialog.getByRole('button', { name: '授權', exact: true }).click()
+  await expect(dialog.getByText('找不到這個人，或這個實例已不在你的電腦上。')).toBeVisible()
+  await expect(
+    dialog.getByRole('heading', { name: '讓 成員 C 使用「本機 Codex」？' }),
+  ).toBeVisible()
+  await evidence(page, 'grant-refused')
+  await dialog.getByRole('button', { name: '返回', exact: true }).click()
+  await dialog.getByRole('combobox', { name: '授權給' }).selectOption(B)
+  await dialog.getByRole('button', { name: '繼續', exact: true }).click()
+  await dialog.getByRole('button', { name: '授權', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const sent = (await calls(page)).commands.filter((item) => item.action === 'publish')
+  expect(sent).toHaveLength(2)
+  expect(sent[0]).toMatchObject({ granteePersonId: C })
+  expect(sent[1]).toMatchObject({ granteePersonId: B })
+  expect(sent[1]!.requestId).not.toBe(sent[0]!.requestId)
+  await evidence(page, 'grant-after-refusal')
+})
+
+test('F7 a lost reply is retried under the same request ID and applied once', async ({ page }) => {
   await open(page, '?lost=1')
   const row = share(page, GRANT)
   await row
@@ -134,7 +219,7 @@ test('F5 a lost reply is retried under the same request ID and applied once', as
   await expect(row.getByRole('button', { name: /^停止 .* 開始的運行$/ })).toHaveCount(1)
   expect(first).toMatchObject({ action: 'stop', operationId: 'op-running' })
   // Revoking, its reply lost too: asking again sends the same request ID, applied once.
-  await page.getByRole('button', { name: '撤銷…' }).first().click()
+  await row.getByRole('button', { name: '撤銷…' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: '撤銷', exact: true }).click()
   await expect(dialog.getByText('結果尚未確認，再試一次會沿用同一個請求。')).toBeVisible()
@@ -149,9 +234,15 @@ test('F5 a lost reply is retried under the same request ID and applied once', as
   await evidence(page, 'revoke-retried')
 })
 
-test('F6 stopping one run sends only its operation; ended runs offer no stop', async ({ page }) => {
+test('F8 the owner’s list shows grantee, state and latest run; stopping one run sends only it', async ({
+  page,
+}) => {
   await open(page)
   const row = share(page, GRANT)
+  await expect(page.getByRole('heading', { name: '我授權出去的', exact: true })).toBeVisible()
+  await expect(row.getByText('授權給 成員 B，可用')).toBeVisible()
+  await expect(row.getByText('實例：本機 Codex · A 的 MacBook')).toBeVisible()
+  await expect(row.getByText(/^最近一次運行：.+/)).toBeVisible()
   await expect(row.getByText('3 次運行')).toBeVisible()
   const stops = row.getByRole('button', { name: /^停止 .* 開始的運行$/ })
   await expect(stops).toHaveCount(2)
@@ -160,26 +251,26 @@ test('F6 stopping one run sends only its operation; ended runs offer no stop', a
   await expect(page.getByText('已送出停止請求，結果以原運行的回執為準。')).toBeVisible()
   await expect(stops).toHaveCount(1)
   await expect(row.getByRole('button', { name: '停止全部運行' })).toHaveCount(0)
-  const sent = (await calls(page)).commands
-  expect(sent).toEqual([
+  expect((await calls(page)).commands).toEqual([
     expect.objectContaining({ action: 'stop', grantId: GRANT, operationId: 'op-running' }),
   ])
   await evidence(page, 'stop-one')
 })
 
-test('F7 revoking asks first, sends stop only when ticked, and ends the owner controls', async ({
+test('F9 revoking asks first, sends stop only when ticked, and ends the owner controls', async ({
   page,
 }) => {
   await open(page)
   const row = share(page, GRANT)
   await row.getByRole('button', { name: '撤銷…' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: '撤銷「容器裡的 Codex」' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '撤銷「給 B 的 Codex」' })).toBeVisible()
+  await expect(dialog.getByText('撤銷不會回收已經做出的改動', { exact: false })).toBeVisible()
   await dialog.getByRole('checkbox', { name: '同時停止正在進行的運行' }).check()
   await evidence(page, 'revoke-confirm')
   await dialog.getByRole('button', { name: '撤銷', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(row.getByText('已撤銷', { exact: true })).toBeVisible()
+  await expect(row.getByText('授權給 成員 B，已撤銷')).toBeVisible()
   await expect(row.getByRole('button')).toHaveCount(0)
   // The grant's pending approval ended with it.
   await expect(page.locator('[data-share-request]')).toHaveCount(0)
@@ -189,12 +280,12 @@ test('F7 revoking asks first, sends stop only when ticked, and ends the owner co
   await evidence(page, 'revoked')
 })
 
-test('F8 an owner approval offers one-time options and reports an answer made elsewhere', async ({
+test('F10 an owner approval offers one-time options and reports an answer made elsewhere', async ({
   page,
 }) => {
   await open(page)
   const request = page.locator('[data-share-request]')
-  await expect(request.getByText('成員 B 經「容器裡的 Codex」請求使用 edit')).toBeVisible()
+  await expect(request.getByText('成員 B 經「給 B 的 Codex」請求使用 edit')).toBeVisible()
   await expect(request.getByRole('button', { name: 'Always allow' })).toHaveCount(0)
   await evidence(page, 'approval')
   await page.evaluate(() =>
@@ -209,22 +300,52 @@ test('F8 an owner approval offers one-time options and reports an answer made el
   await evidence(page, 'approval-elsewhere')
 })
 
-test('F9 received shares show their facts without owner controls; ended shares show why', async ({
+test('F11 grants received are read-only with provider, state and agent; a removed instance says so', async ({
   page,
 }) => {
   await open(page)
+  await expect(page.getByRole('heading', { name: '別人授權給我的', exact: true })).toBeVisible()
   const received = page.locator('[data-received-share]')
-  await expect(received.getByText('成員 C 提供，qq 群 100200，可用')).toBeVisible()
-  await expect(received.getByText('不可寫入檔案')).toBeVisible()
-  await expect(received.getByText('可以聯網')).toBeVisible()
+  await expect(received.getByText('成員 C 授權給你，可用')).toBeVisible()
+  await expect(received.getByText('Claude Code', { exact: true })).toBeVisible()
   await expect(received.getByRole('button')).toHaveCount(0)
   const ended = share(page, ENDED)
-  await expect(ended.getByText('共享給 成員 C，qq 群 100200，執行環境已變更')).toBeVisible()
+  await expect(ended.getByText('授權給 成員 C，實例已刪除')).toBeVisible()
+  await expect(ended.getByText('實例：Claude Code')).toBeVisible()
+  await expect(ended.getByText('尚未運行')).toBeVisible()
   await expect(ended.getByRole('button')).toHaveCount(0)
   await evidence(page, 'received')
 })
 
-test('F10 a new approval appears on the server’s refresh hint, never by polling', async ({
+test('F12 revision 18’s group, scope and environment never render', async ({ page }) => {
+  await open(page, '?legacy=1')
+  await expect(heading(page)).toBeVisible()
+  const panel = page.getByTestId('shares')
+  for (const text of [
+    '/legacy-path',
+    'legacy-command',
+    '100200',
+    'qq 群',
+    '群成員',
+    '可寫入',
+    '聯網',
+    '可執行',
+    '隔離',
+    '專用',
+    '執行環境',
+    '共享',
+  ])
+    await expect(panel.getByText(text, { exact: false })).toHaveCount(0)
+  await page.getByRole('button', { name: '授權…' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('combobox')).toHaveCount(2)
+  await expect(dialog.getByRole('textbox')).toHaveCount(1)
+  await expect(dialog.getByRole('switch')).toHaveCount(0)
+  await expect(dialog.locator('option[disabled]')).toHaveCount(0)
+  await evidence(page, 'legacy-fields-hidden')
+})
+
+test('F13 a new approval appears on the server’s refresh hint, never by polling', async ({
   page,
 }) => {
   await open(page)
@@ -236,7 +357,7 @@ test('F10 a new approval appears on the server’s refresh hint, never by pollin
   expect((await calls(page)).reads.length).toBe(before)
   await page.evaluate(() => (window as unknown as { __newApproval(): void }).__newApproval())
   await expect(page.locator('[data-share-request]')).toHaveCount(2)
-  await expect(page.getByText('成員 B 經「容器裡的 Codex」請求使用 Bash')).toBeVisible()
+  await expect(page.getByText('成員 B 經「給 B 的 Codex」請求使用 Bash')).toBeVisible()
   expect((await calls(page)).reads.slice(before)).toEqual(['agent-shares', 'agent-share-requests'])
   await evidence(page, 'approval-pushed')
 })

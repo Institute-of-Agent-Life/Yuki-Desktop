@@ -330,3 +330,20 @@
   align-items: center;
   gap: 8px;
 }
+/* What a grant lets the other person do, confirmed before it is sent. */
+.grantRisks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  line-height: 19px;
+}
+.grantRisks p {
+  margin: 0;
+}
+.grantRisks ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 18px;
+}

@@ -1009,20 +1009,6 @@
             "title": "Provider Presets",
             "type": "array"
           },
-          "resolved_profiles": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/ResolvedModelProfile"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved Profiles"
-          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -2732,35 +2718,6 @@
         "title": "RenameBody",
         "type": "object"
       },
-      "ResolvedModelProfile": {
-        "properties": {
-          "base_url": {
-            "title": "Base Url",
-            "type": "string"
-          },
-          "model": {
-            "title": "Model",
-            "type": "string"
-          },
-          "reasoning_effort": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ReasoningEffort"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "base_url",
-          "model",
-          "reasoning_effort"
-        ],
-        "title": "ResolvedModelProfile",
-        "type": "object"
-      },
       "SavedModelConnection": {
         "additionalProperties": false,
         "properties": {
@@ -3189,20 +3146,6 @@
             "title": "Provider Presets",
             "type": "array"
           },
-          "resolved_profiles": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "$ref": "#/components/schemas/ResolvedModelProfile"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resolved Profiles"
-          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -3398,7 +3341,7 @@
   },
   "info": {
     "title": "Yuki management API",
-    "version": "4.0.2"
+    "version": "4.1.0"
   },
   "openapi": "3.1.0",
   "paths": {

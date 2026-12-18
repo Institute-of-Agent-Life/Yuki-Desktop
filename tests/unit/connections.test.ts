@@ -30,6 +30,9 @@ const meta: Meta = {
     avatar_url: null,
   },
   min_client: { desktop: '1.0.0-beta.1', android: null },
+  // Every revision-19 /meta carries both; servers before revision 17 send neither.
+  connector_protocol: 5,
+  server_revision: null,
 }
 const me: Me = {
   is_superuser: true,
@@ -759,15 +762,54 @@ it.each(['request_already_answered', 'observe_only', 'not_found'])(
 )
 const GRANT_ID = '00000000-0000-4000-8000-0000000000c1',
   REQUEST_ID = '00000000-0000-4000-8000-0000000000c2'
-// Shared agent instances (Client API 18). The pinned contract predates these routes, so the
-// server's replies are plain JSON here. Failure cases, written first:
-// - a server before Client API 18 is never asked and reads as having no shares or approvals;
+// Agents granted to a person (Client API 19), replies checked against the pinned contract.
+// Failure cases, written first:
+// - a server before Client API 19 (18 shared in a group under a scope) is asked, and its shape
+//   read as today's; it must read as having no grants or approvals without a request;
+// - a grant still sends a group or a scope, or misses the instance, person, name or request ID;
 // - each command goes to its own route with the server's field names and its request ID;
-// - an instance ID is a UUID of any version (the server derives them as UUID5), while grant,
-//   group and person IDs stay UUID4 and a permission ID stays a positive integer;
-// - a bad ID is refused before anything is sent.
-it.each([17, 18])(
-  'reads shares and owner approvals only from a Client API 18 server (revision %s)',
+// - an instance ID is a UUID of any version (the server derives them as UUID5), while a grant ID
+//   stays UUID4 and a permission ID a positive integer: a bad ID in a path is refused before
+//   anything is sent;
+// - a person typed by hand is refused locally with a misleading reason instead of the server's
+//   own validation_error (it travels in the body, where the server checks it).
+const overview = {
+  published: [
+    {
+      id: GRANT_ID,
+      label: 'Codex for B',
+      driver: 'codex',
+      state: 'active',
+      created_at: '2026-12-18T01:00:00Z',
+      revoked_at: null,
+      instance_id: '5a1f0000-0000-5000-8000-0000000000c3',
+      grantee: { person_id: '00000000-0000-4000-8000-0000000000c4', name: 'B' },
+      operations: [],
+    },
+  ],
+  received: [
+    {
+      id: '00000000-0000-4000-8000-0000000000c5',
+      label: 'Claude from C',
+      driver: 'claude',
+      state: 'instance_removed',
+      created_at: '2026-12-18T02:00:00Z',
+      revoked_at: null,
+      provider: 'C',
+    },
+  ],
+  instances: [
+    {
+      instance_id: '5a1f0000-0000-5000-8000-0000000000c3',
+      label: 'Codex',
+      driver: 'codex',
+      device: { id: '00000000-0000-4000-8000-0000000000c6', label: 'MacBook' },
+    },
+  ],
+  candidates: [{ person_id: '00000000-0000-4000-8000-0000000000c4', name: 'B' }],
+}
+it.each([18, 19])(
+  'reads grants and owner approvals only from a Client API 19 server (revision %s)',
   async (revision) => {
     const connections = setup(),
       requested: string[] = []
@@ -779,53 +821,44 @@ it.each([17, 18])(
       if (input.endsWith('/meta'))
         return data('Envelope_Meta_', { ...meta, api_revision: revision })
       requested.push(input.slice(`${original.baseUrl}/client/v1/`.length))
-      return Response.json({
-        data: input.endsWith('/requests') ? { requests: ['fixture'] } : { published: ['fixture'] },
-      })
+      return input.endsWith('/requests')
+        ? data('Envelope_AgentShareRequests_', { requests: [] })
+        : data('Envelope_AgentShareOverview_', overview)
     })
     const shares = await connections.read(original.characterId, { kind: 'agent-shares' })
     const requests = await connections.read(original.characterId, {
       kind: 'agent-share-requests',
     })
-    if (revision < 18) {
-      expect(shares).toEqual({ published: [], received: [], instances: [], groups: [] })
+    if (revision < 19) {
+      expect(shares).toEqual({ published: [], received: [], instances: [], candidates: [] })
       expect(requests).toEqual({ requests: [] })
       expect(requested).toEqual([])
     } else {
-      expect(shares).toEqual({ published: ['fixture'] })
-      expect(requests).toEqual({ requests: ['fixture'] })
+      expect(shares).toEqual(overview)
+      expect(requests).toEqual({ requests: [] })
       expect(requested).toEqual(['agent-shares', 'agent-shares/requests'])
     }
   },
 )
-it('sends each share command once to its own route under its request ID', async () => {
+it('sends each grant command once to its own route under its request ID', async () => {
   const connections = setup(),
     posts: { path: string; body: unknown }[] = []
   connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 18 })
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 19 })
     expect(init.method).toBe('POST')
-    posts.push({
-      path: input.slice(`${original.baseUrl}/client/v1/`.length),
-      body: JSON.parse(init.body as string),
-    })
-    return Response.json({ data: { ok: true } })
+    const path = input.slice(`${original.baseUrl}/client/v1/`.length)
+    posts.push({ path, body: JSON.parse(init.body as string) })
+    return path === 'agent-shares'
+      ? data('Envelope_PublishedAgentShare_', overview.published[0])
+      : Response.json({ data: { ok: true } })
   })
   const requestId = '00000000-0000-4000-8000-0000000000b1',
     grantId = '00000000-0000-4000-8000-0000000000b2',
-    group = '00000000-0000-4000-8000-0000000000b3',
     person = '00000000-0000-4000-8000-0000000000b4',
     instance = '5a1f0000-0000-5000-8000-0000000000b5'
-  const scope = { write_paths: ['/work'], network: false, commands: [] }
   for (const command of [
-    {
-      action: 'publish' as const,
-      instanceId: instance,
-      spaceBindingId: group,
-      granteePersonId: person,
-      label: 'Codex',
-      scope,
-    },
+    { action: 'publish' as const, instanceId: instance, granteePersonId: person, label: 'Codex' },
     { action: 'revoke' as const, grantId, stop: true },
     { action: 'stop' as const, grantId, operationId: 'op-1' },
     { action: 'stop' as const, grantId },
@@ -839,10 +872,8 @@ it('sends each share command once to its own route under its request ID', async 
       body: {
         request_id: requestId,
         instance_id: instance,
-        space_binding_id: group,
         grantee_person_id: person,
         label: 'Codex',
-        scope,
       },
     },
     { path: `agent-shares/${grantId}/revoke`, body: { request_id: requestId, stop: true } },
@@ -858,11 +889,41 @@ it('sends each share command once to its own route under its request ID', async 
     },
   ])
 })
+it('leaves a person typed by hand to the server, which answers validation_error', async () => {
+  const connections = setup(),
+    bodies: unknown[] = []
+  connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 19 })
+    bodies.push(JSON.parse(init.body as string))
+    return Response.json({ problem: { code: 'validation_error' } }, { status: 422 })
+  })
+  await expect(
+    connections.agentShare(original.characterId, {
+      requestId: REQUEST_ID,
+      action: 'publish',
+      instanceId: '5a1f0000-0000-5000-8000-0000000000b5',
+      granteePersonId: 'someone',
+      label: 'Codex',
+    }),
+  ).rejects.toHaveProperty('code', 'validation_error')
+  expect(bodies).toEqual([expect.objectContaining({ grantee_person_id: 'someone' })])
+})
 it.each([
   ['a request ID that is not UUID4', { requestId: 'again', action: 'stop', grantId: GRANT_ID }],
   [
     'a grant ID that is not UUID4',
     { requestId: REQUEST_ID, action: 'revoke', grantId: '../x', stop: false },
+  ],
+  [
+    'an instance ID that is not a UUID',
+    {
+      requestId: REQUEST_ID,
+      action: 'publish',
+      instanceId: '../x',
+      granteePersonId: '00000000-0000-4000-8000-0000000000b4',
+      label: 'Codex',
+    },
   ],
   [
     'a permission ID that is not a positive integer',
@@ -873,7 +934,7 @@ it.each([
   let posts = 0
   connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
   vi.stubGlobal('fetch', async (input: string) => {
-    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 18 })
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 19 })
     posts++
     return Response.json({ data: {} })
   })
