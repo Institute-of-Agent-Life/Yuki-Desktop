@@ -126,7 +126,7 @@ function PlanSetup({
     made = profile && planProfile(document, account, profile.model!),
     tuned = made ? document.profiles[made]! : undefined,
     thinks = effort ?? (tuned ?? profile)?.reasoning_effort ?? 'medium',
-    searches = search ?? (tuned ? planSearch(tuned) : 'native'),
+    searches = search ?? (tuned ? planSearch(tuned, made!) : 'native'),
     locked = busy || pending
   return (
     <Sheet

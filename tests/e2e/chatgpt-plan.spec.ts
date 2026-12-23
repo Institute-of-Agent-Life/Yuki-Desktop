@@ -20,8 +20,9 @@
  * D12 the subscription's model is listed as an API connection without a key;
  * D13 the setup saves without the chosen effort or search, or opens again with other values
  *     than the saved ones;
- * D14 native search is saved without the capability the server asks for, or the model that
- *     searched before stays next to it.
+ * D14 the subscription's own search is saved inside the chat request, where its results are
+ *     gone after one step and Yuki takes back what it just said; a setup saved that way
+ *     before stays that way; the model that searched before stays next to it.
  */
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
@@ -69,6 +70,18 @@ async function seedUsage(root: string) {
 async function models(page: Page, tab: string) {
   await page.getByRole('tab', { name: '用量', exact: true }).click()
   await page.getByRole('tab', { name: tab, exact: true }).click()
+}
+
+async function reopened(page: Page) {
+  await page.reload()
+  // The command is heard only once the reloaded page is ready for it.
+  await expect(async () => {
+    await page.evaluate(() =>
+      window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
+    )
+    await expect(category(page, '模型')).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await category(page, '模型').click()
 }
 
 test('a subscription is signed in, set up, watched and left from Settings', async () => {
@@ -186,18 +199,50 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
       model: 'gpt-6.3-astra',
       oauth_account: 'main',
       reasoning_effort: 'low',
-      search_mode: 'native',
+      search_mode: 'bridge',
+      search_connection: id,
     })
-    expect(saved.profiles[id]!.capabilities).toContain('native_web_search')
     const others = { ...saved.profiles }
     delete others[id]
     expect(others).toEqual(before.profiles)
     await expect(plan.getByText('已登入 ChatGPT', { exact: true })).toBeVisible()
 
+    // D14: a setup from before searched inside the chat request; saving it again moves it off.
+    await page.evaluate(
+      async ([character, profile]) => {
+        const models = window.yuki.client.models,
+          bundle = await models.read(character!)
+        if (!bundle.ok || !bundle.value.valid) throw Error('The configuration is not readable')
+        const { document, revision } = bundle.value
+        Object.assign(document.profiles[profile!]!, {
+          search_mode: 'native',
+          search_connection: null,
+          capabilities: [...document.profiles[profile!]!.capabilities!, 'native_web_search'],
+        })
+        const applied = await models.apply(character!, {
+          requestId: crypto.randomUUID(),
+          expectedRevision: revision,
+          document,
+        })
+        if (!applied.ok || !applied.value.success) throw Error('The old setup was refused')
+      },
+      [characterId, id],
+    )
+    await reopened(page)
+    await plan.getByRole('button', { name: '設定對話', exact: true }).click()
+    await expect(search).toHaveValue('native')
+    await sheet.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect(sheet).toBeHidden()
+    expect((await read()).profiles[id]).toMatchObject({
+      search_mode: 'bridge',
+      search_connection: id,
+    })
+    saved.profiles[id] = (await read()).profiles[id]!
+
     // D13, D14: the sheet opens with what is saved; another model may search, and back.
     for (const [from, to, mode, connection] of [
       ['native', `bridge:${searcher}`, 'bridge', searcher],
-      [`bridge:${searcher}`, 'native', 'native', undefined],
+      [`bridge:${searcher}`, 'native', 'bridge', id],
     ] as const) {
       await plan.getByRole('button', { name: '設定對話', exact: true }).click()
       await expect(effort).toHaveValue('low')
@@ -206,7 +251,7 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
       await sheet.getByRole('button', { name: '儲存', exact: true }).click()
       await expect(sheet).toBeHidden()
       const { search_mode, search_connection } = (await read()).profiles[id]!
-      expect([search_mode, search_connection ?? undefined]).toEqual([mode, connection])
+      expect([search_mode, search_connection]).toEqual([mode, connection])
     }
     expect(await read()).toEqual(saved)
 
@@ -280,15 +325,7 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
       }
     })
     await page.getByRole('tab', { name: '用量', exact: true }).click()
-    await page.reload()
-    // The command is heard only once the reloaded page is ready for it.
-    await expect(async () => {
-      await page.evaluate(() =>
-        window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
-      )
-      await expect(category(page, '模型')).toBeVisible({ timeout: 1000 })
-    }).toPass()
-    await category(page, '模型').click()
+    await reopened(page)
     await expect(page.getByRole('heading', { name: '模型連接', exact: true })).toBeVisible()
     await expect(plan).toHaveCount(0)
 

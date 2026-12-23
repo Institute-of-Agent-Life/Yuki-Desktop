@@ -88,25 +88,29 @@ export const planProfile = (document: ModelDocument, account: string, model: str
     return profile.oauth_account === account && profile.model === model
   })
 
-/** Who searches the web for a profile, in the terms of the setup. */
-export const planSearch = ({ search_mode, search_connection }: ModelProfile) =>
-  search_mode === 'native'
+/**
+ * Who searches the web for the profile's chat, as `PlanChoice.search` names it. A profile that
+ * still searches inside the chat request reads as `native` and is moved off it when saved.
+ */
+export const planSearch = ({ search_mode, search_connection }: ModelProfile, id: string) =>
+  search_mode === 'native' || (search_mode === 'bridge' && search_connection === id)
     ? 'native'
     : search_mode === 'bridge' && search_connection
       ? `bridge:${search_connection}`
       : ''
 
-function searching(profile: ModelProfile, search: string): ModelProfile {
-  if (!search || search === planSearch(profile)) return profile
-  if (search !== 'native')
-    return { ...profile, search_mode: 'bridge', search_connection: search.slice('bridge:'.length) }
-  return {
-    ...profile,
-    search_mode: 'native',
-    search_connection: null,
-    capabilities: [...new Set([...(profile.capabilities ?? []), 'native_web_search' as const])],
-  }
-}
+/**
+ * The subscription's own search also runs in a request of its own: OpenAI shows results only
+ * to the request that searched, and Yuki takes back an answer whose sources are gone.
+ */
+const searching = (profile: ModelProfile, id: string, search: string): ModelProfile =>
+  search
+    ? {
+        ...profile,
+        search_mode: 'bridge',
+        search_connection: search === 'native' ? id : search.slice('bridge:'.length),
+      }
+    : profile
 
 /** The chat on a subscription's model, with what takes over from it and its weekly limit. */
 export function planDocument(
@@ -126,7 +130,7 @@ export function planDocument(
     for (let suffix = 2; id in profiles; suffix++) id = `${base}-${suffix}`
     profiles[id] = { ...ready, oauth_account: account }
   }
-  profiles[id] = searching({ ...profiles[id]!, reasoning_effort: effort }, search)
+  profiles[id] = searching({ ...profiles[id]!, reasoning_effort: effort }, id, search)
   return {
     ...routed({ ...document, profiles }, task, id),
     fallbacks: {
