@@ -106,6 +106,12 @@ export function Computer({
   })
   const unresolved = commands.data?.some((item) => item.state === 'submitted') ?? false
   const blocked = busy || commands.isPending || unresolved
+  const problemOf = (item: ComputerCommandItem) =>
+    !item.problem
+      ? ''
+      : item.state === 'submitted'
+        ? t('computer:unconfirmed')
+        : problemText(item.problem)
   const act = async (command: ComputerCommand) => {
     setBusy(true)
     setProblem('')
@@ -115,11 +121,8 @@ export function Computer({
         ...(previous ?? []).filter((item) => item.requestId !== result.requestId),
         result,
       ])
-      if (result.problem)
-        setProblem(
-          result.state === 'submitted' ? t('computer:unconfirmed') : problemText(result.problem),
-        )
-      else {
+      setProblem(problemOf(result))
+      if (!result.problem) {
         setSheet(null)
         if (
           result.state === 'result' &&
@@ -400,7 +403,9 @@ export function Computer({
                   .then((checked) => {
                     const outcome = snapshotOutcome(checked)
                     if (outcome === 'rotated') setNotice(t('computer:snapshots.rotated'))
-                    else if (outcome === 'gone') setProblem(t('computer:snapshots.gone'))
+                    setProblem(
+                      outcome === 'gone' ? t('computer:snapshots.gone') : problemOf(checked),
+                    )
                     void query.refetch()
                     void commands.refetch()
                   })

@@ -153,9 +153,15 @@ export class ComputerCommands {
       )
     return this.get(id)
   }
-  run(client: ApiClient, id: string, verify = true) {
+  async run(client: ApiClient, id: string, verify = true): Promise<ComputerCommandItem> {
     const active = this.pending.get(id)
-    if (active) return active
+    if (active) {
+      const item = await active
+      if (item.state === 'result') return item
+      // That attempt began before this call and lost its reply: ask again, once for all who waited.
+      const next = this.pending.get(id)
+      if (next) return next
+    }
     const task = this.dispatch(client, id, verify).finally(() => this.pending.delete(id))
     this.pending.set(id, task)
     return task
