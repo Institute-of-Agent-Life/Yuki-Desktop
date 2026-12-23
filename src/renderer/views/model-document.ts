@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { ModelBundle, ModelDocument } from '../../shared/models'
+import type { ModelBundle, ModelDocument, ModelProfile } from '../../shared/models'
 import source from '../../shared/locales/zh-Hant/models'
 
 export type ModelSave = (
@@ -36,6 +36,110 @@ export function newKeyAlias(document: ModelDocument, name: string) {
   return alias
 }
 
+/** The profiles whose capabilities a task asks for. */
+export const taskProfiles = (data: Extract<ModelBundle, { valid: true }>, task: string) =>
+  Object.entries(data.document.profiles).filter(([, profile]) =>
+    data.task_requirements[task]!.every((capability) => profile.capabilities?.includes(capability)),
+  )
+
+export const withFallback = (document: ModelDocument, task: string) =>
+  (document.fallbacks?.[task]?.length ?? 0) > 0
+
+/**
+ * Whether one model may take over from another. Tool results written for Chat Completions
+ * cannot be continued by the other protocols, so the server refuses that order.
+ */
+const mayFollow = (document: ModelDocument, head: string, other: string) =>
+  other !== head &&
+  (document.profiles[head]!.protocol === 'chat_completions' ||
+    document.profiles[other]!.protocol !== 'chat_completions')
+
+export const fallbackProfiles = (
+  data: Extract<ModelBundle, { valid: true }>,
+  task: string,
+  head: string,
+) => taskProfiles(data, task).filter(([id]) => mayFollow(data.document, head, id))
+
+/** One task on another model, keeping the fallbacks that may follow it. */
+export function routed(document: ModelDocument, task: string, id: string): ModelDocument {
+  return {
+    ...document,
+    routes: { ...document.routes, [task]: id },
+    fallbacks: {
+      ...document.fallbacks,
+      [task]: (document.fallbacks?.[task] ?? []).filter((other) => mayFollow(document, id, other)),
+    },
+  }
+}
+
+/** What the setup of a subscription asks for, besides its model. */
+export interface PlanChoice {
+  effort: NonNullable<ModelProfile['reasoning_effort']>
+  /** `native`, `bridge:` and the profile that searches, or '' for what the profile has. */
+  search: string
+  fallback: string
+  limit: number | null
+}
+
+/** The profile already made for one of the subscription's models. */
+export const planProfile = (document: ModelDocument, account: string, model: string) =>
+  Object.keys(document.profiles).find((id) => {
+    const profile = document.profiles[id]!
+    return profile.oauth_account === account && profile.model === model
+  })
+
+/** Who searches the web for a profile, in the terms of the setup. */
+export const planSearch = ({ search_mode, search_connection }: ModelProfile) =>
+  search_mode === 'native'
+    ? 'native'
+    : search_mode === 'bridge' && search_connection
+      ? `bridge:${search_connection}`
+      : ''
+
+function searching(profile: ModelProfile, search: string): ModelProfile {
+  if (!search || search === planSearch(profile)) return profile
+  if (search !== 'native')
+    return { ...profile, search_mode: 'bridge', search_connection: search.slice('bridge:'.length) }
+  return {
+    ...profile,
+    search_mode: 'native',
+    search_connection: null,
+    capabilities: [...new Set([...(profile.capabilities ?? []), 'native_web_search' as const])],
+  }
+}
+
+/** The chat on a subscription's model, with what takes over from it and its weekly limit. */
+export function planDocument(
+  document: ModelDocument,
+  account: string,
+  ready: ModelProfile,
+  { effort, search, fallback, limit }: PlanChoice,
+): ModelDocument {
+  const task = 'chat_agent',
+    profiles = { ...document.profiles },
+    chain = document.fallbacks?.[task] ?? []
+  // A profile already made for this model keeps what else was tuned in it.
+  let id = planProfile(document, account, ready.model!)
+  if (!id) {
+    const base = `chatgpt-${modelSlug(ready.model!)}`
+    id = base
+    for (let suffix = 2; id in profiles; suffix++) id = `${base}-${suffix}`
+    profiles[id] = { ...ready, oauth_account: account }
+  }
+  profiles[id] = searching({ ...profiles[id]!, reasoning_effort: effort }, search)
+  return {
+    ...routed({ ...document, profiles }, task, id),
+    fallbacks: {
+      ...document.fallbacks,
+      [task]: fallback && fallback === chain[0] ? chain : fallback ? [fallback] : [],
+    },
+    oauth_accounts: {
+      ...document.oauth_accounts,
+      [account]: { ...document.oauth_accounts?.[account], weekly_credit_limit: limit },
+    } as ModelDocument['oauth_accounts'],
+  }
+}
+
 export const modelTaskLabel = (t: TFunction<['models']>, task: string) =>
   Object.hasOwn(source.task, task) ? t(`models:task.${task as keyof typeof source.task}`) : task
 
@@ -51,9 +155,10 @@ export function modelProfileLabel(
     presets = data.provider_presets.filter(
       (preset) => preset.provider === profile.provider && preset.protocol === profile.protocol,
     ),
-    provider =
-      (presets.find((preset) => preset.default_base_url === address) ?? presets[0])?.display_name ??
-      profile.provider!,
+    provider = profile.oauth_account
+      ? t('models:plan.title')
+      : ((presets.find((preset) => preset.default_base_url === address) ?? presets[0])
+          ?.display_name ?? profile.provider!),
     peers = Object.entries(data.document.profiles).filter(
       ([, other]) => String(other.model) === name && other.provider === profile.provider,
     ),

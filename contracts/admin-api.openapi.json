@@ -57,6 +57,22 @@
         "title": "Accent",
         "type": "object"
       },
+      "AccountModelDiscovery": {
+        "additionalProperties": false,
+        "description": "The models of a signed-in ChatGPT plan account, before any profile uses it.",
+        "properties": {
+          "oauth_account": {
+            "minLength": 1,
+            "title": "Oauth Account",
+            "type": "string"
+          }
+        },
+        "required": [
+          "oauth_account"
+        ],
+        "title": "AccountModelDiscovery",
+        "type": "object"
+      },
       "Avatar": {
         "properties": {
           "sha256": {
@@ -420,6 +436,34 @@
         "title": "ConfigBody",
         "type": "object"
       },
+      "CreditRates": {
+        "additionalProperties": false,
+        "description": "ChatGPT plan credits per million tokens, copied from OpenAI's published rate card.",
+        "properties": {
+          "cached_input": {
+            "minimum": 0.0,
+            "title": "Cached Input",
+            "type": "number"
+          },
+          "input": {
+            "minimum": 0.0,
+            "title": "Input",
+            "type": "number"
+          },
+          "output": {
+            "minimum": 0.0,
+            "title": "Output",
+            "type": "number"
+          }
+        },
+        "required": [
+          "input",
+          "cached_input",
+          "output"
+        ],
+        "title": "CreditRates",
+        "type": "object"
+      },
       "CurrentAvatar": {
         "properties": {
           "revision": {
@@ -553,6 +597,16 @@
             ],
             "title": "Context Window Tokens"
           },
+          "credit_rates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreditRates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "default_max_output_tokens": {
             "exclusiveMinimum": 0.0,
             "title": "Default Max Output Tokens",
@@ -602,6 +656,11 @@
           "model": {
             "minLength": 1,
             "title": "Model",
+            "type": "string"
+          },
+          "oauth_account": {
+            "default": "",
+            "title": "Oauth Account",
             "type": "string"
           },
           "protocol": {
@@ -868,6 +927,30 @@
         "title": "Envelope[ModelTestResult]",
         "type": "object"
       },
+      "Envelope_OAuthLogin_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/OAuthLogin"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[OAuthLogin]",
+        "type": "object"
+      },
+      "Envelope_OAuthResult_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/OAuthResult"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[OAuthResult]",
+        "type": "object"
+      },
       "Envelope_PlatformsView_": {
         "properties": {
           "data": {
@@ -902,6 +985,22 @@
           "data"
         ],
         "title": "Envelope[SoulResult]",
+        "type": "object"
+      },
+      "Envelope_list_OAuthAccountStatus__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/OAuthAccountStatus"
+            },
+            "title": "Data",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[list[OAuthAccountStatus]]",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -987,6 +1086,13 @@
               }
             ],
             "title": "Matches Loaded"
+          },
+          "plan_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ModelProfileDocument"
+            },
+            "title": "Plan Profiles",
+            "type": "array"
           },
           "profile_schema": {
             "anyOf": [
@@ -1132,6 +1238,7 @@
           "semantic_valid",
           "semantic_providers",
           "provider_presets",
+          "plan_profiles",
           "task_requirements",
           "writable_directory",
           "valid",
@@ -1316,6 +1423,13 @@
             "title": "Fallbacks",
             "type": "object"
           },
+          "oauth_accounts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OAuthAccount"
+            },
+            "title": "Oauth Accounts",
+            "type": "object"
+          },
           "profiles": {
             "additionalProperties": {
               "$ref": "#/components/schemas/ModelProfileDocument"
@@ -1436,6 +1550,16 @@
             ],
             "title": "Context Window Tokens"
           },
+          "credit_rates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreditRates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "default_max_output_tokens": {
             "title": "Default Max Output Tokens",
             "type": "integer"
@@ -1476,6 +1600,10 @@
           },
           "model_env": {
             "title": "Model Env",
+            "type": "string"
+          },
+          "oauth_account": {
+            "title": "Oauth Account",
             "type": "string"
           },
           "protocol": {
@@ -2038,6 +2166,188 @@
         "title": "ModelsBody",
         "type": "object"
       },
+      "OAuthAccount": {
+        "additionalProperties": false,
+        "description": "Usage policy of one ChatGPT plan account; its tokens live in the account file.\n\nOpenAI exposes neither the remaining plan usage nor its reset time, so the week is a\nfixed local one chosen by the operator. A rolling week would let usage fall back under\nthe limit bit by bit and alternate models within one conversation.",
+        "properties": {
+          "timezone": {
+            "default": "Asia/Shanghai",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "week_starts_at": {
+            "default": "00:00:00",
+            "format": "time",
+            "title": "Week Starts At",
+            "type": "string"
+          },
+          "week_starts_on": {
+            "default": "mon",
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ],
+            "title": "Week Starts On",
+            "type": "string"
+          },
+          "weekly_credit_limit": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Credit Limit"
+          }
+        },
+        "title": "OAuthAccount",
+        "type": "object"
+      },
+      "OAuthAccountStatus": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/OAuthAccountView"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "title": "OAuthAccountStatus",
+        "type": "object"
+      },
+      "OAuthAccountView": {
+        "description": "What an operator may see of one account; never tokens or the issued client ID.",
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "manage_usage_url": {
+            "default": "https://chatgpt.com/settings/usage",
+            "title": "Manage Usage Url",
+            "type": "string"
+          },
+          "plan_scope": {
+            "title": "Plan Scope",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "status",
+          "plan_scope",
+          "expires_at"
+        ],
+        "title": "OAuthAccountView",
+        "type": "object"
+      },
+      "OAuthCallbackBody": {
+        "additionalProperties": false,
+        "properties": {
+          "callback_url": {
+            "format": "password",
+            "title": "Callback Url",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "callback_url"
+        ],
+        "title": "OAuthCallbackBody",
+        "type": "object"
+      },
+      "OAuthLogin": {
+        "properties": {
+          "authorize_url": {
+            "title": "Authorize Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorize_url"
+        ],
+        "title": "OAuthLogin",
+        "type": "object"
+      },
+      "OAuthResult": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OAuthAccountView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Category"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "revocation_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revocation Confirmed"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "OAuthResult",
+        "type": "object"
+      },
       "OneBotPlatformView": {
         "description": "SnowLuma stays in the deployment .env; this API only reports it.",
         "properties": {
@@ -2189,6 +2499,49 @@
           "expected_revision"
         ],
         "title": "PersonBody",
+        "type": "object"
+      },
+      "PlanUsage": {
+        "description": "This week's recorded use of one account, over every profile that names it.",
+        "properties": {
+          "credits": {
+            "title": "Credits",
+            "type": "number"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "resets_at": {
+            "format": "date-time",
+            "title": "Resets At",
+            "type": "string"
+          },
+          "unreported_calls": {
+            "title": "Unreported Calls",
+            "type": "integer"
+          },
+          "week_start": {
+            "format": "date-time",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "credits",
+          "limit",
+          "unreported_calls",
+          "week_start",
+          "resets_at"
+        ],
+        "title": "PlanUsage",
         "type": "object"
       },
       "PlatformAccount": {
@@ -3132,6 +3485,13 @@
             ],
             "title": "Matches Loaded"
           },
+          "plan_profiles": {
+            "items": {
+              "$ref": "#/components/schemas/ModelProfileDocument"
+            },
+            "title": "Plan Profiles",
+            "type": "array"
+          },
           "profile_schema": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -3238,6 +3598,7 @@
           "semantic_valid",
           "semantic_providers",
           "provider_presets",
+          "plan_profiles",
           "task_requirements",
           "writable_directory",
           "valid",
@@ -4349,6 +4710,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/DraftModelDiscovery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AccountModelDiscovery"
                   }
                 ],
                 "title": "Body"
@@ -4380,6 +4744,230 @@
           }
         },
         "summary": "Discover Models"
+      }
+    },
+    "/admin/v1/models/oauth": {
+      "get": {
+        "operationId": "oauth_accounts_admin_v1_models_oauth_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_OAuthAccountStatus__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Accounts"
+      }
+    },
+    "/admin/v1/models/oauth/{label}/complete": {
+      "post": {
+        "operationId": "oauth_complete_admin_v1_models_oauth__label__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9_-]{1,32}$",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthCallbackBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_OAuthResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Complete"
+      }
+    },
+    "/admin/v1/models/oauth/{label}/login": {
+      "post": {
+        "operationId": "oauth_login_admin_v1_models_oauth__label__login_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9_-]{1,32}$",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_OAuthLogin_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Login"
+      }
+    },
+    "/admin/v1/models/oauth/{label}/logout": {
+      "post": {
+        "operationId": "oauth_logout_admin_v1_models_oauth__label__logout_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9_-]{1,32}$",
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_OAuthResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Logout"
       }
     },
     "/admin/v1/models/secrets": {

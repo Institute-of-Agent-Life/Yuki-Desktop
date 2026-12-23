@@ -2,6 +2,10 @@ import type { Chinese } from '../types'
 
 // Error codes, keyed by the code itself (snake_case); camelCase keys are not codes.
 export default {
+  chatgpt_login_port_in_use:
+    '登录 ChatGPT 要用的本机端口 1455 正被占用，可能是 Codex 也在登录。关闭它之后再试一次。',
+  chatgpt_login_cancelled: '已取消登录。',
+  chatgpt_login_expired: '等待太久，登录已过期，请重新登录。',
   server_snowluma_image_required:
     '此部署使用已停用的 SnowLuma 默认镜像。更新前请将 SNOWLUMA_IMAGE 设为自备镜像，或停用 SnowLuma。',
   server_download_failed: '下载失败，未执行更新。请检查网络后重试。',

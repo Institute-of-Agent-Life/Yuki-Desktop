@@ -2804,7 +2804,6 @@ export interface components {
         };
         /** RequestReceipt */
         RequestReceipt: {
-            adopted_work?: components["schemas"]["LinkedWork"] | null;
             /** Conversation Id */
             conversation_id?: string | null;
             /** Event Id */

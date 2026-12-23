@@ -273,6 +273,8 @@ export async function yukiFixture(
     plugins?: boolean
     snowluma?: boolean
     modelConfiguration?: boolean
+    /** A synthetic ChatGPT account behind the sign-in and the plan's models. */
+    chatgptPlan?: boolean
     /** A deployment's own root ('' as install.sh serves it) instead of a reverse-proxy path. */
     basePath?: string
   } = {},
@@ -308,7 +310,9 @@ export async function yukiFixture(
                 ? [join(process.cwd(), 'tests/fixtures/plugin_reference_server.py')]
                 : options.refusedTelegram
                   ? [join(process.cwd(), 'tests/fixtures/telegram_reference_server.py')]
-                  : ['-m', 'tests.support.desktop_reference_server']),
+                  : options.chatgptPlan
+                    ? [join(process.cwd(), 'tests/fixtures/chatgpt_plan_reference_server.py')]
+                    : ['-m', 'tests.support.desktop_reference_server']),
           '--root',
           root,
           '--state-file',
@@ -333,7 +337,7 @@ export async function yukiFixture(
             YUKI_DESKTOP_SNAPSHOT_KEEP: '3',
             YUKI_DESKTOP_NATIVE_FIXTURE: options.native ? '1' : '0',
             YUKI_DESKTOP_CHARACTER_FIXTURE: options.character ? '1' : '0',
-            YUKI_AUTHORITY_FIXTURE: options.modelConfiguration ? '1' : '0',
+            YUKI_AUTHORITY_FIXTURE: options.modelConfiguration || options.chatgptPlan ? '1' : '0',
             YUKI_DESKTOP_PROMPT_FIXTURE:
               options.prompts === 'readonly' ? 'readonly' : options.prompts ? '1' : '0',
           },

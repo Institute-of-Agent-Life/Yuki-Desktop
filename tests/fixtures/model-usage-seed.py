@@ -122,6 +122,19 @@ async def seed(root: Path, mode: str, midnight: datetime, timezone: str) -> None
                 latency_seconds=0.5,
             )
         ]
+    elif mode == "plan":
+        # 2,000 credits at Astra's rates: 1M uncached input, 1M cached and 1.79M output.
+        facts = [
+            row(
+                provider="openai",
+                model="gpt-6.3-astra",
+                profile_id="chatgpt-gpt-6.3-astra",
+                prompt_tokens=2_000_000,
+                cached_prompt_tokens=1_000_000,
+                completion_tokens=1_790_000,
+                total_tokens=3_790_000,
+            )
+        ]
     elif mode == "unknown":
         facts = [unknown]
     else:
@@ -151,7 +164,7 @@ async def seed(root: Path, mode: str, midnight: datetime, timezone: str) -> None
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--mode", choices=("first", "second", "unknown", "empty"), required=True)
+    parser.add_argument("--mode", choices=("first", "second", "unknown", "plan", "empty"), required=True)
     parser.add_argument("--midnight", type=datetime.fromisoformat, required=True)
     parser.add_argument("--timezone", required=True)
     args = parser.parse_args()

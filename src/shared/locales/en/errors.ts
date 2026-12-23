@@ -1,6 +1,10 @@
 import type { English } from '../types'
 
 export default {
+  chatgpt_login_port_in_use:
+    'Another program is using local port 1455, which the ChatGPT sign-in needs. Codex may be signing in too. Close it and try again.',
+  chatgpt_login_cancelled: 'The sign-in was cancelled.',
+  chatgpt_login_expired: 'The sign-in took too long and expired. Sign in again.',
   server_snowluma_image_required:
     'The default SnowLuma image has been retired. Set SNOWLUMA_IMAGE to your own image or disable SnowLuma before updating.',
   server_download_failed:
