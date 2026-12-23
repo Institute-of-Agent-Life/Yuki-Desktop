@@ -1,9 +1,10 @@
 import { navigate } from '../fixtures/navigation'
 import { expect, test, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Profile } from '../../src/shared/api'
 import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
+import { forwardProxy } from '../fixtures/forward-proxy'
 import { contentSize } from '../fixtures/visual'
 
 async function characterName(page: Page) {
@@ -167,6 +168,78 @@ test(
           .catch(() => {})
       await a.close()
       await b.close()
+      await rig.close(success)
+    }
+  },
+)
+
+// The server announces a control change before it answers the request that made it, so 查證原請求 can
+// be pressed while the original is still in flight. Failure cases:
+// 1. the press only waits for the original, whose reply is then lost: nothing asks for the receipt,
+//    the request stays unconfirmed and 交回 stays disabled though this device holds control;
+// 2. the check sends the take a second time;
+// 3. the page still says the result is unconfirmed after the check confirmed it.
+test(
+  'a check pressed while the original request is in flight still finds its receipt',
+  { tag: '@unix-manager' },
+  async () => {
+    test.setTimeout(120000)
+    const rig = await yukiFixture({ computer: true }),
+      proxy = await forwardProxy(rig.base, '/computer-verify'),
+      app = await rig.launch('computer-verify'),
+      path = '/client/v1/computer/control'
+    let success = false
+    const facts = async () => (await (await fetch(`${rig.base}/__test/computer`)).json()) as Facts
+    const page = await app.firstWindow()
+    try {
+      await pairUI(page, proxy.base, await rig.code())
+      const name = await characterName(page)
+      await navigate(page, `${name} 的電腦`)
+      const mutations = (await facts()).mutations
+      await fetch(`${rig.base}/__test/lose-next-computer-response`, { method: 'POST' })
+      proxy.faults.holdResponses.add(path)
+      const lost = proxy.waitForHeldResponse(path)
+      await page.getByRole('button', { name: '接手', exact: true }).click()
+      await lost
+      await page.getByRole('button', { name: '查證原請求', exact: true }).click()
+      // The app handles calls in order: once this one answers, the check has joined the original.
+      await currentConnection(page)
+      proxy.releaseResponses(path)
+      await expect(page.getByRole('button', { name: `交回給 ${name}`, exact: true })).toBeEnabled()
+      await expect(page.getByRole('button', { name: '查證原請求', exact: true })).toHaveCount(0)
+      await expect(page.getByText('操作結果尚未確認')).toHaveCount(0, { timeout: 5000 })
+      expect((await facts()).mutations).toBe(mutations + 1)
+      expect(proxy.calls.filter((call) => call.path === path)).toHaveLength(1)
+      success = true
+    } finally {
+      await page.screenshot({ path: test.info().outputPath('computer-verify-in-flight.png') })
+      await writeFile(
+        test.info().outputPath('computer-verify-in-flight.json'),
+        JSON.stringify(
+          {
+            control: (await facts()).control,
+            commands: await page.evaluate(async () => {
+              const connections = await window.yuki.client.connections()
+              return connections.ok
+                ? window.yuki.client.computerCommands(connections.value[0]!.characterId)
+                : connections
+            }),
+            calls: proxy.calls.filter(
+              (call) => call.path === path || call.path.includes('/requests/'),
+            ),
+          },
+          null,
+          2,
+        ),
+      )
+      proxy.releaseResponses(path)
+      await app
+        .evaluate(({ dialog }) => {
+          dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+        })
+        .catch(() => {})
+      await app.close()
+      await proxy.close()
       await rig.close(success)
     }
   },

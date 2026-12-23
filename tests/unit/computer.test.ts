@@ -184,6 +184,64 @@ it('coalesces parallel retries and never substitutes a new lease after a precond
   expect(posts).toBe(1)
 })
 
+// The server announces a control change before it answers the request that made it, so a check can be
+// asked for while the original is still in flight. Failure cases:
+// 1. the check hears only that the original's reply was lost, and never asks for the receipt;
+// 2. every check waiting on the same original asks on its own;
+// 3. an original that did answer is asked about again;
+// 4. a check that is lost as well repeats by itself, or keeps a later one from asking.
+it('answers checks asked for during the original request with one receipt read after its reply is lost', async () => {
+  const { commands } = setup()
+  const start = (receipt: (item: ComputerCommandItem) => Response) => {
+    const item = commands.prepare({ action: 'take' }),
+      count = { posts: 0, receipts: 0 }
+    let answer!: (response: Response) => void
+    const reply = new Promise<Response>((resolve) => (answer = resolve))
+    const client = api(async (url, init) => {
+      if (String(url).endsWith('/me')) return data(me)
+      if (init?.method === 'POST') {
+        count.posts++
+        return reply
+      }
+      // The read before the first POST finds nothing; the server has not seen the request yet.
+      return count.posts ? (count.receipts++, receipt(item)) : data({ found: false })
+    })
+    return { count, answer, run: () => commands.run(client, item.requestId) }
+  }
+  const lost = () => Response.json({ problem: { code: 'unknown' } }, { status: 503 })
+  const control = { control: { holder: 'human' } }
+
+  const recovered = start((item) => original(item, { status: 'succeeded', result: control }))
+  const first = recovered.run()
+  await expect.poll(() => recovered.count.posts).toBe(1)
+  const checks = [recovered.run(), recovered.run()]
+  recovered.answer(lost())
+  expect(await first).toMatchObject({ state: 'submitted', problem: 'unknown' })
+  for (const check of await Promise.all(checks))
+    expect(check).toMatchObject({ state: 'result', problem: null, result: control })
+  expect(recovered.count).toEqual({ posts: 1, receipts: 1 })
+
+  const answered = start(lost)
+  const answering = answered.run()
+  await expect.poll(() => answered.count.posts).toBe(1)
+  const check = answered.run()
+  answered.answer(data(control))
+  expect(await answering).toMatchObject({ state: 'result', problem: null })
+  expect(await check).toEqual(await answering)
+  expect(answered.count).toEqual({ posts: 1, receipts: 0 })
+
+  const unreachable = start(lost)
+  const losing = unreachable.run()
+  await expect.poll(() => unreachable.count.posts).toBe(1)
+  const waiting = unreachable.run()
+  unreachable.answer(lost())
+  await losing
+  expect(await waiting).toMatchObject({ state: 'submitted', problem: 'unknown' })
+  expect(unreachable.count).toEqual({ posts: 1, receipts: 1 })
+  await unreachable.run()
+  expect(unreachable.count).toEqual({ posts: 1, receipts: 2 })
+})
+
 it('passes only a single exact prefixed WebSocket URL without bearer credentials', async () => {
   const tickets = new ComputerTickets(),
     client = api(async () =>
