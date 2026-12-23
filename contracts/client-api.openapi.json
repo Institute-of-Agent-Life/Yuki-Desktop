@@ -5099,16 +5099,6 @@
           "$ref": "#/components/schemas/JsonValue"
         },
         "properties": {
-          "adopted_work": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LinkedWork"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "conversation_id": {
             "anyOf": [
               {

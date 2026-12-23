@@ -39,6 +39,9 @@ import type {
   ModelDiscoverResult,
   ModelStatsView,
   ModelStatsQuery,
+  PlanAccount,
+  PlanLogin,
+  PlanResult,
 } from '../shared/models'
 import { ApiClient, ApiError, normalizeServer } from './api/client'
 import { meetsMinimum } from '../shared/version'
@@ -461,6 +464,22 @@ export class Connections {
       if (value !== undefined && value !== null) params.set(key, value)
     }
     return (await this.adminClient(id)).get<ModelStatsView>(`models/stats?${params}`)
+  }
+  async planAccounts(id: string) {
+    return (await this.adminClient(id)).get<PlanAccount[]>('models/oauth')
+  }
+  async planSignInPage(id: string, account: string) {
+    const client = await this.adminClient(id)
+    return (await client.post<PlanLogin>(`models/oauth/${account}/login`, {})).authorize_url
+  }
+  /** `address` is where the browser came back to; it carries the one-time code. */
+  async finishPlanSignIn(id: string, account: string, address: string) {
+    return (await this.adminClient(id)).post<PlanResult>(`models/oauth/${account}/complete`, {
+      callback_url: address,
+    })
+  }
+  async signOutPlan(id: string, account: string) {
+    return (await this.adminClient(id)).post<PlanResult>(`models/oauth/${account}/logout`, {})
   }
   private async verifyAddress(id: string, server: string, deviceId?: string) {
     const original = this.connection(id),

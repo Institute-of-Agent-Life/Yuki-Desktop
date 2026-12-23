@@ -261,6 +261,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/models/oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Oauth Accounts */
+        get: operations["oauth_accounts_admin_v1_models_oauth_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/models/oauth/{label}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Oauth Complete */
+        post: operations["oauth_complete_admin_v1_models_oauth__label__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/models/oauth/{label}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Oauth Login */
+        post: operations["oauth_login_admin_v1_models_oauth__label__login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/models/oauth/{label}/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Oauth Logout */
+        post: operations["oauth_logout_admin_v1_models_oauth__label__logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/models/secrets": {
         parameters: {
             query?: never;
@@ -815,6 +883,14 @@ export interface components {
             /** Light */
             light: string;
         };
+        /**
+         * AccountModelDiscovery
+         * @description The models of a signed-in ChatGPT plan account, before any profile uses it.
+         */
+        AccountModelDiscovery: {
+            /** Oauth Account */
+            oauth_account: string;
+        };
         /** Avatar */
         Avatar: {
             /** Sha256 */
@@ -970,6 +1046,18 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * CreditRates
+         * @description ChatGPT plan credits per million tokens, copied from OpenAI's published rate card.
+         */
+        CreditRates: {
+            /** Cached Input */
+            cached_input: number;
+            /** Input */
+            input: number;
+            /** Output */
+            output: number;
+        };
         /** CurrentAvatar */
         CurrentAvatar: {
             /** Revision */
@@ -1028,6 +1116,7 @@ export interface components {
             connect_timeout_seconds: number;
             /** Context Window Tokens */
             context_window_tokens?: number | null;
+            credit_rates?: components["schemas"]["CreditRates"] | null;
             /** Default Max Output Tokens */
             default_max_output_tokens: number;
             /** Default Temperature */
@@ -1042,6 +1131,11 @@ export interface components {
             max_retries: number;
             /** Model */
             model: string;
+            /**
+             * Oauth Account
+             * @default
+             */
+            oauth_account: string;
             /** @default chat_completions */
             protocol: components["schemas"]["ModelProtocol"];
             /** Provider */
@@ -1152,6 +1246,14 @@ export interface components {
         Envelope_ModelTestResult_: {
             data: components["schemas"]["ModelTestResult"];
         };
+        /** Envelope[OAuthLogin] */
+        Envelope_OAuthLogin_: {
+            data: components["schemas"]["OAuthLogin"];
+        };
+        /** Envelope[OAuthResult] */
+        Envelope_OAuthResult_: {
+            data: components["schemas"]["OAuthResult"];
+        };
         /** Envelope[PlatformsView] */
         Envelope_PlatformsView_: {
             data: components["schemas"]["PlatformsView"];
@@ -1163,6 +1265,11 @@ export interface components {
         /** Envelope[SoulResult] */
         Envelope_SoulResult_: {
             data: components["schemas"]["SoulResult"];
+        };
+        /** Envelope[list[OAuthAccountStatus]] */
+        Envelope_list_OAuthAccountStatus__: {
+            /** Data */
+            data: components["schemas"]["OAuthAccountStatus"][];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1208,6 +1315,8 @@ export interface components {
             file_id: "model_profiles";
             /** Matches Loaded */
             matches_loaded: boolean | null;
+            /** Plan Profiles */
+            plan_profiles: components["schemas"]["ModelProfileDocument"][];
             /** Profile Schema */
             profile_schema?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -1295,6 +1404,10 @@ export interface components {
             fallbacks?: {
                 [key: string]: string[];
             };
+            /** Oauth Accounts */
+            oauth_accounts?: {
+                [key: string]: components["schemas"]["OAuthAccount"];
+            };
             /** Profiles */
             profiles: {
                 [key: string]: components["schemas"]["ModelProfileDocument"];
@@ -1327,6 +1440,7 @@ export interface components {
             connect_timeout_seconds?: number;
             /** Context Window Tokens */
             context_window_tokens?: number | null;
+            credit_rates?: components["schemas"]["CreditRates"] | null;
             /** Default Max Output Tokens */
             default_max_output_tokens?: number;
             /** Default Temperature */
@@ -1341,6 +1455,8 @@ export interface components {
             model?: string;
             /** Model Env */
             model_env?: string;
+            /** Oauth Account */
+            oauth_account?: string;
             protocol?: components["schemas"]["ModelProtocol"];
             /** Provider */
             provider?: string;
@@ -1569,6 +1685,82 @@ export interface components {
             request_id: string;
         };
         /**
+         * OAuthAccount
+         * @description Usage policy of one ChatGPT plan account; its tokens live in the account file.
+         *
+         *     OpenAI exposes neither the remaining plan usage nor its reset time, so the week is a
+         *     fixed local one chosen by the operator. A rolling week would let usage fall back under
+         *     the limit bit by bit and alternate models within one conversation.
+         */
+        OAuthAccount: {
+            /**
+             * Timezone
+             * @default Asia/Shanghai
+             */
+            timezone: string;
+            /**
+             * Week Starts At
+             * Format: time
+             * @default 00:00:00
+             */
+            week_starts_at: string;
+            /**
+             * Week Starts On
+             * @default mon
+             * @enum {string}
+             */
+            week_starts_on: "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+            /** Weekly Credit Limit */
+            weekly_credit_limit?: number | null;
+        };
+        /** OAuthAccountStatus */
+        OAuthAccountStatus: {
+            account: components["schemas"]["OAuthAccountView"];
+            usage?: components["schemas"]["PlanUsage"] | null;
+        };
+        /**
+         * OAuthAccountView
+         * @description What an operator may see of one account; never tokens or the issued client ID.
+         */
+        OAuthAccountView: {
+            /** Expires At */
+            expires_at: number | null;
+            /** Label */
+            label: string;
+            /**
+             * Manage Usage Url
+             * @default https://chatgpt.com/settings/usage
+             */
+            manage_usage_url: string;
+            /** Plan Scope */
+            plan_scope: boolean;
+            /** Status */
+            status: string;
+        };
+        /** OAuthCallbackBody */
+        OAuthCallbackBody: {
+            /**
+             * Callback Url
+             * Format: password
+             */
+            callback_url: string;
+        };
+        /** OAuthLogin */
+        OAuthLogin: {
+            /** Authorize Url */
+            authorize_url: string;
+        };
+        /** OAuthResult */
+        OAuthResult: {
+            account?: components["schemas"]["OAuthAccountView"] | null;
+            /** Error Category */
+            error_category?: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Revocation Confirmed */
+            revocation_confirmed?: boolean | null;
+        };
+        /**
          * OneBotPlatformView
          * @description SnowLuma stays in the deployment .env; this API only reports it.
          */
@@ -1644,6 +1836,28 @@ export interface components {
              * Format: uuid4
              */
             request_id: string;
+        };
+        /**
+         * PlanUsage
+         * @description This week's recorded use of one account, over every profile that names it.
+         */
+        PlanUsage: {
+            /** Credits */
+            credits: number;
+            /** Limit */
+            limit: number | null;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
+            /** Unreported Calls */
+            unreported_calls: number;
+            /**
+             * Week Start
+             * Format: date-time
+             */
+            week_start: string;
         };
         /** PlatformAccount */
         PlatformAccount: {
@@ -2006,6 +2220,8 @@ export interface components {
             file_id: "model_profiles";
             /** Matches Loaded */
             matches_loaded: boolean | null;
+            /** Plan Profiles */
+            plan_profiles: components["schemas"]["ModelProfileDocument"][];
             /** Profile Schema */
             profile_schema: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -2669,7 +2885,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SavedModelConnection"] | components["schemas"]["DraftModelDiscovery"];
+                "application/json": components["schemas"]["SavedModelConnection"] | components["schemas"]["DraftModelDiscovery"] | components["schemas"]["AccountModelDiscovery"];
             };
         };
         responses: {
@@ -2680,6 +2896,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_ModelDiscoverResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    oauth_accounts_admin_v1_models_oauth_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_OAuthAccountStatus__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    oauth_complete_admin_v1_models_oauth__label__complete_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthCallbackBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_OAuthResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    oauth_login_admin_v1_models_oauth__label__login_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_OAuthLogin_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    oauth_logout_admin_v1_models_oauth__label__logout_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                label: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_OAuthResult_"];
                 };
             };
             /** @description Validation Error */

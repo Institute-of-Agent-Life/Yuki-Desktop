@@ -10,6 +10,7 @@ import {
   TextField,
 } from '../components/Controls'
 import { useTranslation } from '../i18n'
+import { ChatGPTPlan } from './ChatGPTPlan'
 import { ModelConnectionForm, type ConnectionDraft } from './ModelConnectionForm'
 import { ModelSchemaFields, schemaDefaults, type JsonSchema } from './ModelSchemaFields'
 import styles from './ModelSettings.module.css'
@@ -86,6 +87,7 @@ export function ModelConnections({
       profile.protocol,
       profile.base_url,
       profile.api_key_env,
+      profile.oauth_account,
     ])
     const entries = groups.get(group) ?? []
     entries.push(entry)
@@ -93,8 +95,23 @@ export function ModelConnections({
   }
   const extraFields = Object.keys(schema.properties!).filter(
     (name) =>
-      !['id', 'headers', 'provider', 'protocol', 'base_url', 'api_key_env', 'model'].includes(name),
+      ![
+        'id',
+        'headers',
+        'provider',
+        'protocol',
+        'base_url',
+        'api_key_env',
+        'model',
+        'oauth_account',
+        'credit_rates',
+      ].includes(name),
   )
+  // A subscription's address and sign-in are fixed; any other model has no credits to count.
+  const hiddenFields = (profile: ModelProfile) =>
+    profile.oauth_account
+      ? ['provider', 'protocol', 'base_url', 'api_key_env', 'oauth_account', 'model']
+      : ['oauth_account', 'credit_rates', 'base_url', 'model']
   const add = () => {
     const selected = data.provider_presets[preset!]!,
       document = structuredClone(data.document)
@@ -120,6 +137,16 @@ export function ModelConnections({
   }
   return (
     <>
+      {'plan_profiles' in data && (
+        <ChatGPTPlan
+          data={data}
+          busy={busy}
+          pending={pending}
+          save={save}
+          feedback={feedback}
+          characterId={characterId}
+        />
+      )}
       <SettingsGroup data-frost-children heading={t('models:connections')}>
         <SettingsRow
           label={t('models:connectService')}
@@ -139,35 +166,39 @@ export function ModelConnections({
       {[...groups.entries()].map(([group, entries]) => {
         const [, first] = entries[0]!,
           address = first.base_url ?? ''
-        const title =
-          (
-            data.provider_presets.find(
-              (preset) =>
-                preset.provider === first.provider &&
-                preset.protocol === first.protocol &&
-                preset.default_base_url === address,
-            ) ??
-            data.provider_presets.find(
-              (preset) =>
-                preset.provider === first.provider &&
-                preset.protocol === first.protocol &&
-                preset.default_base_url === '',
-            ) ??
-            data.provider_presets.find(
-              (preset) => preset.provider === first.provider && preset.protocol === first.protocol,
-            )
-          )?.display_name ?? first.provider!
+        const title = first.oauth_account
+          ? t('models:plan.connection')
+          : ((
+              data.provider_presets.find(
+                (preset) =>
+                  preset.provider === first.provider &&
+                  preset.protocol === first.protocol &&
+                  preset.default_base_url === address,
+              ) ??
+              data.provider_presets.find(
+                (preset) =>
+                  preset.provider === first.provider &&
+                  preset.protocol === first.protocol &&
+                  preset.default_base_url === '',
+              ) ??
+              data.provider_presets.find(
+                (preset) =>
+                  preset.provider === first.provider && preset.protocol === first.protocol,
+              )
+            )?.display_name ?? first.provider!)
         const used = [...new Set(entries.flatMap(([id]) => references(t, data, id)))]
         return (
           <SettingsGroup data-frost-children key={group} heading={title}>
             <SettingsRow
               label={address}
               description={t(
-                entries.some(([id]) => data.saved_api_key_profiles.includes(id))
-                  ? 'models:keyState.saved'
-                  : !first.api_key_env
-                    ? 'models:keyState.none'
-                    : 'models:keyState.env',
+                first.oauth_account
+                  ? 'models:plan.signedInWith'
+                  : entries.some(([id]) => data.saved_api_key_profiles.includes(id))
+                    ? 'models:keyState.saved'
+                    : !first.api_key_env
+                      ? 'models:keyState.none'
+                      : 'models:keyState.env',
               )}
             >
               <Button
@@ -336,20 +367,22 @@ export function ModelConnections({
         {feedback}
         {editing && (
           <fieldset className={`${styles.editor} ${styles.formFields}`} disabled={busy || pending}>
-            <label className={styles.formField}>
-              {t('models:key')}
-              <TextField
-                type="password"
-                autoComplete="off"
-                value={key}
-                placeholder={t('models:keyKeep')}
-                onChange={(event) => setKey(event.target.value)}
-              />
-            </label>
+            {!editing.profile.oauth_account && (
+              <label className={styles.formField}>
+                {t('models:key')}
+                <TextField
+                  type="password"
+                  autoComplete="off"
+                  value={key}
+                  placeholder={t('models:keyKeep')}
+                  onChange={(event) => setKey(event.target.value)}
+                />
+              </label>
+            )}
             <ModelSchemaFields
               schema={schema}
               value={editing.profile as Record<string, unknown>}
-              fields={['base_url', 'model']}
+              fields={editing.profile.oauth_account ? ['model'] : ['base_url', 'model']}
               change={(profile) => setEditing({ ...editing, profile: profile as ModelProfile })}
             />
             <Disclosure summary={t('models:advanced')}>
@@ -361,7 +394,7 @@ export function ModelConnections({
                 schema={schema}
                 value={editing.profile as Record<string, unknown>}
                 fields={Object.keys(schema.properties!).filter(
-                  (name) => !['base_url', 'model'].includes(name),
+                  (name) => !hiddenFields(editing.profile).includes(name),
                 )}
                 change={(profile) => setEditing({ ...editing, profile: profile as ModelProfile })}
               />

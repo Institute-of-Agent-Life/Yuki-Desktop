@@ -114,6 +114,10 @@ const bridge: DesktopBridge = {
       test: (id, input) => ipcRenderer.invoke('yuki:models-test', id, input),
       discover: (id, input) => ipcRenderer.invoke('yuki:models-discover', id, input),
       stats: (id, query) => ipcRenderer.invoke('yuki:models-stats', id, query),
+      account: (id) => ipcRenderer.invoke('yuki:models-account', id),
+      signIn: (id, account) => ipcRenderer.invoke('yuki:models-sign-in', id, account),
+      cancelSignIn: () => ipcRenderer.invoke('yuki:models-cancel-sign-in'),
+      signOut: (id, account) => ipcRenderer.invoke('yuki:models-sign-out', id, account),
     },
     plugins: {
       list: (id) => ipcRenderer.invoke('yuki:plugins-list', id),

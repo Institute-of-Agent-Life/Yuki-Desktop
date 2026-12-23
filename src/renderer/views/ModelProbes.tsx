@@ -9,7 +9,7 @@ import source from '../../shared/locales/zh-Hant/models'
 import type { ConnectionDraft } from './ModelConnectionForm'
 import styles from './ModelSettings.module.css'
 
-function errorText(t: TFunction<['models']>, category: string) {
+export function probeErrorText(t: TFunction<['models']>, category: string) {
   return Object.hasOwn(source.probeError, category)
     ? t(`models:probeError.${category as keyof typeof source.probeError}`)
     : category
@@ -59,7 +59,7 @@ export function ModelTest({
                   maximumFractionDigits: 1,
                 }),
               })
-            : errorText(t, result.error_category!)}
+            : probeErrorText(t, result.error_category!)}
         </span>
       )}
       {error && <Banner status="failed">{error}</Banner>}
@@ -142,7 +142,7 @@ export function ModelDraftProbes({
         <Banner status="failed">
           {discovery.error_category === 'unsupported'
             ? t('models:noModelList')
-            : errorText(t, discovery.error_category)}
+            : probeErrorText(t, discovery.error_category)}
         </Banner>
       )}
       {discovery && !discovery.error_category && (

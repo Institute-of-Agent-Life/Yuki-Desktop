@@ -13,7 +13,15 @@ import {
 } from '../components/Controls'
 import { useTranslation } from '../i18n'
 import { ModelSchemaFields, schemaDefaults, type JsonSchema } from './ModelSchemaFields'
-import { modelProfileLabel, modelTaskLabel, newKeyAlias, type ModelSave } from './model-document'
+import {
+  fallbackProfiles,
+  modelProfileLabel,
+  modelTaskLabel,
+  newKeyAlias,
+  routed,
+  taskProfiles,
+  type ModelSave,
+} from './model-document'
 import styles from './ModelSettings.module.css'
 
 type Bundle = Extract<ModelBundle, { valid: true }>
@@ -55,12 +63,7 @@ export function ModelPurposes({
     const label = modelProfileLabel(t, i18n.language, data, id)
     return `${label.name} · ${label.detail}`
   }
-  const choices = (task: string) =>
-    profiles.filter(([, profile]) =>
-      data.task_requirements[task]!.every((capability) =>
-        profile.capabilities?.includes(capability),
-      ),
-    )
+  const choices = (task: string) => taskProfiles(data, task)
   const patch = (value: Partial<ModelDocument>) => save({ ...document, ...value })
   const resolved = (id: string) => {
     const profile = document.profiles[id]!
@@ -117,9 +120,7 @@ export function ModelPurposes({
               aria-label={modelTaskLabel(t, task)}
               value={document.routes[task]}
               disabled={locked}
-              onChange={(event) =>
-                patch({ routes: { ...document.routes, [task]: event.target.value } })
-              }
+              onChange={(event) => save(routed(document, task, event.target.value))}
             >
               {choices(task).map(([id]) => (
                 <option key={id} value={id}>
@@ -129,6 +130,43 @@ export function ModelPurposes({
             </Select>
           </SettingsRow>
         ))}
+      </SettingsGroup>
+      <SettingsGroup
+        data-frost-children
+        heading={t('models:fallbacks')}
+        description={t('models:fallbacksNote')}
+      >
+        {data.tasks.map((task) => {
+          const chain = document.fallbacks?.[task] ?? []
+          return (
+            <SettingsRow key={task} label={modelTaskLabel(t, task)}>
+              <Select
+                aria-label={t('models:plan.fallbackOf', { task: modelTaskLabel(t, task) })}
+                value={chain.length > 1 ? 'chain' : (chain[0] ?? '')}
+                disabled={locked}
+                onChange={(event) =>
+                  patch({
+                    fallbacks: {
+                      ...document.fallbacks,
+                      [task]: event.target.value ? [event.target.value] : [],
+                    },
+                  })
+                }
+              >
+                <option value="">{t('models:plan.noFallback')}</option>
+                {/* Several in a row are written in the server's file; shown, and kept until changed. */}
+                {chain.length > 1 && (
+                  <option value="chain">{chain.map(profileName).join(' → ')}</option>
+                )}
+                {fallbackProfiles(data, task, document.routes[task]!).map(([id]) => (
+                  <option key={id} value={id}>
+                    {profileName(id)}
+                  </option>
+                ))}
+              </Select>
+            </SettingsRow>
+          )
+        })}
       </SettingsGroup>
       <SettingsGroup data-frost-children heading={t('models:webSearch')}>
         <SettingsRow

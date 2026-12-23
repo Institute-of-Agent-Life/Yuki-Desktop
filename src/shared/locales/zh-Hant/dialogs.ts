@@ -1,5 +1,7 @@
 // Native dialogs shown by Main. Default file names are data and stay out of here.
 export default {
+  // Shown in the browser after OpenAI's sign-in page.
+  signInAnswered: 'Yuki 已收到，可以關閉這個頁面，回到 Yuki。',
   quitControlTitle: '你正在控制 Yuki 的電腦',
   quitControlMessage: '你正在控制 {{names}} 的電腦',
   quitControlMessageOffline: '你上次仍在控制 {{names}} 的電腦',

@@ -2,6 +2,8 @@
 import type { Chinese } from '../types'
 
 export default {
+  // Shown in the browser after OpenAI's sign-in page.
+  signInAnswered: 'Yuki 已收到，可以关闭这个页面，回到 Yuki。',
   quitControlTitle: '你正在控制 Yuki 的电脑',
   quitControlMessage: '你正在控制 {{names}} 的电脑',
   quitControlMessageOffline: '你上次仍在控制 {{names}} 的电脑',

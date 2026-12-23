@@ -16,6 +16,9 @@ export type ModelStatsQuery = paths['/admin/v1/models/stats']['get']['parameters
 export type ModelUsageStats = components['schemas']['ModelUsageStats']
 export type ModelUsageGroup = components['schemas']['ModelUsageGroup']
 export type ProviderPreset = components['schemas']['ProviderPresetView']
+export type PlanAccount = components['schemas']['OAuthAccountStatus']
+export type PlanLogin = components['schemas']['OAuthLogin']
+export type PlanResult = components['schemas']['OAuthResult']
 type ModelsBody = components['schemas']['ModelsBody']
 export interface ModelApplyInput {
   requestId: ModelsBody['request_id']
@@ -29,4 +32,9 @@ export interface ModelsBridge {
   test(characterId: string, input: ModelTestInput): Promise<ApiReply<ModelTestResult>>
   discover(characterId: string, input: ModelDiscoverInput): Promise<ApiReply<ModelDiscoverResult>>
   stats(characterId: string, query: ModelStatsQuery): Promise<ApiReply<ModelStatsView>>
+  account(characterId: string): Promise<ApiReply<PlanAccount[]>>
+  /** Resolves once the person has answered in the browser, or cancelled here. */
+  signIn(characterId: string, account: string): Promise<ApiReply<PlanResult>>
+  cancelSignIn(): Promise<ApiReply<void>>
+  signOut(characterId: string, account: string): Promise<ApiReply<PlanResult>>
 }

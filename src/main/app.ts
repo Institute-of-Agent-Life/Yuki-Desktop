@@ -67,6 +67,7 @@ import type {
   ModelDiscoverInput,
   ModelStatsQuery,
 } from '../shared/models'
+import { browserSignIn } from './chatgpt-login'
 import { Connections } from './connections'
 import { ApiError } from './api/client'
 import { avatarInput } from './avatar-input'
@@ -921,6 +922,26 @@ else {
     )
     clientAction('models-stats', (id: string, query: ModelStatsQuery) =>
       connections.modelStats(id, query),
+    )
+    clientAction('models-account', (id: string) => connections.planAccounts(id))
+    let planSignIn: AbortController | undefined
+    // The wait for the browser is no operation of the connection: only the two requests around
+    // it hold back a sign-out or quitting.
+    action('models-sign-in', async (id: string, account: string) => {
+      planSignIn?.abort()
+      const current = (planSignIn = new AbortController())
+      const address = await browserSignIn(
+        await connections.activity(id, () => connections.planSignInPage(id, account)),
+        t('dialogs:signInAnswered'),
+        (page) => shell.openExternal(page),
+        current.signal,
+      )
+      reveal?.()
+      return connections.activity(id, () => connections.finishPlanSignIn(id, account, address))
+    })
+    action('models-cancel-sign-in', () => planSignIn?.abort())
+    clientAction('models-sign-out', (id: string, account: string) =>
+      connections.signOutPlan(id, account),
     )
     clientAction('plugins-list', async (id: string) => (await connections.plugins(id)).list())
     clientAction('plugins-read', async (id: string, plugin: string, scope: PluginScope) =>

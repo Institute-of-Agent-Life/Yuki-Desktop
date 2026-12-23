@@ -1,6 +1,8 @@
 import type { English } from '../types'
 
 export default {
+  // Shown in the browser after OpenAI's sign-in page.
+  signInAnswered: 'Yuki has your answer. You can close this page and return to Yuki.',
   quitControlTitle: "You're controlling Yuki's computer",
   quitControlMessage: "You're controlling {{names}}'s computer",
   quitControlMessageOffline: "You were last controlling {{names}}'s computer",

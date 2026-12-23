@@ -1,5 +1,9 @@
 // Error codes, keyed by the code itself (snake_case); camelCase keys are not codes.
 export default {
+  chatgpt_login_port_in_use:
+    '登入 ChatGPT 要用的本機連接埠 1455 正被占用，可能是 Codex 也在登入。關閉它之後再試一次。',
+  chatgpt_login_cancelled: '已取消登入。',
+  chatgpt_login_expired: '等待太久，登入已過期，請重新登入。',
   server_snowluma_image_required:
     '此部署使用已停用的 SnowLuma 預設映像。更新前請將 SNOWLUMA_IMAGE 設為自備映像，或停用 SnowLuma。',
   server_download_failed: '下載失敗，未執行更新。請檢查網路後重試。',
