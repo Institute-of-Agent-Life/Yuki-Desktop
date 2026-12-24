@@ -2,23 +2,29 @@ import { expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { inc } from 'semver'
 import { assertUpgrade, latestRelease, withReleaseFiles } from '../../src/main/server-release'
 import { sidebar } from '../fixtures/navigation'
 import bundled from '../../contracts/ssh-server.json' with { type: 'json' }
 
+// The release after the one this Desktop ships with, so moving the pin does not rewrite the test.
+const next = inc(bundled.version, 'minor')!
+const nextSchema = String(Number(bundled.schema) + 5).padStart(4, '0')
+const beyondSchema = String(Number(bundled.schema) + 6).padStart(4, '0')
+const nextApi = bundled.apiRevision + 1
 const sha = 'c'.repeat(40)
-const script = 'VERSION="4.2.0"\nBOT_IMAGE="ghcr.io/yuanyeyoutao/yuki"\n'
+const script = `VERSION="${next}"\nBOT_IMAGE="ghcr.io/yuanyeyoutao/yuki"\n`
 const archive = 'isolated release archive'
 const asset = (name: string, data: string) => ({
   name,
   digest: 'sha256:' + createHash('sha256').update(data).digest('hex'),
 })
 const latest = {
-  tag_name: 'v4.2.0',
+  tag_name: 'v' + next,
   draft: false,
   prerelease: false,
-  body: '<!-- release-baseline: version=4.2.0 schema=0182 -->',
-  assets: [asset('install.sh', script), asset('yuki-4.2.0-deploy.tar.gz', archive)],
+  body: `<!-- release-baseline: version=${next} schema=${nextSchema} -->`,
+  assets: [asset('install.sh', script), asset(`yuki-${next}-deploy.tar.gz`, archive)],
 }
 const root = resolve('resources/local-bot')
 function github(fault = ''): typeof fetch {
@@ -30,25 +36,13 @@ function github(fault = ''): typeof fetch {
         prerelease: fault === 'preview',
         assets: fault === 'digest' ? [] : latest.assets,
       })
-    if (url.includes('/releases?'))
-      return Response.json([
-        latest,
-        {
-          tag_name: 'v4.1.0',
-          draft: false,
-          prerelease: false,
-          body: '<!-- release-baseline: version=4.1.0 schema=0174 -->',
-        },
-      ])
-    if (url.endsWith('/commits/v4.2.0')) return Response.json({ sha })
-    if (url.includes('/v4.1.0/') && url.endsWith('/src/yuki/client_api/version.py'))
-      return new Response('CLIENT_API_REVISION = 15')
+    if (url.endsWith('/commits/v' + next)) return Response.json({ sha })
     if (url.endsWith('/src/yuki/client_api/version.py'))
-      return new Response('CLIENT_API_REVISION = 16')
+      return new Response('CLIENT_API_REVISION = ' + nextApi)
     if (url.endsWith('/yuki_agent_connector/__init__.py'))
       return new Response('__version__ = "0.11.0"\nPROTOCOL_VERSION = 6')
     if (url.endsWith('/install.sh')) return new Response(script)
-    if (url.endsWith('/yuki-4.2.0-deploy.tar.gz')) {
+    if (url.endsWith(`/yuki-${next}-deploy.tar.gz`)) {
       if (fault === 'interrupted') throw Error('network')
       return new Response(fault === 'corrupt' ? 'bad' : archive)
     }
@@ -58,33 +52,45 @@ function github(fault = ''): typeof fetch {
 test('latest stable release resolves immutable sources and supplies only verified deployment files', async () => {
   const target = await latestRelease(github())
   expect(target).toMatchObject({
-    version: '4.2.0',
+    version: next,
     revision: sha,
-    apiRevision: 16,
-    firstSchema: '0174',
-    schema: '0182',
-    upgradeFrom: '4.1.0',
+    apiRevision: nextApi,
+    schema: nextSchema,
     connectorVersion: '0.11.0',
     connectorProtocol: 6,
   })
-  const source = { version: '4.1.0', image: 'configured:4.1.0', api: 15, schema: '0174' }
-  expect(assertUpgrade(source, target)).toBe('upgrade')
+  const source = {
+    version: bundled.version,
+    image: 'configured:' + bundled.version,
+    api: bundled.apiRevision,
+    schema: bundled.schema,
+  }
+  // Every earlier release of the same major version, and builds between releases.
+  for (const earlier of [
+    source,
+    { ...source, version: '4.0.2', api: 10, schema: '0156' },
+    { ...source, version: '4.0.2', api: 15, schema: '0168' },
+    { ...source, api: bundled.apiRevision - 1 },
+  ])
+    expect(assertUpgrade(earlier, target)).toBe('upgrade')
   const current = {
     ...source,
     version: target.version,
     schema: target.schema,
-    api: 16,
+    api: nextApi,
     revision: sha,
   }
   expect(assertUpgrade(current, target)).toBe('current')
   for (const blocked of [
     { ...current, revision: undefined },
-    { ...source, api: 14 },
+    { ...source, version: '3.9.0', schema: '0119' },
+    { ...source, schema: 'fork' },
+    { ...source, api: NaN },
     { ...current, revision: 'f'.repeat(40) },
-    { ...source, schema: '0183' },
-    { ...source, api: 20 },
+    { ...source, schema: beyondSchema },
+    { ...source, api: nextApi + 1 },
     { ...source, version: 'dev' },
-    { ...current, version: '4.3.0' },
+    { ...current, version: inc(next, 'minor')! },
   ])
     expect(() => assertUpgrade(blocked, target)).toThrow('remote_upgrade_unsafe')
   for (const fault of ['preview', 'digest'])
@@ -97,7 +103,7 @@ test('latest stable release resolves immutable sources and supplies only verifie
       installs++
       expect(await readFile(files.installer, 'utf8')).toBe(script)
       expect(await readFile(files.bundle, 'utf8')).toBe(archive)
-      expect(files.image).toBe('ghcr.io/yuanyeyoutao/yuki:4.2.0')
+      expect(files.image).toBe('ghcr.io/yuanyeyoutao/yuki:' + next)
       return files.installer
     },
     github(),
@@ -163,8 +169,8 @@ test('the connection panel distinguishes a managed update from direct pairing on
                   action: 'current',
                   running: {
                     version,
-                    api: 15,
-                    schema: '0174',
+                    api: bundled.apiRevision,
+                    schema: bundled.schema,
                     revision: bundled.revision,
                     image: '',
                     connectorProtocol: 4,
@@ -184,7 +190,7 @@ test('the connection panel distinguishes a managed update from direct pairing on
       .click()
     const panel = page.locator('[data-server-update]')
     await expect(panel).toContainText('4.0.2')
-    await expect(panel).toContainText('4.1.0')
+    await expect(panel).toContainText(bundled.version)
     await expect(panel).toContainText('API 10')
     await expect(panel).toContainText('連接器')
     await panel.getByRole('button', { name: '檢查更新' }).click()
@@ -207,6 +213,6 @@ test('the connection panel distinguishes a managed update from direct pairing on
       await expect(panel).toContainText('已更新')
     }
   }
-  expect(actions).toEqual(['role/4.1.0'])
+  expect(actions).toEqual(['role/' + bundled.version])
   await writeFile(test.info().outputPath('confirmation.json'), JSON.stringify(actions))
 })

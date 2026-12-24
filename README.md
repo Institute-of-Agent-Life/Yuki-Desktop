@@ -27,7 +27,7 @@
 
 ## 下載
 
-最新測試版：**[1.0.0-beta.10](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases/tag/desktop-v1.0.0-beta.10)**
+最新測試版：**[1.0.0-beta.11](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases/tag/desktop-v1.0.0-beta.11)**
 
 | 平台                | 安裝檔                      |
 | ------------------- | --------------------------- |
@@ -103,7 +103,7 @@
 
 ## 與後端的版本
 
-桌面端需要 Client API revision 11 以上。4.0.2 正式版為 revision 10，請更新到 [Yuki 4.1.0](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.1.0) 或相容版本。本機新部署的配套提交見 [contracts/source.json](contracts/source.json)，同一版本號的開發建置可能有不同的 API revision。
+桌面端需要 Client API revision 11 以上。4.0.2 正式版為 revision 10，請更新到 [Yuki 4.2.0](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.0) 或相容版本。用 ChatGPT 登入和授權他人使用 Agent 需要 4.2.0。本機新部署的配套提交見 [contracts/source.json](contracts/source.json)，同一版本號的開發建置可能有不同的 API revision。
 
 在「設定 → 連線」選擇 Yuki，檢查目前版本、更新來源與部署方式。管理本機部署或 SSH 主機時，可以在確認前查看更新目標和中斷提示。只有 HTTP(S) 配對時，需由主機管理者執行升級。更新前請備份資料。確認原本的 Yuki 已恢復連線後再繼續工作。
 

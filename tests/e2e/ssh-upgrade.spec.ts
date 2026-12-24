@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import { sshHost } from '../fixtures/ssh-host'
 import { resolve } from 'node:path'
 import { createServer } from 'node:http'
+import { inc } from 'semver'
 import bundled from '../../contracts/ssh-server.json' with { type: 'json' }
 import { ServerUpdates } from '../../src/main/server-updates'
 import { RemoteYuki } from '../../src/main/remote'
@@ -30,7 +31,15 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     hook.deregister(),
   )
   const owner = randomUUID()
-  let endpoint = '4.1.0',
+  // Failure cases before the one-version-back rule was removed (2026-12-24):
+  // U1  a deployment that skipped a release (4.0.2 to the shipped one) is refused;
+  // U2  the release right before the target stops updating;
+  // U3  an older major version, whose guide moves data by hand, is started anyway;
+  // U4  a newer or foreign database, a newer API or an unknown version passes.
+  // The oldest release Desktop can talk to; every later 4.x lies between it and the target.
+  const old = { version: '4.0.2', api: '10', schema: '0156' }
+  const previous = { version: '4.1.0', api: '15', schema: '0174' }
+  let endpoint = bundled.version,
     fault = ''
   const api = createServer((req, res) => {
     if (req.url === '/healthz') {
@@ -48,7 +57,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       JSON.stringify({
         data: {
           server_version: endpoint,
-          api_revision: endpoint === '4.0.2' ? 10 : 15,
+          api_revision: endpoint === old.version ? Number(old.api) : bundled.apiRevision,
           character: {
             id: fault === 'differentMeta' ? randomUUID() : owner,
             display_name: 'Disposable',
@@ -68,8 +77,12 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     localPort = await listen(reservation)
   await new Promise<void>((resolve) => reservation.close(() => resolve()))
   const password = randomUUID()
-  const old = { version: '4.0.2', api: '10', schema: '0156' }
-  const target = { version: '4.1.0', api: '15', schema: '0174' }
+  const next = inc(bundled.version, 'minor')!
+  const target = {
+    version: bundled.version,
+    api: String(bundled.apiRevision),
+    schema: bundled.schema,
+  }
   let actual = old,
     id = '',
     configured = old.version,
@@ -105,8 +118,8 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
         writes++
         if (fault === 'install') return { code: 1, stderr: 'failed after replacing files' }
         actual = { ...target }
-        if (fault === 'schema') actual.schema = '0168'
-        if (fault === 'api') actual.api = '10'
+        if (fault === 'schema') actual.schema = old.schema
+        if (fault === 'api') actual.api = old.api
         if (fault === 'replaced') id = randomUUID()
         configured = target.version
         endpoint = fault === 'oldApiEndpoint' ? old.version : target.version
@@ -212,16 +225,24 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
           'replaced',
           'success',
           'oldManager',
+          'previous',
         ].includes(run)
       )
         expect(writes).toBe(0)
     }
-    await attempt('remote_upgrade_unsafe', 'newer', { ...target, version: '4.2.0' })
+    await attempt('remote_upgrade_unsafe', 'newer', { ...target, version: next })
     await attempt('remote_upgrade_unsafe', 'unknown', { ...old, version: 'dev' })
-    await attempt('remote_upgrade_unsafe', 'ahead', { ...old, schema: '0178' })
+    await attempt('remote_upgrade_unsafe', 'olderMajor', { ...old, version: '3.9.0' })
+    await attempt('remote_upgrade_unsafe', 'ahead', {
+      ...old,
+      schema: String(Number(bundled.schema) + 1).padStart(4, '0'),
+    })
     await attempt('remote_upgrade_unsafe', 'branch', { ...old, schema: 'fork' })
-    await attempt('remote_upgrade_unsafe', 'newerApi', { ...old, api: '16' })
-    await attempt('remote_upgrade_unsafe', 'differentEnv', old, '4.2.0')
+    await attempt('remote_upgrade_unsafe', 'newerApi', {
+      ...old,
+      api: String(bundled.apiRevision + 1),
+    })
+    await attempt('remote_upgrade_unsafe', 'differentEnv', old, next)
     await attempt('remote_upgrade_unsafe', 'offline')
     await attempt('remote_upgrade_unsafe', 'identity')
     await attempt('remote_upgrade_unsafe', 'port')
@@ -243,6 +264,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     ])
       await attempt('remote_upgrade_incomplete', failure)
     await attempt('upgraded', 'oldManager')
+    await attempt('upgraded', 'previous', previous)
     await attempt('upgraded', 'success')
     expect(writes).toBeGreaterThan(0)
     let disconnected = false
@@ -264,13 +286,16 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
         if (String(input).startsWith('http://127.0.0.1')) return fetch(input, init)
         if (disconnected) throw Error('offline')
         return Response.json({
-          tag_name: 'v4.1.0',
+          tag_name: 'v' + bundled.version,
           draft: false,
           prerelease: false,
-          body: '<!-- release-baseline: version=4.1.0 schema=0174 -->',
+          body: `<!-- release-baseline: version=${bundled.version} schema=${bundled.schema} -->`,
           assets: [
             { name: 'install.sh', digest: 'sha256:' + bundled.installerSha256 },
-            { name: 'yuki-4.1.0-deploy.tar.gz', digest: 'sha256:' + bundled.bundleSha256 },
+            {
+              name: `yuki-${bundled.version}-deploy.tar.gz`,
+              digest: 'sha256:' + bundled.bundleSha256,
+            },
           ],
         })
       },
@@ -284,7 +309,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       expect(before).toMatchObject({
         channel: 'ssh',
         action: 'upgrade',
-        running: { version: '4.0.2', api: 10, schema: '0156' },
+        running: { ...old, api: Number(old.api) },
       })
       const one = updates.apply(owner, bundled.version)
       const two = updates.apply(owner, bundled.version)
@@ -307,7 +332,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     expect(lost).toMatchObject({
       action: 'unknown',
       running: { schema: '' },
-      lastVerified: { revision: bundled.revision, schema: '0174' },
+      lastVerified: { revision: bundled.revision, schema: bundled.schema },
     })
     fault = 'differentMeta'
     expect((await updates.inspect(owner)).lastVerified).toBeUndefined()

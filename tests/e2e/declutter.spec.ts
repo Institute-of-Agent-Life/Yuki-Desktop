@@ -205,8 +205,9 @@ test('editing a model keeps its original profile parameters key and server-only 
     await expect(
       page.getByRole('button', { name: /^編輯 fixture-chat-a ·.*輸出 16,384 tokens/ }),
     ).toBeVisible()
+    // Saving adds the same model once more, on the protocol that searches the web.
     const editAction = page.getByRole('button', {
-      name: /^編輯 fixture-chat-a ·.*輸出 8,192 tokens/,
+      name: /^編輯 fixture-chat-a ·.*chat_completions · 輸出 8,192 tokens/,
     })
     expect(await editAction.count()).toBe(1)
     await editAction.click()

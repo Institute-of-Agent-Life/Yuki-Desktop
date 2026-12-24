@@ -37,6 +37,7 @@ export default {
     query_instruct: 'Query Instruction',
     tools: 'Chat',
     image_input: 'Images',
+    video_input: 'Videos',
     prompt_cache_breakpoints: 'Prompt Cache Breakpoints',
     reasoning: 'Thinking',
     structured_output: 'Structured',

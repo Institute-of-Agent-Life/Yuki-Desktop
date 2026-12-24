@@ -38,6 +38,7 @@ export default {
     query_instruct: '搜尋指令',
     tools: '對話',
     image_input: '圖片',
+    video_input: '影片',
     prompt_cache_breakpoints: '提示快取斷點',
     reasoning: '思考',
     structured_output: '結構化',

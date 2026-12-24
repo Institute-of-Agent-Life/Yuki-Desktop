@@ -874,7 +874,7 @@ export interface components {
              * @default chat_completions
              * @enum {string}
              */
-            protocol: "chat_completions" | "audio_transcriptions";
+            protocol: "chat_completions" | "audio_transcriptions" | "deepseek" | "minimax" | "xai" | "gemini";
         };
         /** Accent */
         Accent: {
@@ -1217,6 +1217,11 @@ export interface components {
             /** Base Url */
             base_url: string;
             /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
              * Provider
              * @enum {string}
              */
@@ -1371,7 +1376,7 @@ export interface components {
          * @description Features a profile must explicitly advertise.
          * @enum {string}
          */
-        ModelCapability: "tools" | "structured_output" | "reasoning" | "long_context" | "native_web_search" | "image_input" | "prompt_cache_breakpoints";
+        ModelCapability: "tools" | "structured_output" | "reasoning" | "long_context" | "native_web_search" | "image_input" | "video_input" | "prompt_cache_breakpoints";
         /** @enum {string} */
         ModelConnectionError: "authentication" | "rate_limit" | "quota" | "timeout" | "protocol" | "unavailable" | "configuration" | "unsupported";
         /** ModelControlResult */
@@ -2033,6 +2038,7 @@ export interface components {
             protocol: components["schemas"]["ModelProtocol"];
             /** Provider */
             provider: string;
+            speech_defaults: components["schemas"]["SpeechDefaults"] | null;
             /** Supports Embedding */
             supports_embedding: boolean;
             /** Supports Model Listing */
@@ -2172,6 +2178,22 @@ export interface components {
              * Format: uuid4
              */
             request_id: string;
+        };
+        /**
+         * SpeechDefaults
+         * @description The vendor's transcription on the chat address; ``model`` empty: the chat model.
+         */
+        SpeechDefaults: {
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Protocol
+             * @enum {string}
+             */
+            protocol: "chat_completions" | "audio_transcriptions" | "deepseek" | "minimax" | "xai" | "gemini";
         };
         /**
          * StateEpoch

@@ -22,7 +22,9 @@
  *     than the saved ones;
  * D14 the subscription's own search is saved inside the chat request, where its results are
  *     gone after one step and Yuki takes back what it just said; a setup saved that way
- *     before stays that way; the model that searched before stays next to it.
+ *     before stays that way; the model that searched before stays next to it;
+ * D15 the main model that already searches through its own connection (the server's default
+ *     since Yuki 4.2.0) is missing from the choices, because it declares no native search.
  */
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
@@ -177,12 +179,12 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
     await expect(fallback).toHaveValue(before.routes.chat_agent!)
     expect(await fallback.locator('option').count()).toBe(2) // none, and the one that may follow
     await expect(sheet.getByText(/Chat Completions 協定的模型不能接續/)).toBeVisible()
-    // D13, D14: how hard it thinks and who searches the web.
+    // D13, D14, D15: how hard it thinks and who searches the web.
     const effort = sheet.getByRole('combobox', { name: '思考程度', exact: true }),
       search = sheet.getByRole('combobox', { name: '聯網搜尋', exact: true }),
-      searcher = Object.entries(before.profiles).find(([, item]) =>
-        item.capabilities?.includes('native_web_search'),
-      )![0]
+      searcher = before.profiles[before.routes.chat_agent!]!.search_connection!
+    expect(searcher).toBe(before.routes.chat_agent)
+    expect(before.profiles[searcher]!.capabilities).not.toContain('native_web_search')
     await expect(effort).toHaveValue('medium')
     await effort.selectOption({ label: '低' })
     await expect(search).toHaveValue('native')

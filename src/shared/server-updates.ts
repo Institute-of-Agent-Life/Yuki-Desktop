@@ -16,10 +16,7 @@ export interface ServerRelease {
   version: string
   apiRevision: number
   schema: string
-  firstSchema: string
-  firstApiRevision: number
-  firstRevision?: string
-  upgradeFrom: string
+  previousRevision?: string
   installerSha256: string
   bundleSha256: string
   revision?: string
