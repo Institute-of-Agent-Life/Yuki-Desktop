@@ -36,11 +36,19 @@ export function newKeyAlias(document: ModelDocument, name: string) {
   return alias
 }
 
-/** The profiles whose capabilities a task asks for. */
-export const taskProfiles = (data: Extract<ModelBundle, { valid: true }>, task: string) =>
-  Object.entries(data.document.profiles).filter(([, profile]) =>
-    data.task_requirements[task]!.every((capability) => profile.capabilities?.includes(capability)),
+/** The profiles whose capabilities a task asks for, and for search those that already do it:
+ * since Yuki 4.2.0 a model searches through its own connection without declaring it. */
+export const taskProfiles = (data: Extract<ModelBundle, { valid: true }>, task: string) => {
+  const { profiles } = data.document,
+    searching = Object.values(profiles).map((profile) => profile.search_connection)
+  return Object.entries(profiles).filter(
+    ([id, profile]) =>
+      (task === 'search' && searching.includes(id)) ||
+      data.task_requirements[task]!.every((capability) =>
+        profile.capabilities?.includes(capability),
+      ),
   )
+}
 
 export const withFallback = (document: ModelDocument, task: string) =>
   (document.fallbacks?.[task]?.length ?? 0) > 0
