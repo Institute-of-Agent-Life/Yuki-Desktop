@@ -268,7 +268,7 @@ test('deploy to my server: Docker install, image pull and installer failures eac
       host.execs.filter((item) => item.command.includes('rm -f')).length,
     ).toBeGreaterThanOrEqual(2)
 
-    // The Compose fixture reports the target. The pinned local API still serves 4.0.2.
+    // The Compose fixture reports an API and schema the running local API contradicts.
     // The automatic read must reject conflicting evidence without offering installation.
     server.id = connection.characterId
     await page.keyboard.press('ControlOrMeta+,')

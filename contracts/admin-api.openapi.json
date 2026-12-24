@@ -28,7 +28,11 @@
             "default": "chat_completions",
             "enum": [
               "chat_completions",
-              "audio_transcriptions"
+              "audio_transcriptions",
+              "deepseek",
+              "minimax",
+              "xai",
+              "gemini"
             ],
             "title": "Protocol",
             "type": "string"
@@ -839,6 +843,11 @@
             "title": "Base Url",
             "type": "string"
           },
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
           "provider": {
             "enum": [
               "qwen_dashscope",
@@ -1302,6 +1311,7 @@
           "long_context",
           "native_web_search",
           "image_input",
+          "video_input",
           "prompt_cache_breakpoints"
         ],
         "title": "ModelCapability",
@@ -3012,6 +3022,16 @@
             "title": "Provider",
             "type": "string"
           },
+          "speech_defaults": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpeechDefaults"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supports_embedding": {
             "title": "Supports Embedding",
             "type": "boolean"
@@ -3030,6 +3050,7 @@
           "docs_url",
           "supports_model_listing",
           "embedding_defaults",
+          "speech_defaults",
           "embedding_provider",
           "supports_embedding"
         ],
@@ -3404,6 +3425,33 @@
         "title": "SoulSaveBody",
         "type": "object"
       },
+      "SpeechDefaults": {
+        "description": "The vendor's transcription on the chat address; ``model`` empty: the chat model.",
+        "properties": {
+          "model": {
+            "default": "",
+            "title": "Model",
+            "type": "string"
+          },
+          "protocol": {
+            "enum": [
+              "chat_completions",
+              "audio_transcriptions",
+              "deepseek",
+              "minimax",
+              "xai",
+              "gemini"
+            ],
+            "title": "Protocol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "protocol"
+        ],
+        "title": "SpeechDefaults",
+        "type": "object"
+      },
       "StateEpoch": {
         "enum": [
           "v2"
@@ -3702,7 +3750,7 @@
   },
   "info": {
     "title": "Yuki management API",
-    "version": "4.1.0"
+    "version": "4.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
