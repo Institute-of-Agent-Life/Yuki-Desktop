@@ -6,7 +6,7 @@
 
 - Desktop、Yuki 服務端與這台電腦的連接器分開更新。保留原本的 App 資料與配對。更新 Desktop 後，在「這台電腦」更新連接器並保留原資料。隨附 Connector 0.10.11，使用協定 5，舊的 0.10.x 連接器照常連線。
 - 用 ChatGPT 登入和授權他人使用 Agent 需要 [Yuki 4.2.0](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.0)。連到舊版服務端時不顯示這兩項，其他功能照常。Desktop 仍需要 Client API revision 11 以上。
-- Desktop 管理的本機部署和已設定的 SSH 主機可以從 4.1.0 直接更新到 4.2.0，更新前請先備份。仍在 4.0.2 的部署請照[升級指南](https://github.com/YuanYeYouTao/Yuki/blob/v4.2.0/docs/upgrade-4.2.0.md)手動更新。
+- Desktop 管理的本機部署和已設定的 SSH 主機，從 4.0.0 起的任何版本都能一鍵更新到 4.2.0，不必一版一版升。更新前請先備份，並看過[升級指南](https://github.com/YuanYeYouTao/Yuki/blob/v4.2.0/docs/upgrade-4.2.0.md)。
 - 這是公開測試版，未經平台正式簽章與公證。macOS、Windows 上如果舊版無法驗證簽章，請下載對應安裝檔手動更新。Linux 的 deb 與 rpm 也請用對應套件更新。下載後可比對 `SHA256SUMS`。
 
 ## 主要變更
@@ -18,6 +18,8 @@
 **連接器**　Antigravity 等 ACP Agent 做到一半說的話，Yuki 現在看得到。委派 Claude 時可以按次選擇模型。
 
 **模型**　「用途」頁可以為每種用途選備用模型。編輯模型時可以標明它能看影片，讓 Yuki 4.2.0 把整段影片交給它看。主模型自己會搜尋時，也會列在搜尋模型的選項裡。
+
+**一鍵更新 Yuki**　以前只能從緊鄰的上一版更新，跳過一版就得手動。現在同一個大版本內的舊版都能直接更新到最新版。
 
 **修正**　接手 Yuki 的電腦時，如果在請求還沒結束前按「查證原請求」，不會再卡在未確認。離開「這台電腦」後，其他設定頁不再殘留連接器的內容。
 

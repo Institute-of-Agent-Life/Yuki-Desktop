@@ -36,19 +36,7 @@ function github(fault = ''): typeof fetch {
         prerelease: fault === 'preview',
         assets: fault === 'digest' ? [] : latest.assets,
       })
-    if (url.includes('/releases?'))
-      return Response.json([
-        latest,
-        {
-          tag_name: 'v' + bundled.version,
-          draft: false,
-          prerelease: false,
-          body: `<!-- release-baseline: version=${bundled.version} schema=${bundled.schema} -->`,
-        },
-      ])
     if (url.endsWith('/commits/v' + next)) return Response.json({ sha })
-    if (url.includes(`/v${bundled.version}/`) && url.endsWith('/src/yuki/client_api/version.py'))
-      return new Response('CLIENT_API_REVISION = ' + bundled.apiRevision)
     if (url.endsWith('/src/yuki/client_api/version.py'))
       return new Response('CLIENT_API_REVISION = ' + nextApi)
     if (url.endsWith('/yuki_agent_connector/__init__.py'))
@@ -67,9 +55,7 @@ test('latest stable release resolves immutable sources and supplies only verifie
     version: next,
     revision: sha,
     apiRevision: nextApi,
-    firstSchema: bundled.schema,
     schema: nextSchema,
-    upgradeFrom: bundled.version,
     connectorVersion: '0.11.0',
     connectorProtocol: 6,
   })
@@ -79,7 +65,14 @@ test('latest stable release resolves immutable sources and supplies only verifie
     api: bundled.apiRevision,
     schema: bundled.schema,
   }
-  expect(assertUpgrade(source, target)).toBe('upgrade')
+  // Every earlier release of the same major version, and builds between releases.
+  for (const earlier of [
+    source,
+    { ...source, version: '4.0.2', api: 10, schema: '0156' },
+    { ...source, version: '4.0.2', api: 15, schema: '0168' },
+    { ...source, api: bundled.apiRevision - 1 },
+  ])
+    expect(assertUpgrade(earlier, target)).toBe('upgrade')
   const current = {
     ...source,
     version: target.version,
@@ -90,7 +83,9 @@ test('latest stable release resolves immutable sources and supplies only verifie
   expect(assertUpgrade(current, target)).toBe('current')
   for (const blocked of [
     { ...current, revision: undefined },
-    { ...source, api: bundled.apiRevision - 1 },
+    { ...source, version: '3.9.0', schema: '0119' },
+    { ...source, schema: 'fork' },
+    { ...source, api: NaN },
     { ...current, revision: 'f'.repeat(40) },
     { ...source, schema: beyondSchema },
     { ...source, api: nextApi + 1 },

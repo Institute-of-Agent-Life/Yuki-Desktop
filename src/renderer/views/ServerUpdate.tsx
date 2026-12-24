@@ -69,7 +69,7 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
   const open = (suffix: string) => void window.yuki.client.external(repository + suffix)
   const build = !running?.revision
     ? 'unknownBuild'
-    : running.revision === target?.revision || running.revision === target?.firstRevision
+    : running.revision === target?.revision || running.revision === target?.previousRevision
       ? 'official'
       : running.image.includes(':desktop-')
         ? 'bundledBuild'

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { lt, rcompare, valid } from 'semver'
+import { lt, major, valid } from 'semver'
 import bundled from '../../contracts/ssh-server.json' with { type: 'json' }
 import type { ServerBuild, ServerFiles, ServerRelease } from '../shared/server-updates'
 import { ApiError } from './api/client'
@@ -28,14 +28,13 @@ export function assertUpgrade(source: ServerBuild, target: ServerRelease) {
     source.revision === target.revision
   )
     return 'current'
+  // The installer carries every step within a major version; an older major has its own guide.
   if (
-    source.version === target.upgradeFrom &&
+    valid(source.version) &&
     lt(source.version, target.version) &&
-    Number.isInteger(source.api) &&
-    source.api >= target.firstApiRevision &&
+    major(source.version) === major(target.version) &&
     source.api <= target.apiRevision &&
     /^\d{4}$/.test(source.schema) &&
-    source.schema >= target.firstSchema &&
     source.schema <= target.schema
   )
     return 'upgrade'
@@ -93,42 +92,31 @@ export async function latestRelease(request: typeof fetch = fetch): Promise<Serv
       throw new ApiError('remote_bundle_mismatch')
     return bundled
   }
-  const [releases, commit] = await Promise.all([
-    download(api + '/releases?per_page=30', request).then((r) => r.json() as Promise<Release[]>),
-    download(api + '/commits/' + release.tag_name, request).then(
-      (r) => r.json() as Promise<{ sha: string }>,
-    ),
-  ])
-  const previous = releases
-    .filter((r) => stable(r) && lt(r.tag_name, version))
-    .sort((a, b) => rcompare(a.tag_name, b.tag_name))[0]
-  if (!previous || !/^[0-9a-f]{40}$/.test(commit.sha)) throw new ApiError('remote_bundle_mismatch')
-  const read = (path: string, ref = commit.sha) =>
+  const commit = (await (await download(api + '/commits/' + release.tag_name, request)).json()) as {
+    sha: string
+  }
+  if (!/^[0-9a-f]{40}$/.test(commit.sha)) throw new ApiError('remote_bundle_mismatch')
+  const read = (path: string) =>
     download(
-      'https://raw.githubusercontent.com/' + repository + '/' + ref + '/' + path,
+      'https://raw.githubusercontent.com/' + repository + '/' + commit.sha + '/' + path,
       request,
     ).then((r) => r.text())
-  const [client, connector, previousClient] = await Promise.all([
+  const [client, connector] = await Promise.all([
     read('src/yuki/client_api/version.py'),
     read('packages/yuki-agent-connector/src/yuki_agent_connector/__init__.py'),
-    read('src/yuki/client_api/version.py', previous.tag_name),
   ])
   const apiRevision = Number(/^CLIENT_API_REVISION = (\d+)$/m.exec(client)?.[1])
-  const firstApiRevision = Number(/^CLIENT_API_REVISION = (\d+)$/m.exec(previousClient)?.[1])
   const connectorProtocol = Number(/^PROTOCOL_VERSION = (\d+)$/m.exec(connector)?.[1])
   const connectorVersion = /^__version__ = "([^"]+)"$/m.exec(connector)?.[1]
-  if (!firstApiRevision || !apiRevision || !connectorProtocol || !connectorVersion)
+  if (!apiRevision || !connectorProtocol || !connectorVersion)
     throw new ApiError('remote_bundle_mismatch')
   return {
     version,
     revision: commit.sha,
-    firstApiRevision,
     apiRevision,
     connectorVersion,
     connectorProtocol,
     schema: head,
-    upgradeFrom: previous.tag_name.slice(1),
-    firstSchema: schema(previous),
     installerSha256,
     bundleSha256,
   }
