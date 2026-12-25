@@ -1406,6 +1406,90 @@
         "title": "ChildWork",
         "type": "object"
       },
+      "ComputerAccessBody": {
+        "additionalProperties": false,
+        "description": "Open one ability of one of my computers to one Person.",
+        "properties": {
+          "access": {
+            "const": "receive_files",
+            "title": "Access",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "uuid4",
+            "title": "Device Id",
+            "type": "string"
+          },
+          "grantee_person_id": {
+            "format": "uuid4",
+            "title": "Grantee Person Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid4",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "device_id",
+          "grantee_person_id",
+          "label",
+          "access"
+        ],
+        "title": "ComputerAccessBody",
+        "type": "object"
+      },
+      "ComputerAccessOverview": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSharePerson"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "computers": {
+            "items": {
+              "$ref": "#/components/schemas/ShareableDevice"
+            },
+            "title": "Computers",
+            "type": "array"
+          },
+          "published": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedComputerAccess"
+            },
+            "title": "Published",
+            "type": "array"
+          },
+          "received": {
+            "items": {
+              "$ref": "#/components/schemas/ReceivedComputerAccess"
+            },
+            "title": "Received",
+            "type": "array"
+          }
+        },
+        "required": [
+          "published",
+          "received",
+          "computers",
+          "candidates"
+        ],
+        "title": "ComputerAccessOverview",
+        "type": "object"
+      },
       "ComputerControlBody": {
         "additionalProperties": false,
         "properties": {
@@ -2674,6 +2758,18 @@
         "title": "Envelope[CharacterStatus]",
         "type": "object"
       },
+      "Envelope_ComputerAccessOverview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ComputerAccessOverview"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ComputerAccessOverview]",
+        "type": "object"
+      },
       "Envelope_ComputerFiles_": {
         "properties": {
           "data": {
@@ -2900,6 +2996,18 @@
           "data"
         ],
         "title": "Envelope[PublishedAgentShare]",
+        "type": "object"
+      },
+      "Envelope_PublishedComputerAccess_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PublishedComputerAccess"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[PublishedComputerAccess]",
         "type": "object"
       },
       "Envelope_RequestReceipt_": {
@@ -5021,6 +5129,68 @@
         "title": "PublishedAgentShare",
         "type": "object"
       },
+      "PublishedComputerAccess": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "access": {
+            "const": "receive_files",
+            "title": "Access",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/ShareableDevice"
+          },
+          "grantee": {
+            "$ref": "#/components/schemas/AgentSharePerson"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "revoked",
+              "device_revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "access",
+          "state",
+          "created_at",
+          "revoked_at",
+          "device",
+          "grantee"
+        ],
+        "title": "PublishedComputerAccess",
+        "type": "object"
+      },
       "ReceivedAgentShare": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -5092,6 +5262,72 @@
           "provider"
         ],
         "title": "ReceivedAgentShare",
+        "type": "object"
+      },
+      "ReceivedComputerAccess": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "access": {
+            "const": "receive_files",
+            "title": "Access",
+            "type": "string"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "revoked",
+              "device_revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "access",
+          "state",
+          "created_at",
+          "revoked_at",
+          "provider"
+        ],
+        "title": "ReceivedComputerAccess",
         "type": "object"
       },
       "RequestReceipt": {
@@ -6806,7 +7042,7 @@
   "info": {
     "title": "Yuki personal API",
     "version": "4.2.0",
-    "x-yuki-api-revision": 19
+    "x-yuki-api-revision": 20
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9705,6 +9941,268 @@
           }
         },
         "summary": "Get Computer"
+      }
+    },
+    "/client/v1/computer-access": {
+      "get": {
+        "operationId": "computer_access_overview_client_v1_computer_access_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ComputerAccessOverview_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Computer Access Overview"
+      },
+      "post": {
+        "operationId": "computer_access_publish_client_v1_computer_access_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputerAccessBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PublishedComputerAccess_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Computer Access Publish"
+      }
+    },
+    "/client/v1/computer-access/{identity}/revoke": {
+      "post": {
+        "operationId": "computer_access_revoke_client_v1_computer_access__identity__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid4",
+              "title": "Identity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PublishedComputerAccess_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Computer Access Revoke"
       }
     },
     "/client/v1/computer/control": {

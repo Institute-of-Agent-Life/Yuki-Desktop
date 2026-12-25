@@ -152,6 +152,20 @@ export type AgentShareCommand = { requestId: string } & (
       | { response: Record<string, components['schemas']['JsonValue']>; optionId?: never }
     ))
 )
+/** Letting another person use a computer of mine, one ability at a time, and the computers
+ * others let me use (Client API 20). A grant of its own: it never follows from one of an agent. */
+export type ComputerAccess = components['schemas']['ComputerAccessOverview']
+export type PublishedComputerAccess = components['schemas']['PublishedComputerAccess']
+export type ComputerAccessCommand = { requestId: string } & (
+  | {
+      action: 'publish'
+      deviceId: string
+      granteePersonId: string
+      label: string
+      access: PublishedComputerAccess['access']
+    }
+  | { action: 'revoke'; grantId: string }
+)
 export type ComputerScreen = 'sandbox' | 'qq-view' | 'qq-control'
 export type Computer = components['schemas']['ComputerView']
 export type ComputerResult = components['schemas']['ComputerResult']
@@ -289,7 +303,7 @@ export type ApiRead =
   | { kind: 'delegations'; group: 'active' | 'ended' }
   | { kind: 'artifacts'; category: 'all' | 'image' | 'document' | 'code'; cursor?: string }
   | { kind: 'activity'; conversationId: string }
-  | { kind: 'agent-shares' | 'agent-share-requests' }
+  | { kind: 'agent-shares' | 'agent-share-requests' | 'computer-access' }
 
 export interface ConversationBridge {
   models: ModelsBridge
@@ -389,6 +403,9 @@ export interface ConversationBridge {
   /** Grant one of my instances to a person, revoke or stop a grant, or answer an approval on
    * it (Client API 19); the same request ID is the same command. */
   agentShare(characterId: string, command: AgentShareCommand): Promise<ApiReply<unknown>>
+  /** Open one ability of a computer of mine to a person, or revoke it (Client API 20); the same
+   * request ID is the same command. */
+  computerAccess(characterId: string, command: ComputerAccessCommand): Promise<ApiReply<unknown>>
   workDraft(
     characterId: string,
     workId: string,

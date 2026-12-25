@@ -943,3 +943,152 @@ it.each([
   })
   expect(posts).toBe(0)
 })
+// Access to a computer (Client API 20), a grant of its own beside an agent's; replies checked
+// against the pinned contract. Failure cases, written first:
+// - a server before Client API 20 is asked; it must read as nothing granted without a request;
+// - a grant misses the computer, person, name, ability or request ID, or goes to the agents'
+//   route; a revocation carries more than its request ID;
+// - a grant, computer or request ID that is not UUID4 is sent, or a person typed by hand is
+//   refused here instead of by the server;
+// - its read is taken for Yuki's own computer, whose kind it starts with: offline the last known
+//   grants are lost, or a refusal clears what is kept of Yuki's computer.
+const COMPUTER_ID = '00000000-0000-4000-8000-0000000000d1'
+const access = {
+  published: [
+    {
+      id: GRANT_ID,
+      label: 'MacBook',
+      access: 'receive_files',
+      state: 'active',
+      created_at: '2026-12-25T01:00:00Z',
+      revoked_at: null,
+      device: { id: COMPUTER_ID, label: 'MacBook' },
+      grantee: { person_id: '00000000-0000-4000-8000-0000000000c4', name: 'B' },
+    },
+  ],
+  received: [
+    {
+      id: '00000000-0000-4000-8000-0000000000d2',
+      label: 'Desk of C',
+      access: 'receive_files',
+      state: 'device_revoked',
+      created_at: '2026-12-25T02:00:00Z',
+      revoked_at: null,
+      provider: 'C',
+    },
+  ],
+  computers: [{ id: COMPUTER_ID, label: 'MacBook' }],
+  candidates: [{ person_id: '00000000-0000-4000-8000-0000000000c4', name: 'B' }],
+}
+it.each([19, 20])(
+  'reads access to computers only from a Client API 20 server (revision %s)',
+  async (revision) => {
+    const connections = setup(),
+      requested: string[] = []
+    connections.credentials.set(
+      `device/${original.characterId}/${original.personId}`,
+      'fixture-only',
+    )
+    vi.stubGlobal('fetch', async (input: string) => {
+      if (input.endsWith('/meta'))
+        return data('Envelope_Meta_', { ...meta, api_revision: revision })
+      requested.push(input.slice(`${original.baseUrl}/client/v1/`.length))
+      return data('Envelope_ComputerAccessOverview_', access)
+    })
+    const value = await connections.read(original.characterId, { kind: 'computer-access' })
+    if (revision < 20) {
+      expect(value).toEqual({ published: [], received: [], computers: [], candidates: [] })
+      expect(requested).toEqual([])
+    } else {
+      expect(value).toEqual(access)
+      expect(requested).toEqual(['computer-access'])
+    }
+  },
+)
+it('keeps access to computers apart from Yuki’s own computer, offline and when refused', async () => {
+  const connections = setup()
+  let reply: 'data' | 'offline' | 'forbidden' = 'data'
+  connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 20 })
+    if (reply === 'offline') throw new TypeError('fetch failed')
+    if (reply === 'forbidden')
+      return Response.json({ problem: { code: 'forbidden' } }, { status: 403 })
+    return data('Envelope_ComputerAccessOverview_', access)
+  })
+  const read = () => connections.read(original.characterId, { kind: 'computer-access' })
+  await read()
+  reply = 'offline'
+  expect(await read()).toEqual(access)
+  const box = connections.box(original.characterId)
+  box.cache('computer', { kept: true })
+  reply = 'forbidden'
+  await expect(read()).rejects.toHaveProperty('code', 'forbidden')
+  expect(box.cached('computer')).toEqual({ kept: true })
+})
+it('sends each computer access command once to its own route under its request ID', async () => {
+  const connections = setup(),
+    posts: { path: string; body: unknown }[] = []
+  connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 20 })
+    expect(init.method).toBe('POST')
+    const body: unknown = JSON.parse(init.body as string)
+    posts.push({ path: input.slice(`${original.baseUrl}/client/v1/`.length), body })
+    return data('Envelope_PublishedComputerAccess_', access.published[0])
+  })
+  for (const command of [
+    // The person is typed by hand: it goes as typed, and the server judges it.
+    {
+      action: 'publish' as const,
+      deviceId: COMPUTER_ID,
+      granteePersonId: 'someone',
+      label: 'MacBook',
+      access: 'receive_files' as const,
+    },
+    { action: 'revoke' as const, grantId: GRANT_ID },
+  ])
+    await connections.computerAccess(original.characterId, { requestId: REQUEST_ID, ...command })
+  expect(posts).toEqual([
+    {
+      path: 'computer-access',
+      body: {
+        request_id: REQUEST_ID,
+        device_id: COMPUTER_ID,
+        grantee_person_id: 'someone',
+        label: 'MacBook',
+        access: 'receive_files',
+      },
+    },
+    { path: `computer-access/${GRANT_ID}/revoke`, body: { request_id: REQUEST_ID } },
+  ])
+})
+it.each([
+  ['a request ID', { requestId: 'again', action: 'revoke', grantId: GRANT_ID }],
+  ['a grant ID', { requestId: REQUEST_ID, action: 'revoke', grantId: '../x' }],
+  [
+    'a computer ID',
+    {
+      requestId: REQUEST_ID,
+      action: 'publish',
+      deviceId: '../x',
+      granteePersonId: '00000000-0000-4000-8000-0000000000c4',
+      label: 'MacBook',
+      access: 'receive_files',
+    },
+  ],
+] as const)('refuses %s that is not UUID4 before sending anything', async (_name, command) => {
+  const connections = setup()
+  let posts = 0
+  connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 20 })
+    posts++
+    return Response.json({ data: {} })
+  })
+  await expect(connections.computerAccess(original.characterId, command)).rejects.toHaveProperty(
+    'code',
+    'invalid_response',
+  )
+  expect(posts).toBe(0)
+})

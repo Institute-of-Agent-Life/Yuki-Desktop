@@ -219,6 +219,7 @@ const bridge: DesktopBridge = {
     nativeAnswer: (id, work, permission, answer) =>
       ipcRenderer.invoke('yuki:native-answer', id, work, permission, answer),
     agentShare: (id, command) => ipcRenderer.invoke('yuki:agent-share', id, command),
+    computerAccess: (id, command) => ipcRenderer.invoke('yuki:computer-access', id, command),
     workDraft: (id, work, text, question) =>
       ipcRenderer.invoke('yuki:work-draft', id, work, text, question),
     draft: (id, text) => ipcRenderer.invoke('yuki:draft', id, text),
