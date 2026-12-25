@@ -56,6 +56,7 @@ import type {
   WorkDraftQuestion,
   NativeAnswer,
   AgentShareCommand,
+  ComputerAccessCommand,
   ComputerCommand,
   Profile,
   SoulCommand,
@@ -1102,6 +1103,9 @@ else {
     )
     clientAction('agent-share', (id: string, command: AgentShareCommand) =>
       connections.agentShare(id, command),
+    )
+    clientAction('computer-access', (id: string, command: ComputerAccessCommand) =>
+      connections.computerAccess(id, command),
     )
     clientAction(
       'work-draft',

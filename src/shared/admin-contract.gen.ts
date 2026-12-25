@@ -1511,7 +1511,7 @@ export interface components {
          * @description Stable business purpose attached to every main-model invocation.
          * @enum {string}
          */
-        ModelTask: "chat_agent" | "memory_extraction" | "memory_self_reflection" | "memory_dream" | "plugin_agent_session";
+        ModelTask: "chat_agent" | "memory_self_reflection" | "memory_dream" | "plugin_agent_session";
         /** ModelTestResult */
         ModelTestResult: {
             error_category?: components["schemas"]["ModelConnectionError"] | null;
@@ -1786,7 +1786,7 @@ export interface components {
         };
         /**
          * OperationRef
-         * @description Projection of an existing rebuild/dream/automation run.
+         * @description Projection of an existing dream/automation run.
          */
         OperationRef: {
             /**

@@ -28,6 +28,7 @@ import { ServerSettings } from './ServerSettings'
 import { DeviceSecurity } from './DeviceSecurity'
 import { AgentConnector } from './AgentConnector'
 import { AgentShares } from './AgentShares'
+import { ComputerAccess } from './ComputerAccess'
 import { ModelSettings, type ModelPage } from './ModelSettings'
 import { Platforms } from './Platforms'
 import { LogoutFlow } from './LogoutFlow'
@@ -543,6 +544,7 @@ export function Settings({
                 onUpdates={() => onCategory('updates')}
               />
               {connection && <AgentShares connection={connection} />}
+              {connection && <ComputerAccess connection={connection} />}
             </Fragment>
           ) : shown === 'devices' ? (
             connection && <DeviceSecurity key={connection.characterId} connection={connection} />

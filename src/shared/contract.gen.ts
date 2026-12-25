@@ -535,6 +535,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client/v1/computer-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Computer Access Overview */
+        get: operations["computer_access_overview_client_v1_computer_access_get"];
+        put?: never;
+        /** Computer Access Publish */
+        post: operations["computer_access_publish_client_v1_computer_access_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/v1/computer-access/{identity}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Computer Access Revoke */
+        post: operations["computer_access_revoke_client_v1_computer_access__identity__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client/v1/computer/control": {
         parameters: {
             query?: never;
@@ -1562,6 +1597,47 @@ export interface components {
             /** Work Id */
             work_id: string;
         };
+        /**
+         * ComputerAccessBody
+         * @description Open one ability of one of my computers to one Person.
+         */
+        ComputerAccessBody: {
+            /**
+             * Access
+             * @constant
+             */
+            access: "receive_files";
+            /**
+             * Device Id
+             * Format: uuid4
+             */
+            device_id: string;
+            /**
+             * Grantee Person Id
+             * Format: uuid4
+             */
+            grantee_person_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Request Id
+             * Format: uuid4
+             */
+            request_id: string;
+        };
+        /** ComputerAccessOverview */
+        ComputerAccessOverview: {
+            /** Candidates */
+            candidates: components["schemas"]["AgentSharePerson"][];
+            /** Computers */
+            computers: components["schemas"]["ShareableDevice"][];
+            /** Published */
+            published: components["schemas"]["PublishedComputerAccess"][];
+            /** Received */
+            received: components["schemas"]["ReceivedComputerAccess"][];
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** ComputerControlBody */
         ComputerControlBody: {
             /**
@@ -1985,6 +2061,10 @@ export interface components {
         Envelope_CharacterStatus_: {
             data: components["schemas"]["CharacterStatus"];
         };
+        /** Envelope[ComputerAccessOverview] */
+        Envelope_ComputerAccessOverview_: {
+            data: components["schemas"]["ComputerAccessOverview"];
+        };
         /** Envelope[ComputerFiles] */
         Envelope_ComputerFiles_: {
             data: components["schemas"]["ComputerFiles"];
@@ -2060,6 +2140,10 @@ export interface components {
         /** Envelope[PublishedAgentShare] */
         Envelope_PublishedAgentShare_: {
             data: components["schemas"]["PublishedAgentShare"];
+        };
+        /** Envelope[PublishedComputerAccess] */
+        Envelope_PublishedComputerAccess_: {
+            data: components["schemas"]["PublishedComputerAccess"];
         };
         /** Envelope[RequestReceipt] */
         Envelope_RequestReceipt_: {
@@ -2780,6 +2864,31 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** PublishedComputerAccess */
+        PublishedComputerAccess: {
+            /**
+             * Access
+             * @constant
+             */
+            access: "receive_files";
+            /** Created At */
+            created_at: string;
+            device: components["schemas"]["ShareableDevice"];
+            grantee: components["schemas"]["AgentSharePerson"];
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "revoked" | "device_revoked";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** ReceivedAgentShare */
         ReceivedAgentShare: {
             /** Created At */
@@ -2799,6 +2908,31 @@ export interface components {
              * @enum {string}
              */
             state: "active" | "revoked" | "device_revoked" | "instance_removed";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ReceivedComputerAccess */
+        ReceivedComputerAccess: {
+            /**
+             * Access
+             * @constant
+             */
+            access: "receive_files";
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Provider */
+            provider: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "active" | "revoked" | "device_revoked";
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
@@ -4563,6 +4697,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_ComputerView_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    computer_access_overview_client_v1_computer_access_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ComputerAccessOverview_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    computer_access_publish_client_v1_computer_access_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputerAccessBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublishedComputerAccess_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    computer_access_revoke_client_v1_computer_access__identity__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PublishedComputerAccess_"];
                 };
             };
             /** @description Validation Error */

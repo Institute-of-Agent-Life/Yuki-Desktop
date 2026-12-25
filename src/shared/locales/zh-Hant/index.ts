@@ -13,6 +13,7 @@ import ssh from './ssh'
 import remoteDeploy from './remoteDeploy'
 import connector from './connector'
 import agentShares from './agentShares'
+import computerAccess from './computerAccess'
 import conversation from './conversation'
 import computer from './computer'
 import media from './media'
@@ -45,6 +46,7 @@ export default {
   remoteDeploy,
   connector,
   agentShares,
+  computerAccess,
   conversation,
   computer,
   media,

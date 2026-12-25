@@ -10,6 +10,7 @@ import type {
   ArtifactSource,
   Connection,
   PendingPairing,
+  ComputerAccessCommand,
   ComputerCommand,
   CharacterCommand,
   EventsPage,
@@ -795,6 +796,25 @@ export class Connections {
       ...(command.response ? { response: command.response } : { option_id: command.optionId }),
     })
   }
+  /** Opening an ability of the person's own computer to someone, or revoking it, under its own
+   * request ID as above. */
+  async computerAccess(id: string, command: ComputerAccessCommand) {
+    uuid(command.requestId)
+    const client = this.client(id)
+    await this.identify(id)
+    if (command.action === 'publish')
+      return client.post<unknown>('computer-access', {
+        request_id: command.requestId,
+        device_id: uuid(command.deviceId),
+        // May be typed by hand; the server answers a malformed one with validation_error.
+        grantee_person_id: command.granteePersonId,
+        label: command.label,
+        access: command.access,
+      })
+    return client.post<unknown>(`computer-access/${uuid(command.grantId)}/revoke`, {
+      request_id: command.requestId,
+    })
+  }
   async workCommand(id: string, command: WorkCommand, question?: WorkDraftQuestion) {
     uuid(command.workId)
     const commands = this.commands(id),
@@ -1162,6 +1182,7 @@ export class Connections {
       path = `delegations?group=${route.group}`
     } else if (route.kind === 'agent-shares') path = 'agent-shares'
     else if (route.kind === 'agent-share-requests') path = 'agent-shares/requests'
+    else if (route.kind === 'computer-access') path = 'computer-access'
     else if (route.kind === 'artifacts') {
       const params = new URLSearchParams({ kind: route.category, limit: '50' })
       if (route.cursor) params.set('cursor', route.cursor)
@@ -1172,6 +1193,8 @@ export class Connections {
       if (route.before !== undefined) query.set('before', String(route.before))
       path = `conversations/${uuid(route.conversationId)}/events?${query}`
     } else throw new ApiError('validation_error')
+    // Yuki's own computer; access to a person's computers is not part of it.
+    const yukiComputer = route.kind === 'computer' || route.kind === 'computer-files'
     const box = this.box(id)
     try {
       const meta = await this.identify(id)
@@ -1183,6 +1206,9 @@ export class Connections {
         return { published: [], received: [], instances: [], candidates: [] } as T
       if (route.kind === 'agent-share-requests' && meta.api_revision < 19)
         return { requests: [] } as T
+      // Servers before Client API 20 cannot open a computer to a person.
+      if (route.kind === 'computer-access' && meta.api_revision < 20)
+        return { published: [], received: [], computers: [], candidates: [] } as T
       const value = await this.client(id).get<T>(path)
       if (!['me', 'request', 'proactive-route'].includes(route.kind)) box.cache(path, value)
       if (route.kind === 'character') {
@@ -1194,7 +1220,7 @@ export class Connections {
       if (error instanceof ApiError) {
         if (error.code === 'forbidden' && route.kind === 'automations' && route.scope === 'self')
           box.db.prepare('DELETE FROM read_cache WHERE key=?').run(path)
-        if (error.code === 'forbidden' && route.kind.startsWith('computer')) {
+        if (error.code === 'forbidden' && yukiComputer) {
           box.db
             .prepare("DELETE FROM read_cache WHERE key='computer' OR key GLOB 'computer/*'")
             .run()
@@ -1208,7 +1234,7 @@ export class Connections {
           const code = this.lost(id, error.code)
           this.emit(id, 'connection', { state: 'offline', code })
           const cached =
-            offlineCache && !route.kind.startsWith('computer') && route.kind !== 'proactive-route'
+            offlineCache && !yukiComputer && route.kind !== 'proactive-route'
               ? box.cached<T>(path)
               : undefined
           if (cached !== undefined) {
