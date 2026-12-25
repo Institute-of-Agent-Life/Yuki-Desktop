@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/YuanYeYouTao/Yuki",
-  "commit": "9abc77ad5269ed2bb5a2bb41790bd749acef9252",
+  "commit": "64f1ebba81934ab95d572d8e7adf5711c896f36f",
   "serverVersion": "4.2.0",
   "sha256": "14e0c2a3297f6e16b47c865a4f1eea55490be12125d0780ceb4d36cc4deaa452",
   "file": "client-api.openapi.json",
@@ -8,9 +8,9 @@
   "apiRevision": 20,
   "admin": {
     "repository": "https://github.com/YuanYeYouTao/Yuki",
-    "commit": "9abc77ad5269ed2bb5a2bb41790bd749acef9252",
+    "commit": "64f1ebba81934ab95d572d8e7adf5711c896f36f",
     "serverVersion": "4.2.0",
-    "sha256": "48c67d0b21a32839247dd3c328fdf82153eb68acd7e867e94d1dd4207bc881e9",
+    "sha256": "7462f2ccd40de482234cf41fc888eef48077619babe41fdbd9149021d90b4b06",
     "file": "admin-api.openapi.json",
     "sourceAvailability": "public-commit"
   }

@@ -122,10 +122,10 @@ test('model purposes save original routes embedding confirmation and auxiliary e
     await category(page, '模型').click()
     await page.getByRole('tab', { name: '用途', exact: true }).click()
     await expect(page.getByRole('heading', { name: '模型用途', exact: true })).toBeVisible()
-    const route = page.getByRole('combobox', { name: '記憶擷取', exact: true })
+    const route = page.getByRole('combobox', { name: '記憶反思', exact: true })
     await writeFile(
       test.info().outputPath('model-purposes-entry.json'),
-      JSON.stringify({ memoryExtraction: await route.count() }),
+      JSON.stringify({ selfReflection: await route.count() }),
     )
     expect(await route.count()).toBe(1)
     const searchMode = page.getByRole('combobox', { name: '搜尋模式', exact: true })
@@ -150,7 +150,7 @@ test('model purposes save original routes embedding confirmation and auxiliary e
     await expect
       .poll(async () => {
         const result = await read()
-        return result.ok && result.value.valid && result.value.document.routes.memory_extraction
+        return result.ok && result.value.valid && result.value.document.routes.memory_self_reflection
       })
       .toBe('fixture-image')
     await page.getByRole('combobox', { name: '記憶向量', exact: true }).selectOption('none')

@@ -1761,7 +1761,6 @@
         "description": "Stable business purpose attached to every main-model invocation.",
         "enum": [
           "chat_agent",
-          "memory_extraction",
           "memory_self_reflection",
           "memory_dream",
           "plugin_agent_session"
@@ -2389,7 +2388,7 @@
         "type": "object"
       },
       "OperationRef": {
-        "description": "Projection of an existing rebuild/dream/automation run.",
+        "description": "Projection of an existing dream/automation run.",
         "properties": {
           "created_at": {
             "format": "date-time",
