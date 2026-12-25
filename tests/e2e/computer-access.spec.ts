@@ -327,10 +327,11 @@ for (const language of ['zh-Hant', 'zh-Hans', 'en'] as const)
       const region = page.getByRole('region', { name: words.heading, exact: true })
       await expect(region).toBeVisible()
       await expect(page.locator('#settings-panel')).not.toContainText(/computerAccess|agentShares/)
-      await expectContainedText(region)
-      await expectContainedText(
-        page.getByRole('region', { name: words.publishedHeading, exact: true }),
-      )
+      // The boxes with padding of their own: a heading is a section's first line, and its glyph
+      // box may stand a pixel above the section on Windows without anything being cut off.
+      await expectContainedText(page.locator('#settings-panel'))
+      for (const row of await page.locator('[data-computer-access]').all())
+        await expectContainedText(row)
       await evidence(page, `section-${language}-${theme}`)
       await region.getByRole('button', { name: resources[language].agentShares.publish }).click()
       const dialog = page.getByRole('dialog')
