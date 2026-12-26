@@ -21,14 +21,15 @@ import {
 import styles from './Settings.module.css'
 
 const READS = ['computer-access'] as const
-/** The first Connector that takes files other people send. */
-const RECEIVING_CONNECTOR = '0.10.12'
-/** What letting someone send files means, in the order the confirmation lists it. */
-const FACTS = ['folder', 'keep', 'closed', 'separate', 'fullAccess', 'connector'] as const
+/** The first Connector that also gives files back; 0.10.12 only takes them in. */
+const EXCHANGING_CONNECTOR = '0.10.13'
+/** What exchanging files with someone means, in the order the confirmation lists it. */
+const FACTS = ['folder', 'back', 'keep', 'closed', 'separate', 'fullAccess', 'connector'] as const
 
 /**
  * Settings → This Computer: letting another person use one of my computers, one ability at a time
- * (Client API 20), and the computers others opened to me. Receiving files is the ability there is.
+ * (Client API 20), and the computers others opened to me. The ability there is: putting files into
+ * the computer's one folder and taking files back out of it.
  * The server decides whose computer it is and who exists, and keeps these grants apart from those
  * of agents; the computer's own full-access switch comes before any of them.
  */
@@ -70,7 +71,7 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
   const outdated =
     data.computers.some((computer) => computer.id === here?.deviceId) &&
     here?.version &&
-    meetsMinimum(here.version, RECEIVING_CONNECTOR) === false
+    meetsMinimum(here.version, EXCHANGING_CONNECTOR) === false
       ? here.version
       : undefined
 
@@ -92,7 +93,7 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
               : outdated &&
                 t('computerAccess:connectorOutdated', {
                   version: outdated,
-                  minimum: RECEIVING_CONNECTOR,
+                  minimum: EXCHANGING_CONNECTOR,
                 })
           }
         >
@@ -228,7 +229,9 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
       >
         <ul>
           {FACTS.map((fact) => (
-            <li key={fact}>{t(`computerAccess:fact.${fact}`, { minimum: RECEIVING_CONNECTOR })}</li>
+            <li key={fact}>
+              {t(`computerAccess:fact.${fact}`, { minimum: EXCHANGING_CONNECTOR })}
+            </li>
           ))}
         </ul>
       </GrantSheet>
