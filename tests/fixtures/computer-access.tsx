@@ -114,7 +114,7 @@ const agents: AgentShares = params.has('none')
       ],
       candidates,
     }
-const bundled = '0.10.12'
+const bundled = '0.10.13'
 let connector: ConnectorAvailableState = {
   available: true,
   managed: true,
