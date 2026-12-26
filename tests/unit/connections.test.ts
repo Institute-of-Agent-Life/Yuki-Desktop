@@ -943,9 +943,9 @@ it.each([
   })
   expect(posts).toBe(0)
 })
-// Access to a computer (Client API 20), a grant of its own beside an agent's; replies checked
+// Access to a computer (Client API 21), a grant of its own beside an agent's; replies checked
 // against the pinned contract. Failure cases, written first:
-// - a server before Client API 20 is asked; it must read as nothing granted without a request;
+// - a server before Client API 21 is asked; it must read as nothing granted without a request;
 // - a grant misses the computer, person, name, ability or request ID, or goes to the agents'
 //   route; a revocation carries more than its request ID;
 // - a grant, computer or request ID that is not UUID4 is sent, or a person typed by hand is
@@ -970,7 +970,7 @@ const access = {
     {
       id: '00000000-0000-4000-8000-0000000000d2',
       label: 'Desk of C',
-      access: 'receive_files',
+      access: 'fetch_files',
       state: 'device_revoked',
       created_at: '2026-12-25T02:00:00Z',
       revoked_at: null,
@@ -980,8 +980,8 @@ const access = {
   computers: [{ id: COMPUTER_ID, label: 'MacBook' }],
   candidates: [{ person_id: '00000000-0000-4000-8000-0000000000c4', name: 'B' }],
 }
-it.each([19, 20])(
-  'reads access to computers only from a Client API 20 server (revision %s)',
+it.each([20, 21])(
+  'reads access to computers only from a Client API 21 server (revision %s)',
   async (revision) => {
     const connections = setup(),
       requested: string[] = []
@@ -996,7 +996,7 @@ it.each([19, 20])(
       return data('Envelope_ComputerAccessOverview_', access)
     })
     const value = await connections.read(original.characterId, { kind: 'computer-access' })
-    if (revision < 20) {
+    if (revision < 21) {
       expect(value).toEqual({ published: [], received: [], computers: [], candidates: [] })
       expect(requested).toEqual([])
     } else {
@@ -1010,7 +1010,7 @@ it('keeps access to computers apart from Yuki’s own computer, offline and when
   let reply: 'data' | 'offline' | 'forbidden' = 'data'
   connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
   vi.stubGlobal('fetch', async (input: string) => {
-    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 20 })
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 21 })
     if (reply === 'offline') throw new TypeError('fetch failed')
     if (reply === 'forbidden')
       return Response.json({ problem: { code: 'forbidden' } }, { status: 403 })
@@ -1031,7 +1031,7 @@ it('sends each computer access command once to its own route under its request I
     posts: { path: string; body: unknown }[] = []
   connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 20 })
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 21 })
     expect(init.method).toBe('POST')
     const body: unknown = JSON.parse(init.body as string)
     posts.push({ path: input.slice(`${original.baseUrl}/client/v1/`.length), body })
@@ -1082,7 +1082,7 @@ it.each([
   let posts = 0
   connections.credentials.set(`device/${original.characterId}/${original.personId}`, 'fixture-only')
   vi.stubGlobal('fetch', async (input: string) => {
-    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 20 })
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: 21 })
     posts++
     return Response.json({ data: {} })
   })

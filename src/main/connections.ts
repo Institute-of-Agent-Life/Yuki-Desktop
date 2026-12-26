@@ -1206,8 +1206,9 @@ export class Connections {
         return { published: [], received: [], instances: [], candidates: [] } as T
       if (route.kind === 'agent-share-requests' && meta.api_revision < 19)
         return { requests: [] } as T
-      // Servers before Client API 20 cannot open a computer to a person.
-      if (route.kind === 'computer-access' && meta.api_revision < 20)
+      // Servers before Client API 21 cannot let a person take files back; none before it was
+      // released with access to a computer.
+      if (route.kind === 'computer-access' && meta.api_revision < 21)
         return { published: [], received: [], computers: [], candidates: [] } as T
       const value = await this.client(id).get<T>(path)
       if (!['me', 'request', 'proactive-route'].includes(route.kind)) box.cache(path, value)

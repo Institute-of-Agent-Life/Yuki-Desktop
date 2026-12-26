@@ -1,4 +1,4 @@
-// Computers opened to other people (Client API 20) as the server projects them, behind the real
+// Computers opened to other people (Client API 21) as the server projects them, behind the real
 // Settings → This Computer page. The bridge here is the server: it keeps the grants of computers
 // and, apart from them, one grant of an agent, applies each command once per request ID and
 // records what the page sent, for the spec to read.
@@ -23,12 +23,12 @@ import '../../src/renderer/tokens.css'
 import '../../src/renderer/materials/materials.css'
 
 const params = new URLSearchParams(location.search)
-// `revision=19`: a server that knows only grants of agents, which the app reads as no computers;
+// `revision=20`: a server that cannot give files back, which the app reads as no computers;
 // `none=1`: a person with no computer or grant; `refuse=<code>`: the server refuses the first
 // grant; `lost=1`: the first reply of each command is lost after the server applied it;
 // `connector=<version>`: the Connector on this computer; `other=1`: it is paired with another
 // Yuki, so this computer is not among the person's; `theme`, `language`: how the page is shown.
-const revision = Number(params.get('revision') ?? 20)
+const revision = Number(params.get('revision') ?? 21)
 const refuse = params.get('refuse')
 const lost = params.has('lost')
 const language = (params.get('language') ?? 'zh-Hant') as Language
@@ -114,7 +114,7 @@ const agents: AgentShares = params.has('none')
       ],
       candidates,
     }
-const bundled = '0.10.12'
+const bundled = '0.10.13'
 let connector: ConnectorAvailableState = {
   available: true,
   managed: true,
@@ -201,11 +201,11 @@ Object.assign(window, {
       },
       read: async (_id: string, route: ApiRead) => {
         calls.reads.push(route.kind)
-        // As the main process answers for a server before Client API 20 (unit-tested there).
+        // As the main process answers for a server before Client API 21 (unit-tested there).
         if (route.kind === 'computer-access')
           return {
             ok: true,
-            value: revision < 20 ? { ...nothing, computers: [] } : structuredClone(access),
+            value: revision < 21 ? { ...nothing, computers: [] } : structuredClone(access),
           }
         if (route.kind === 'agent-shares') return { ok: true, value: structuredClone(agents) }
         if (route.kind === 'agent-share-requests') return { ok: true, value: { requests: [] } }

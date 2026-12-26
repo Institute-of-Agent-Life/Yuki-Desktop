@@ -1411,7 +1411,10 @@
         "description": "Open one ability of one of my computers to one Person.",
         "properties": {
           "access": {
-            "const": "receive_files",
+            "enum": [
+              "receive_files",
+              "fetch_files"
+            ],
             "title": "Access",
             "type": "string"
           },
@@ -5135,7 +5138,10 @@
         },
         "properties": {
           "access": {
-            "const": "receive_files",
+            "enum": [
+              "receive_files",
+              "fetch_files"
+            ],
             "title": "Access",
             "type": "string"
           },
@@ -5270,7 +5276,10 @@
         },
         "properties": {
           "access": {
-            "const": "receive_files",
+            "enum": [
+              "receive_files",
+              "fetch_files"
+            ],
             "title": "Access",
             "type": "string"
           },
@@ -7042,7 +7051,7 @@
   "info": {
     "title": "Yuki personal API",
     "version": "4.2.0",
-    "x-yuki-api-revision": 20
+    "x-yuki-api-revision": 21
   },
   "openapi": "3.1.0",
   "paths": {

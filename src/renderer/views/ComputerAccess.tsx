@@ -21,14 +21,17 @@ import {
 import styles from './Settings.module.css'
 
 const READS = ['computer-access'] as const
-/** The first Connector that takes files other people send. */
-const RECEIVING_CONNECTOR = '0.10.12'
-/** What letting someone send files means, in the order the confirmation lists it. */
-const FACTS = ['folder', 'keep', 'closed', 'separate', 'fullAccess', 'connector'] as const
+type Access = PublishedComputerAccess['access']
+/** The first Connector with each ability; a computer needs the latest for all of them. */
+const CONNECTOR: Record<Access, string> = { receive_files: '0.10.12', fetch_files: '0.10.13' }
+const ABILITIES = Object.keys(CONNECTOR) as Access[]
+/** What every ability leaves closed, listed in the confirmation after what the chosen one does. */
+const FACTS = ['closed', 'separate', 'fullAccess', 'connector'] as const
 
 /**
  * Settings → This Computer: letting another person use one of my computers, one ability at a time
- * (Client API 20), and the computers others opened to me. Receiving files is the ability there is.
+ * (Client API 21), and the computers others opened to me. Putting files into the computer's one
+ * folder is an ability, reading and taking back what is in it another.
  * The server decides whose computer it is and who exists, and keeps these grants apart from those
  * of agents; the computer's own full-access switch comes before any of them.
  */
@@ -59,6 +62,7 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
   const [confirming, setConfirming] = useState(false)
   const [revoking, setRevoking] = useState<PublishedComputerAccess>()
   const [deviceId, setDeviceId] = useState('')
+  const [access, setAccess] = useState<Access | ''>('')
   const [label, setLabel] = useState('')
   const grantee = useGrantee(overview.data?.candidates)
 
@@ -70,7 +74,7 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
   const outdated =
     data.computers.some((computer) => computer.id === here?.deviceId) &&
     here?.version &&
-    meetsMinimum(here.version, RECEIVING_CONNECTOR) === false
+    meetsMinimum(here.version, CONNECTOR.fetch_files) === false
       ? here.version
       : undefined
 
@@ -92,7 +96,7 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
               : outdated &&
                 t('computerAccess:connectorOutdated', {
                   version: outdated,
-                  minimum: RECEIVING_CONNECTOR,
+                  minimum: CONNECTOR.fetch_files,
                 })
           }
         >
@@ -100,6 +104,7 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
             disabled={busy || !data.computers.length}
             onClick={() => {
               setDeviceId('')
+              setAccess('')
               grantee.clear()
               setLabel('')
               setConfirming(false)
@@ -177,15 +182,18 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
       )}
       <GrantSheet
         title={
-          confirming && chosen
-            ? t('computerAccess:confirmTitle', { person: grantee.name, computer: chosen.label })
+          confirming && chosen && access
+            ? t(`computerAccess:confirmTitle.${access}`, {
+                person: grantee.name,
+                computer: chosen.label,
+              })
             : t('computerAccess:publishTitle')
         }
         open={publishing}
         onClose={() => setPublishing(false)}
         confirming={confirming}
         onConfirming={setConfirming}
-        ready={!!chosen && !!grantee.id && !!label.trim()}
+        ready={!!chosen && !!grantee.id && !!access && !!label.trim()}
         fields={
           <>
             <SettingsRow label={t('computerAccess:field.computer')}>
@@ -209,6 +217,20 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
               </Select>
             </SettingsRow>
             {grantee.rows}
+            <SettingsRow label={t('computerAccess:field.access')}>
+              <Select
+                aria-label={t('computerAccess:field.access')}
+                value={access}
+                onChange={(event) => setAccess(event.target.value as Access | '')}
+              >
+                <option value="">{t('agentShares:choose')}</option>
+                {ABILITIES.map((ability) => (
+                  <option key={ability} value={ability}>
+                    {t(`computerAccess:ability.${ability}`)}
+                  </option>
+                ))}
+              </Select>
+            </SettingsRow>
             <LabelRow value={label} onChange={setLabel} />
           </>
         }
@@ -219,18 +241,22 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
               deviceId,
               granteePersonId: grantee.id,
               label: label.trim(),
-              access: 'receive_files',
+              access: access as Access,
             },
             t('agentShares:published'),
           )
         }
         commands={commands}
       >
-        <ul>
-          {FACTS.map((fact) => (
-            <li key={fact}>{t(`computerAccess:fact.${fact}`, { minimum: RECEIVING_CONNECTOR })}</li>
-          ))}
-        </ul>
+        {access && (
+          <ul>
+            <li>{t(`computerAccess:does.${access}`)}</li>
+            <li>{t(`computerAccess:mind.${access}`)}</li>
+            {FACTS.map((fact) => (
+              <li key={fact}>{t(`computerAccess:fact.${fact}`, { minimum: CONNECTOR[access] })}</li>
+            ))}
+          </ul>
+        )}
       </GrantSheet>
       <RevokeSheet
         label={revoking?.label}
@@ -238,7 +264,11 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
         onRevoke={() => send({ action: 'revoke', grantId: revoking!.id }, t('agentShares:revoked'))}
         commands={commands}
       >
-        <p className={styles.notice}>{t('computerAccess:revokeDescription')}</p>
+        {revoking && (
+          <p className={styles.notice}>
+            {t(`computerAccess:revokeDescription.${revoking.access}`)}
+          </p>
+        )}
       </RevokeSheet>
     </>
   )

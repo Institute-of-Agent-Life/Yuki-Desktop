@@ -1604,9 +1604,9 @@ export interface components {
         ComputerAccessBody: {
             /**
              * Access
-             * @constant
+             * @enum {string}
              */
-            access: "receive_files";
+            access: "receive_files" | "fetch_files";
             /**
              * Device Id
              * Format: uuid4
@@ -2868,9 +2868,9 @@ export interface components {
         PublishedComputerAccess: {
             /**
              * Access
-             * @constant
+             * @enum {string}
              */
-            access: "receive_files";
+            access: "receive_files" | "fetch_files";
             /** Created At */
             created_at: string;
             device: components["schemas"]["ShareableDevice"];
@@ -2915,9 +2915,9 @@ export interface components {
         ReceivedComputerAccess: {
             /**
              * Access
-             * @constant
+             * @enum {string}
              */
-            access: "receive_files";
+            access: "receive_files" | "fetch_files";
             /** Created At */
             created_at: string;
             /** Id */
