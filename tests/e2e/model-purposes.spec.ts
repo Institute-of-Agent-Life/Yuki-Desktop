@@ -88,6 +88,8 @@ test('model purposes save original routes embedding confirmation and auxiliary e
         if (!before.ok || !before.value.valid) throw Error('Expected actual model document')
         const document = structuredClone(before.value.document),
           profile = document.profiles[Object.keys(document.profiles)[0]!]!
+        // The backend fixture assigns even optional tasks to main. Begin with automatic drawing.
+        delete document.routes.image_generation
         document.profiles['fixture-image'] = {
           ...profile,
           provider: 'openai_compatible',
@@ -101,6 +103,14 @@ test('model purposes save original routes embedding confirmation and auxiliary e
           ...document.profiles['fixture-image'],
           protocol: 'responses',
           model: 'fixture-chat-b',
+        }
+        document.oauth_accounts = {
+          ...document.oauth_accounts,
+          fixture: { timezone: 'UTC', week_starts_on: 'mon', week_starts_at: '00:00:00' },
+        }
+        document.profiles['fixture-plan'] = {
+          ...before.value.plan_profiles[0]!,
+          oauth_account: 'fixture',
         }
         return window.yuki.client.models.apply(id, {
           requestId: crypto.randomUUID(),
@@ -128,6 +138,44 @@ test('model purposes save original routes embedding confirmation and auxiliary e
       JSON.stringify({ selfReflection: await route.count() }),
     )
     expect(await route.count()).toBe(1)
+    // A server-declared optional route starts on automatic selection. Drawing is
+    // independent of the chat protocol, so its fallback may cross that boundary.
+    // Verify the persisted bundle after each change and keep required routes intact.
+    const read = () =>
+      page.evaluate((id) => window.yuki.client.models.read(id), original.characterId)
+    const routes = async () => {
+      const result = await read()
+      if (!result.ok || !result.value.valid) throw Error('Expected the saved route selection')
+      const { routes, fallbacks } = result.value.document
+      return { routes, fallbacks: fallbacks ?? {} }
+    }
+    const initial = await routes()
+    const drawing = page.getByRole('combobox', { name: '圖片生成', exact: true })
+    const backup = page.getByRole('combobox', { name: '圖片生成的備用模型', exact: true })
+    await expect(drawing).toHaveValue('')
+    await expect(backup).toBeDisabled()
+    await expect(route.locator('option[value="fixture-plan"]')).toHaveCount(1)
+    await expect(drawing.locator('option[value="fixture-plan"]')).toHaveCount(0)
+    await drawing.selectOption('fixture-responses')
+    await expect
+      .poll(async () => (await routes()).routes.image_generation)
+      .toBe('fixture-responses')
+    await expect(backup.locator('option[value="fixture-responses"]')).toHaveCount(0)
+    await expect(backup.locator('option[value="fixture-plan"]')).toHaveCount(0)
+    await backup.selectOption('fixture-image')
+    await expect
+      .poll(async () => (await routes()).fallbacks.image_generation)
+      .toEqual(['fixture-image'])
+    const explicit = await routes()
+    expect(explicit.routes).toEqual({ ...initial.routes, image_generation: 'fixture-responses' })
+    await page.screenshot({ path: test.info().outputPath('image-route.png') })
+    await drawing.selectOption({ label: '自動選擇' })
+    await expect.poll(routes).toEqual(initial)
+    await expect(backup).toBeDisabled()
+    await writeFile(
+      test.info().outputPath('image-route.json'),
+      JSON.stringify({ initial, explicit, restored: await routes() }, null, 2),
+    )
     const searchMode = page.getByRole('combobox', { name: '搜尋模式', exact: true })
     await writeFile(
       test.info().outputPath('model-search-mode-entry.json'),
@@ -145,12 +193,12 @@ test('model purposes save original routes embedding confirmation and auxiliary e
       })
       .toBe('both')
     await route.selectOption('fixture-image')
-    const read = () =>
-      page.evaluate((id) => window.yuki.client.models.read(id), original.characterId)
     await expect
       .poll(async () => {
         const result = await read()
-        return result.ok && result.value.valid && result.value.document.routes.memory_self_reflection
+        return (
+          result.ok && result.value.valid && result.value.document.routes.memory_self_reflection
+        )
       })
       .toBe('fixture-image')
     await page.getByRole('combobox', { name: '記憶向量', exact: true }).selectOption('none')

@@ -89,6 +89,14 @@ test('model connections add grouped profiles with write-only keys and edit real 
     const edit = page.getByRole('dialog', { name: '編輯模型' })
     await expect(edit.getByLabel('金鑰', { exact: true })).toHaveValue('')
     await edit.getByText('進階', { exact: true }).click()
+    // API-only image settings must be discoverable, persist together and leave siblings untouched.
+    const automatic = edit.getByRole('switch', { name: '自動選用此連接畫圖', exact: true })
+    expect(await automatic.count()).toBe(1)
+    await expect(automatic).toBeChecked()
+    await automatic.click()
+    await edit.getByLabel('改圖模型 ID').fill('fixture-image-edit')
+    await edit.getByLabel('預設圖片比例').selectOption('landscape')
+    await edit.getByLabel('預設圖片格式').selectOption('png')
     await edit.getByLabel('溫度', { exact: true }).fill('0.4')
     await edit.getByRole('button', { name: '儲存', exact: true }).click()
     await expect(edit).not.toBeVisible()
@@ -99,6 +107,27 @@ test('model connections add grouped profiles with write-only keys and edit real 
         bundle.value.valid &&
         bundle.value.document.profiles['fixture-connection-fixture-chat-a']?.default_temperature,
     ).toBe(0.4)
+    if (!bundle.ok || !bundle.value.valid) throw Error('Model save failed')
+    const profiles = bundle.value.document.profiles,
+      chosen = profiles['fixture-connection-fixture-chat-a']!,
+      sibling = profiles['fixture-connection-fixture-chat-b']!
+    expect(chosen).toMatchObject({
+      image_auto: false,
+      image_edit_model: 'fixture-image-edit',
+      image_aspect: 'landscape',
+      image_format: 'png',
+    })
+    expect(sibling.image_auto).not.toBe(false)
+    expect(sibling.image_edit_model == null).toBe(true)
+    await writeFile(
+      test.info().outputPath('image-profile.json'),
+      JSON.stringify({
+        auto: chosen.image_auto,
+        edit: chosen.image_edit_model,
+        aspect: chosen.image_aspect,
+        format: chosen.image_format,
+      }),
+    )
     expect(JSON.stringify(bundle)).not.toContain(state.model_upstream_key)
     expect(await page.locator('body').innerText()).not.toContain(state.model_upstream_key)
     expect(logs.join('')).not.toContain(state.model_upstream_key)

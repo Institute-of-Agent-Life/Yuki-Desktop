@@ -177,6 +177,16 @@ test('editing a model keeps its original profile parameters key and server-only 
             ...document.profiles.main,
             default_max_output_tokens: 16384,
           }
+          // Runtime search defaults are not saved profiles. Give this model a real
+          // same-name, same-limit search connection so protocol disambiguation is required.
+          document.profiles['fixture-search'] = {
+            ...document.profiles.main,
+            protocol: 'responses',
+            wire_options: undefined,
+            search_mode: 'native',
+            capabilities: ['native_web_search'],
+          }
+          document.search_connection = 'fixture-search'
           document.routes.memory_dream = 'pro-existing-16k'
           const applied = await window.yuki.client.models.apply(id, {
             requestId,
@@ -205,7 +215,11 @@ test('editing a model keeps its original profile parameters key and server-only 
     await expect(
       page.getByRole('button', { name: /^編輯 fixture-chat-a ·.*輸出 16,384 tokens/ }),
     ).toBeVisible()
-    // Saving adds the same model once more, on the protocol that searches the web.
+    await expect(
+      page
+        .getByRole('button', { name: '編輯 fixture-chat-a ·' })
+        .and(page.getByRole('button', { name: 'responses · 輸出 8,192 tokens' })),
+    ).toHaveCount(1)
     const editAction = page.getByRole('button', {
       name: /^編輯 fixture-chat-a ·.*chat_completions · 輸出 8,192 tokens/,
     })
@@ -239,6 +253,10 @@ test('editing a model keeps its original profile parameters key and server-only 
     priorOtherProfile.capabilities = [...priorOtherProfile.capabilities!].sort()
     otherProfile.capabilities = [...otherProfile.capabilities!].sort()
     expect(otherProfile).toEqual(priorOtherProfile)
+    expect(after.value.document.search_connection).toBe('fixture-search')
+    expect(after.value.document.profiles['fixture-search']).toEqual(
+      seed.saved.value.document.profiles['fixture-search'],
+    )
     expect(after.value.saved_api_key_profiles).toContain('main')
     expect(await readFile(file, 'utf8')).toContain('X-Fixture-Header = "synthetic-retained-header"')
     expect(JSON.stringify({ seed, after })).not.toContain(state.model_upstream_key)

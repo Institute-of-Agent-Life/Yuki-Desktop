@@ -23,8 +23,10 @@
  * D14 the subscription's own search is saved inside the chat request, where its results are
  *     gone after one step and Yuki takes back what it just said; a setup saved that way
  *     before stays that way; the model that searched before stays next to it;
- * D15 the main model that already searches through its own connection (the server's default
- *     since Yuki 4.2.0) is missing from the choices, because it declares no native search.
+ * D15 the previous main model disappears from the search choices when the server derives
+ *     search at runtime, or saving the subscription writes that default back to it;
+ * D16 a saved search connection without an explicit mode disappears from the selector;
+ * D17 editing a subscription offers image settings intended only for API connections.
  */
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
@@ -182,9 +184,14 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
     // D13, D14, D15: how hard it thinks and who searches the web.
     const effort = sheet.getByRole('combobox', { name: '思考程度', exact: true }),
       search = sheet.getByRole('combobox', { name: '聯網搜尋', exact: true }),
-      searcher = before.profiles[before.routes.chat_agent!]!.search_connection!
-    expect(searcher).toBe(before.routes.chat_agent)
+      searcher = before.routes.chat_agent!
+    expect(before.profiles[searcher]!.search_connection).toBeUndefined()
     expect(before.profiles[searcher]!.capabilities).not.toContain('native_web_search')
+    expect(
+      await search
+        .locator('option')
+        .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)),
+    ).toEqual(['native', `bridge:${searcher}`])
     await expect(effort).toHaveValue('medium')
     await effort.selectOption({ label: '低' })
     await expect(search).toHaveValue('native')
@@ -208,6 +215,34 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
     delete others[id]
     expect(others).toEqual(before.profiles)
     await expect(plan.getByText('已登入 ChatGPT', { exact: true })).toBeVisible()
+
+    // D16: a connection can be explicitly selected without persisting the inferred mode.
+    await page.evaluate(
+      async ({ characterId, id, searcher }) => {
+        const models = window.yuki.client.models
+        const loaded = await models.read(characterId)
+        if (!loaded.ok || !loaded.value.valid) throw Error('The configuration is not readable')
+        const { document, revision } = loaded.value
+        const profile = document.profiles[id]!
+        delete profile.search_mode
+        profile.search_connection = searcher
+        const applied = await models.apply(characterId, {
+          requestId: crypto.randomUUID(),
+          expectedRevision: revision,
+          document,
+        })
+        if (!applied.ok || !applied.value.success) throw Error('The search connection was refused')
+      },
+      { characterId, id, searcher },
+    )
+    await reopened(page)
+    await plan.getByRole('button', { name: '設定對話', exact: true }).click()
+    await expect(search).toHaveValue(`bridge:${searcher}`)
+    await sheet.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect(sheet).toBeHidden()
+    const retained = (await read()).profiles[id]!
+    expect(retained.search_connection).toBe(searcher)
+    expect(retained.search_mode).toBeUndefined()
 
     // D14: a setup from before searched inside the chat request; saving it again moves it off.
     await page.evaluate(
@@ -261,6 +296,14 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
     const service = page.getByRole('region', { name: 'ChatGPT 訂閱模型', exact: true })
     await expect(service.getByText('gpt-6.3-astra', { exact: true })).toBeVisible()
     await expect(service.getByText('不需金鑰', { exact: true })).toHaveCount(0)
+    await service.getByRole('button', { name: '編輯 gpt-6.3-astra' }).click()
+    const editor = page.getByRole('dialog', { name: '編輯模型' })
+    await editor.getByText('進階', { exact: true }).click()
+    await expect(editor.getByLabel('溫度', { exact: true })).toBeVisible()
+    for (const field of ['自動選用此連接畫圖', '改圖模型 ID', '預設圖片比例', '預設圖片格式'])
+      await expect(editor.getByText(field, { exact: true })).toHaveCount(0)
+    await editor.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(editor).toBeHidden()
 
     // D7: Yuki's own use of the week, then the reached limit.
     await expect(plan.getByText(/^0／1,500 credits · .* 重新計算$/)).toBeVisible()

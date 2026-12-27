@@ -110,7 +110,18 @@ export function ModelConnections({
   // A subscription's address and sign-in are fixed; any other model has no credits to count.
   const hiddenFields = (profile: ModelProfile) =>
     profile.oauth_account
-      ? ['provider', 'protocol', 'base_url', 'api_key_env', 'oauth_account', 'model']
+      ? [
+          'provider',
+          'protocol',
+          'base_url',
+          'api_key_env',
+          'oauth_account',
+          'model',
+          'image_auto',
+          'image_edit_model',
+          'image_aspect',
+          'image_format',
+        ]
       : ['oauth_account', 'credit_rates', 'base_url', 'model']
   const add = () => {
     const selected = data.provider_presets[preset!]!,
