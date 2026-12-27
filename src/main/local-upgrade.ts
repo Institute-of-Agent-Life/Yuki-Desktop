@@ -6,6 +6,7 @@ import type { LocalBotInstallation } from '../shared/local-bot'
 import type { ServerBuild, ServerFiles, ServerRelease } from '../shared/server-updates'
 import type { DockerRunner } from './local-bot'
 import { ApiError } from './api/client'
+import { serverBuildProbe } from './server-release'
 
 const base = 'docker-compose.yml'
 const local = 'docker-compose.local.yml'
@@ -51,15 +52,9 @@ const inspect =
   '{"directory":{{json (index .Config.Labels "com.docker.compose.project.working_dir")}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"revision":{{json (index .Config.Labels "org.opencontainers.image.revision")}},"image":{{json .Config.Image}},"imageId":{{json .Image}},"running":{{json .State.Running}},"ports":{{if .NetworkSettings.Ports}}{{json (index .NetworkSettings.Ports "8080/tcp")}}{{else}}null{{end}}}'
 const inspectImage =
   '{"id":{{json .Id}},"version":{{json (index .Config.Labels "org.opencontainers.image.version")}},"revision":{{json (index .Config.Labels "org.opencontainers.image.revision")}}}'
-const probe = `import json, sqlite3
-from yuki import __version__
-from yuki.client_api.version import CLIENT_API_REVISION
-from yuki.config import Settings
-from yuki.external_agents.service import CONNECTOR_PROTOCOL
-with sqlite3.connect(Settings().sqlite_path.resolve().as_uri() + "?mode=ro", uri=True) as db:
-    [(head,)] = db.execute("SELECT version_num FROM alembic_version")
-    [(identity,)] = db.execute("SELECT id FROM character_profile")
-print(json.dumps(dict(version=__version__, api=CLIENT_API_REVISION, schema=head, id=identity, connectorProtocol=CONNECTOR_PROTOCOL)))`
+const probe = `import json
+${serverBuildProbe}
+print(json.dumps(facts))`
 
 interface Service {
   directory: string

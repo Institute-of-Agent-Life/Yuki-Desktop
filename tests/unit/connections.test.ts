@@ -80,9 +80,15 @@ function data(schema: string, value: unknown) {
   validateFixture(schema, { data: value })
   return Response.json({ data: value })
 }
-it.each([undefined, 3])(
+// Older catalogs omit both bounds or just the minimum. New catalogs preserve the
+// actual interval even when the highest protocol differs from this installation.
+it.each([
+  [undefined, undefined],
+  [3, undefined],
+  [6, 4],
+])(
   'projects real native readiness separately from the device connection and preserves its source IDs (server protocol: %s)',
-  async (serverProtocol) => {
+  async (serverProtocol, serverMinProtocol) => {
     const connections = setup()
     connections.credentials.set(
       `device/${original.characterId}/${original.personId}`,
@@ -94,6 +100,7 @@ it.each([undefined, 3])(
       expect(input).toBe(`${original.baseUrl}/agents/v1/devices`)
       return Response.json({
         ...(serverProtocol !== undefined ? { connector_protocol: serverProtocol } : {}),
+        ...(serverMinProtocol !== undefined ? { min_connector_protocol: serverMinProtocol } : {}),
         devices: [{ id: 'original-device', label: 'My computer', online: true }],
         instances: [
           {
@@ -113,6 +120,7 @@ it.each([undefined, 3])(
       matched: true,
       connected: true,
       ...(serverProtocol !== undefined ? { serverProtocol } : {}),
+      ...(serverMinProtocol !== undefined ? { serverMinProtocol } : {}),
       instances: [
         {
           id: 'server-instance',

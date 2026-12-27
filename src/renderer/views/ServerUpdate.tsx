@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { REQUIRED_API_REVISION, type Connection } from '../../shared/api'
+import { isProtocolSupported } from '../../shared/connector'
+import type { ManagedTarget } from '../../shared/managed-updates'
 import type { ServerUpdateState } from '../../shared/server-updates'
 import {
   Banner,
@@ -9,6 +11,7 @@ import {
   SettingsGroup,
   SettingsRow,
   Sheet,
+  Toggle,
 } from '../components/Controls'
 import { useTranslation } from '../i18n'
 import { problemText, unwrap } from '../queries/client'
@@ -26,10 +29,16 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
     queryFn: () => window.yuki.serverUpdates.inspect(id).then(unwrap),
     retry: false,
     refetchOnWindowFocus: false,
-    refetchInterval: (query) => (query.state.data?.busy ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.busy ||
+      query.state.data?.managed?.results.some((item) => item.status === 'running')
+        ? 2000
+        : false,
   })
   const [confirm, setConfirm] = useState<ServerUpdateState>()
-  const [busy, setBusy] = useState<'check' | 'apply' | 'logs'>()
+  const [plan, setPlan] = useState<ManagedTarget[]>()
+  const selected = plan?.filter((item) => item.available)
+  const [busy, setBusy] = useState<'check' | 'apply' | 'logs' | 'allow' | 'plan' | 'install'>()
   const [error, setError] = useState(''),
     [updated, setUpdated] = useState(false)
   const [logs, setLogs] = useState<string>()
@@ -37,13 +46,27 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
     running = state?.running,
     target = state?.target
   const blocked = !!busy || state?.busy || info.isFetching
-  const run = async (kind: 'check' | 'apply' | 'logs') => {
+  const run = async (kind: NonNullable<typeof busy>, enabled?: boolean) => {
     setBusy(kind)
     setError('')
     setUpdated(false)
     setConfirm(undefined)
     try {
-      if (kind === 'logs') setLogs(unwrap(await window.yuki.ssh.logs(id)))
+      if (kind === 'plan') setPlan(unwrap(await window.yuki.serverUpdates.preview(id)))
+      else if (kind === 'allow') {
+        const managed = unwrap(await window.yuki.serverUpdates.allow(id, !!enabled))
+        cache.setQueryData(key, { ...state, managed })
+      } else if (kind === 'install' && selected) {
+        setPlan(undefined)
+        const results = unwrap(
+          await window.yuki.serverUpdates.applyAll(
+            id,
+            selected.map((item) => item.reference),
+          ),
+        )
+        cache.setQueryData(key, { ...state, managed: { ...state?.managed, results } })
+        await cache.invalidateQueries({ queryKey: [id] })
+      } else if (kind === 'logs') setLogs(unwrap(await window.yuki.ssh.logs(id)))
       else if (kind === 'check')
         cache.setQueryData(key, unwrap(await window.yuki.serverUpdates.inspect(id, true)))
       else if (confirm) {
@@ -57,14 +80,20 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('errors:notCompleted'))
-      if (kind === 'apply') void info.refetch()
+      if (kind === 'apply' || kind === 'install' || kind === 'allow') void info.refetch()
     } finally {
       setBusy(undefined)
     }
   }
   const currentProtocol = state?.installedProtocol
+  const packagedProtocol = target?.packagedConnectorProtocol ?? target?.connectorProtocol
+  const previousProtocol =
+    currentProtocol ??
+    (running?.minConnectorProtocol === undefined ? running?.connectorProtocol : undefined)
   const protocolMismatch =
-    currentProtocol && target?.connectorProtocol && currentProtocol !== target.connectorProtocol
+    currentProtocol &&
+    target?.connectorProtocol &&
+    !isProtocolSupported(currentProtocol, target.connectorProtocol, target.minConnectorProtocol)
   const channel = state?.channel
   const open = (suffix: string) => void window.yuki.client.external(repository + suffix)
   const build = !running?.revision
@@ -197,11 +226,9 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
               label={t('connection:update.connector', {
                 version: target.connectorVersion ?? '—',
                 protocol:
-                  running?.connectorProtocol &&
-                  target.connectorProtocol &&
-                  running.connectorProtocol !== target.connectorProtocol
-                    ? running.connectorProtocol + ' → ' + target.connectorProtocol
-                    : (target.connectorProtocol ?? '—'),
+                  previousProtocol && packagedProtocol && previousProtocol !== packagedProtocol
+                    ? previousProtocol + ' → ' + packagedProtocol
+                    : (packagedProtocol ?? '—'),
               })}
               description={
                 protocolMismatch
@@ -227,9 +254,87 @@ export function ServerUpdate({ connection }: { connection: Connection }) {
                 />
               </div>
             </Disclosure>
+            {state.managed && (
+              <>
+                <SettingsRow
+                  label={t('connection:update.components')}
+                  description={t('connection:update.review')}
+                >
+                  <Button
+                    disabled={blocked}
+                    loading={busy === 'plan' || busy === 'install'}
+                    onClick={() => void run('plan')}
+                  >
+                    {t('connection:update.all')}
+                  </Button>
+                </SettingsRow>
+                {(state.supportsManagedUpdates || state.managed.enabled) && (
+                  <SettingsRow
+                    label={t('connection:update.authorize')}
+                    description={t('connection:update.consent', { name: connection.name })}
+                  >
+                    <Toggle
+                      label={t('connection:update.authorize')}
+                      checked={state.managed.enabled}
+                      disabled={blocked}
+                      onChange={(enabled) => void run('allow', enabled)}
+                    />
+                  </SettingsRow>
+                )}
+                {state.managed.results.map((item) => (
+                  <SettingsRow
+                    key={item.id}
+                    label={t(`connection:update.component.${item.id}`)}
+                    description={[
+                      t(`connection:update.receipt.${item.status}`),
+                      item.status === 'failed' ? problemText(item.detail) : item.detail,
+                    ].join(' · ')}
+                  />
+                ))}
+              </>
+            )}
           </>
         )}
       </SettingsGroup>
+      <Sheet
+        title={t('connection:update.all')}
+        open={!!plan}
+        onClose={() => setPlan(undefined)}
+        actions={
+          <>
+            <Button onClick={() => setPlan(undefined)}>{t('ssh:cancel')}</Button>
+            <Button
+              variant="primary"
+              disabled={!selected?.length || !!busy}
+              onClick={() => void run('install')}
+            >
+              {t('connection:update.install')}
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {connection.name} · {t('connection:update.impact')}
+        </p>
+        {plan?.map((item) => (
+          <SettingsRow
+            key={item.id}
+            label={item.label}
+            description={
+              item.available
+                ? item.current +
+                  ' → ' +
+                  item.available +
+                  (item.detail === 'requires_server_update'
+                    ? ' · ' + t('connection:update.requiresServer')
+                    : '')
+                : [item.current, t('connection:update.skip'), item.detail]
+                    .filter(Boolean)
+                    .join(' · ')
+            }
+          />
+        ))}
+      </Sheet>
       <Sheet
         title={t('connection:update.title')}
         open={!!confirm}

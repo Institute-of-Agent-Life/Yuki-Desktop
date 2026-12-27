@@ -859,6 +859,8 @@ export interface components {
              * @default
              */
             base_url: string;
+            /** Base Url Env */
+            base_url_env?: string | null;
             /**
              * Enabled
              * @default true
@@ -1123,6 +1125,17 @@ export interface components {
             default_temperature: number;
             /** Id */
             id: string;
+            /** Image Aspect */
+            image_aspect?: ("square" | "portrait" | "landscape") | null;
+            /**
+             * Image Auto
+             * @default true
+             */
+            image_auto: boolean;
+            /** Image Edit Model */
+            image_edit_model?: string | null;
+            /** Image Format */
+            image_format?: ("png" | "jpeg" | "webp") | null;
             /** Max Input Tokens */
             max_input_tokens?: number | null;
             /** Max Output Tokens Limit */
@@ -1174,6 +1187,8 @@ export interface components {
              * @default
              */
             base_url: string;
+            /** Base Url Env */
+            base_url_env?: string | null;
             /**
              * Dimensions
              * @default 1024
@@ -1181,7 +1196,7 @@ export interface components {
             dimensions: number;
             /**
              * Document Template Version
-             * @default 1
+             * @default 2
              */
             document_template_version: number;
             /**
@@ -1320,6 +1335,12 @@ export interface components {
             file_id: "model_profiles";
             /** Matches Loaded */
             matches_loaded: boolean | null;
+            /** Missing Capabilities */
+            missing_capabilities: {
+                [key: string]: components["schemas"]["ModelCapability"][];
+            };
+            /** Optional Tasks */
+            optional_tasks?: components["schemas"]["ModelTask"][] | null;
             /** Plan Profiles */
             plan_profiles: components["schemas"]["ModelProfileDocument"][];
             /** Profile Schema */
@@ -1450,6 +1471,14 @@ export interface components {
             default_max_output_tokens?: number;
             /** Default Temperature */
             default_temperature?: number;
+            /** Image Aspect */
+            image_aspect?: ("square" | "portrait" | "landscape") | null;
+            /** Image Auto */
+            image_auto?: boolean;
+            /** Image Edit Model */
+            image_edit_model?: string | null;
+            /** Image Format */
+            image_format?: ("png" | "jpeg" | "webp") | null;
             /** Max Input Tokens */
             max_input_tokens?: number | null;
             /** Max Output Tokens Limit */
@@ -1511,7 +1540,7 @@ export interface components {
          * @description Stable business purpose attached to every main-model invocation.
          * @enum {string}
          */
-        ModelTask: "chat_agent" | "memory_self_reflection" | "memory_dream" | "plugin_agent_session";
+        ModelTask: "chat_agent" | "memory_self_reflection" | "memory_dream" | "plugin_agent_session" | "image_generation";
         /** ModelTestResult */
         ModelTestResult: {
             error_category?: components["schemas"]["ModelConnectionError"] | null;
@@ -2035,6 +2064,8 @@ export interface components {
             embedding_defaults: components["schemas"]["EmbeddingDefaults"] | null;
             /** Embedding Provider */
             embedding_provider: ("qwen_dashscope" | "openai_compatible") | null;
+            /** Image Model */
+            image_model: string | null;
             protocol: components["schemas"]["ModelProtocol"];
             /** Provider */
             provider: string;
@@ -2242,6 +2273,12 @@ export interface components {
             file_id: "model_profiles";
             /** Matches Loaded */
             matches_loaded: boolean | null;
+            /** Missing Capabilities */
+            missing_capabilities: {
+                [key: string]: components["schemas"]["ModelCapability"][];
+            };
+            /** Optional Tasks */
+            optional_tasks: components["schemas"]["ModelTask"][];
             /** Plan Profiles */
             plan_profiles: components["schemas"]["ModelProfileDocument"][];
             /** Profile Schema */
@@ -2308,6 +2345,8 @@ export interface components {
              * @default
              */
             base_url: string;
+            /** Base Url Env */
+            base_url_env?: string | null;
             /**
              * Enabled
              * @default true

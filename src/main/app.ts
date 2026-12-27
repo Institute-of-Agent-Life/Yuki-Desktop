@@ -93,6 +93,7 @@ import type { components } from '../shared/contract.gen'
 import { LocalBot } from './local-bot'
 import { RemoteYuki } from './remote'
 import { ServerUpdates } from './server-updates'
+import { ManagedUpdates } from './managed-updates'
 import type { RemoteDeployInput, SshAccess, TransportChange } from '../shared/ssh'
 import type { ExistingSnowLumaControl, LocalBotConfiguration } from '../shared/local-bot'
 import type { PluginSave, PluginScope } from '../shared/plugins'
@@ -195,6 +196,7 @@ else {
       app.getVersion(),
       (id, kind, data) => {
         win?.webContents.send('yuki:hint', id, kind, data)
+        if (kind === 'address') managed.addressChanged(id)
         if (['sync', 'conversation', 'work', 'character', 'work_steps', 'computer'].includes(kind))
           void notifications.wake(id).catch(() => {})
       },
@@ -243,7 +245,7 @@ else {
     native.update(store.preferences())
     let quitAllowed = false,
       askingToQuit = false
-    let installAfterQuit = false
+    let installAfterQuit: ((accepted: boolean) => void) | undefined
     let closingResources = false
     let suspendedForUpdate: string[] = []
     const updates = new AppUpdates(
@@ -267,7 +269,8 @@ else {
       (state) => {
         if (win && !win.webContents.isDestroyed()) win.webContents.send('yuki:update', state)
         if (state.phase === 'error' && installAfterQuit && !closingResources) {
-          installAfterQuit = false
+          installAfterQuit(false)
+          installAfterQuit = undefined
           quitAllowed = false
           connections.resumeAfterUpdate(suspendedForUpdate)
           suspendedForUpdate = []
@@ -361,11 +364,14 @@ else {
       })()
         .then(async (allowed) => {
           if (!allowed) {
-            installAfterQuit = false
+            installAfterQuit?.(false)
+            installAfterQuit = undefined
             return
           }
           if (installAfterQuit) {
             updates.prepareInstall()
+            // Resolve the invoking activity before waiting for all activities to settle.
+            installAfterQuit(true)
             const suspension = connections.suspendForUpdate()
             suspendedForUpdate = suspension.ids
             await suspension.settled
@@ -378,7 +384,8 @@ else {
         })
         .catch(() => {
           updates.installFailed()
-          installAfterQuit = false
+          installAfterQuit?.(false)
+          installAfterQuit = undefined
           quitAllowed = false
           connections.resumeAfterUpdate(suspendedForUpdate)
           suspendedForUpdate = []
@@ -429,6 +436,7 @@ else {
       authorize: (id) => connections.authorizeConnector(id),
       admission: (id, device) => connections.connectorAdmission(id, device),
       verifyServer: (id, server, device) => connections.verifyConnectorServer(id, server, device),
+      connected: () => pollUpdates('connector'),
       changed: () => {
         for (const connection of connections.list())
           win?.webContents.send('yuki:hint', connection.characterId, 'refresh')
@@ -692,8 +700,6 @@ else {
       remote,
       resources: join(resourceRoot, 'local-bot'),
     })
-    action('server-inspect', (id: string, check: boolean) => serverUpdates.inspect(id, check))
-    action('server-upgrade', (id: string, version: string) => serverUpdates.apply(id, version))
     action('ssh-logs', (id: string) => remote.logs(id))
     action('ssh-snowluma', (id: string, image: string) => remote.snowLuma(id, image))
     action('ssh-snowluma-action', (id: string, kind: import('../shared/snowluma').SnowLumaAction) =>
@@ -709,17 +715,38 @@ else {
     action('update-check', () => updates.check())
     action('update-download', () => updates.download())
     action('update-cancel', () => updates.cancel())
-    action('update-install', () => {
+    const installDesktop = async () => {
       if (!updates.canInstall()) throw new ApiError('update_not_downloaded')
       if (askingToQuit || installAfterQuit) return false
-      installAfterQuit = true
-      app.quit()
-      return true
-    })
+      return new Promise<boolean>((resolve) => {
+        installAfterQuit = resolve
+        app.quit()
+      })
+    }
+    action('update-install', installDesktop)
     const clientAction = <A extends unknown[], T>(
       name: string,
       run: (id: string, ...args: A) => T | Promise<T>,
     ) => action(name, (id: string, ...args: A) => connections.activity(id, () => run(id, ...args)))
+    const managed = new ManagedUpdates({
+      store,
+      connections,
+      servers: serverUpdates,
+      connector,
+      desktop: updates,
+      installDesktop,
+    })
+    action('server-inspect', async (id: string, check: boolean) => {
+      if (check) await managed.sync(id, 'check')
+      return { ...(await serverUpdates.inspect(id, check)), managed: managed.state(id) }
+    })
+    action('server-upgrade', async (id: string, version: string) => ({
+      ...(await serverUpdates.apply(id, version)),
+      managed: managed.state(id),
+    }))
+    clientAction('updates-preview', (id: string) => managed.preview(id))
+    clientAction('updates-apply', (id: string, refs: string[]) => managed.apply(id, refs))
+    clientAction('updates-allow', (id: string, enabled: boolean) => managed.allow(id, enabled))
     action('connections', () => connections.publicList())
     action('pending-pairings', () => connections.pendingPairings())
     action('resume-pairing', (id: string, device: string) => connections.resumePairing(id, device))
@@ -1237,6 +1264,21 @@ else {
       native.characterName(connection.characterId, connection.name)
       connections.start(connection.characterId)
     }
+    // The update queue has no stream event. Resume receipts even after a Desktop restart.
+    const pollUpdates = (trigger: 'startup' | 'poll' | 'connector' = 'poll') => {
+      for (const { characterId: id, logout } of connections.list()) {
+        if (!logout && (trigger !== 'poll' || managed.needsSync(id)))
+          void connections
+            .activity(id, () => managed.sync(id, trigger))
+            .catch(() => {
+              /* Retry on the next poll. */
+            })
+      }
+    }
+    pollUpdates('startup')
+    const updateTimer = setInterval(pollUpdates, 20_000)
+    updateTimer.unref()
+    app.once('will-quit', () => clearInterval(updateTimer))
     // The Liquid Glass slider (Clear ↔ Tinted) of macOS's Appearance settings: read as a string,
     // which is empty while it was never moved; elsewhere, and unmoved, its middle.
     const glassTint = () => {

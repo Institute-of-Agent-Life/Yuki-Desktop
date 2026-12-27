@@ -3,6 +3,25 @@ import type { English } from '../types'
 
 export default {
   update: {
+    all: 'Update All',
+    components: 'Yuki, Connector and Desktop',
+    review:
+      'Preview available updates for this connection. Update independently managed services separately.',
+    install: 'Install Available Updates',
+    skip: 'Skipped',
+    requiresServer: 'Update Yuki first, then verify pairing and protocol compatibility',
+    impact:
+      'Back up your data and save your work first. Updates may migrate the database, restart services and Desktop, reconnect the Connector and interrupt running tasks.',
+    authorize: 'Allow Updates in Private Chat',
+    consent:
+      'Let your private messages to {{name}} start updates on this computer. Superadmins can also update managed servers. Back up first. Database migration and restarts may interrupt tasks.',
+    component: { server: 'Yuki + Manager', connector: 'Connector', desktop: 'Desktop' },
+    receipt: {
+      running: 'Awaiting verification',
+      succeeded: 'Updated and verified',
+      failed: 'Update failed',
+      unknown: 'Outcome unconfirmed',
+    },
     title: 'Update Yuki',
     check: 'Check for Updates',
     checkFailed:
@@ -31,9 +50,9 @@ export default {
     migration: 'Schema {{from}} → {{to}} · Target API {{api}}',
     connector: 'Connector {{version}} · Protocol {{protocol}}',
     protocolMismatch:
-      'Current protocol {{current}} is incompatible. Update the Connector separately under This Computer.',
+      'Protocol {{current}} is incompatible with the target. Check whether you can update both together, or update the Connector under This Computer.',
     separate:
-      'This updates only the selected Yuki. Update the desktop app and Connector separately.',
+      'This version ships with the server release. Check one-click updates for versions available on this computer.',
     details: 'Build and image details',
     interruption:
       'Service will pause briefly, then the app will reconnect to the same conversation. If migration fails, check the logs before restarting. Never run an older image against a migrated database.',

@@ -1013,6 +1013,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client/v1/updates/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim Update */
+        post: operations["claim_update_client_v1_updates_claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/v1/updates/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Update Result */
+        post: operations["update_result_client_v1_updates_result_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client/v1/updates/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Updates */
+        post: operations["sync_updates_client_v1_updates_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client/v1/uploads": {
         parameters: {
             query?: never;
@@ -1597,6 +1648,11 @@ export interface components {
             /** Work Id */
             work_id: string;
         };
+        /** ClaimReceipt */
+        ClaimReceipt: {
+            /** Claimed */
+            claimed: boolean;
+        };
         /**
          * ComputerAccessBody
          * @description Open one ability of one of my computers to one Person.
@@ -2061,6 +2117,10 @@ export interface components {
         Envelope_CharacterStatus_: {
             data: components["schemas"]["CharacterStatus"];
         };
+        /** Envelope[ClaimReceipt] */
+        Envelope_ClaimReceipt_: {
+            data: components["schemas"]["ClaimReceipt"];
+        };
         /** Envelope[ComputerAccessOverview] */
         Envelope_ComputerAccessOverview_: {
             data: components["schemas"]["ComputerAccessOverview"];
@@ -2149,6 +2209,10 @@ export interface components {
         Envelope_RequestReceipt_: {
             data: components["schemas"]["RequestReceipt"];
         };
+        /** Envelope[ResultReceipt] */
+        Envelope_ResultReceipt_: {
+            data: components["schemas"]["ResultReceipt"];
+        };
         /** Envelope[SoulDocument] */
         Envelope_SoulDocument_: {
             data: components["schemas"]["SoulDocument"];
@@ -2156,6 +2220,10 @@ export interface components {
         /** Envelope[SoulResult] */
         Envelope_SoulResult_: {
             data: components["schemas"]["SoulResult"];
+        };
+        /** Envelope[UpdateQueue] */
+        Envelope_UpdateQueue_: {
+            data: components["schemas"]["UpdateQueue"];
         };
         /** Envelope[UploadReceipt] */
         Envelope_UploadReceipt_: {
@@ -2743,6 +2811,17 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** PendingUpdate */
+        PendingUpdate: {
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running";
+            target: components["schemas"]["UpdateTarget"];
+        };
         /** PersonalRequest */
         PersonalRequest: {
             /**
@@ -2974,6 +3053,11 @@ export interface components {
             works?: components["schemas"]["LinkedWork"][] | null;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ResultReceipt */
+        ResultReceipt: {
+            /** Recorded */
+            recorded: boolean;
         };
         /**
          * SharePublishBody
@@ -3228,6 +3312,53 @@ export interface components {
             state: "running" | "ended" | "unknown";
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** UpdateCatalog */
+        UpdateCatalog: {
+            /** Targets */
+            targets: components["schemas"]["UpdateTarget"][];
+        };
+        /** UpdateClaim */
+        UpdateClaim: {
+            /** Operation Id */
+            operation_id: string;
+        };
+        /** UpdateQueue */
+        UpdateQueue: {
+            /** Pending */
+            pending: components["schemas"]["PendingUpdate"][];
+        };
+        /** UpdateResult */
+        UpdateResult: {
+            /** Detail */
+            detail: string;
+            /** Operation Id */
+            operation_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "unknown";
+        };
+        /** UpdateTarget */
+        UpdateTarget: {
+            /** Available */
+            available: string | null;
+            /** Current */
+            current: string;
+            /** Detail */
+            detail: string;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Reference */
+            reference: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "device" | "deployment";
         };
         /** UploadReceipt */
         UploadReceipt: {
@@ -5769,6 +5900,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_update_client_v1_updates_claim_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateClaim"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ClaimReceipt_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_result_client_v1_updates_result_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_ResultReceipt_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_updates_client_v1_updates_sync_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCatalog"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_UpdateQueue_"];
                 };
             };
             /** @description Validation Error */

@@ -36,6 +36,8 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
   // U2  the release right before the target stops updating;
   // U3  an older major version, whose guide moves data by hand, is started anyway;
   // U4  a newer or foreign database, a newer API or an unknown version passes.
+  // U5  SSH inspection collapses a compatible range to its maximum, or cannot
+  //     inspect the original single-protocol deployment.
   // The oldest release Desktop can talk to; every later 4.x lies between it and the target.
   const old = { version: '4.0.2', api: '10', schema: '0156' }
   const previous = { version: '4.1.0', api: '15', schema: '0174' }
@@ -105,8 +107,12 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
         expect(command).toContain('com.docker.compose.project.working_dir')
         expect(command).toContain('.Image')
         if (fault === 'offline' || (fault === 'staleManager' && writes > 0)) return { code: 1 }
+        const protocols =
+          actual.version === target.version && command.includes('MIN_CONNECTOR_PROTOCOL')
+            ? 'connectorProtocol=5\nminConnectorProtocol=4\n'
+            : 'connectorProtocol=4\n'
         return {
-          stdout: `needsSnowLumaImage=${fault === 'profile'}\nmanagerMatches=${fault !== 'mixedManager' && !(fault === 'oldManager' && !writes)}\nimage=ghcr.io/yuanyeyoutao/yuki:${actual.version}\nimageId=sha256:fixture-${actual.version}\nrevision=${fault === 'differentBuild' ? 'd'.repeat(40) : actual.version === target.version ? bundled.revision : 'b'.repeat(40)}\nversion=${actual.version}\napi=${actual.api}\nschema=${actual.schema}\nid=${fault === 'identity' ? randomUUID() : id}\n`,
+          stdout: `needsSnowLumaImage=${fault === 'profile'}\nmanagerMatches=${fault !== 'mixedManager' && !(fault === 'oldManager' && !writes)}\nimage=ghcr.io/yuanyeyoutao/yuki:${actual.version}\nimageId=sha256:fixture-${actual.version}\nrevision=${fault === 'differentBuild' ? 'd'.repeat(40) : actual.version === target.version ? bundled.revision : 'b'.repeat(40)}\nversion=${actual.version}\napi=${actual.api}\nschema=${actual.schema}\nid=${fault === 'identity' ? randomUUID() : id}\n${protocols}`,
         }
       }
       if (command.includes('YUKI_VERSION')) return { stdout: configured + '\n' }
@@ -309,7 +315,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       expect(before).toMatchObject({
         channel: 'ssh',
         action: 'upgrade',
-        running: { ...old, api: Number(old.api) },
+        running: { ...old, api: Number(old.api), connectorProtocol: 4 },
       })
       const one = updates.apply(owner, bundled.version)
       const two = updates.apply(owner, bundled.version)
@@ -322,7 +328,12 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       else
         expect(result).toMatchObject({
           action: 'current',
-          running: { version: bundled.version, revision: bundled.revision },
+          running: {
+            version: bundled.version,
+            revision: bundled.revision,
+            connectorProtocol: 5,
+            minConnectorProtocol: 4,
+          },
         })
       results['managed-' + mode] = { before, result, writes, owner }
     }

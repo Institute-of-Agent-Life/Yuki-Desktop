@@ -15,6 +15,7 @@ export interface ConnectorAdmission {
   matched: boolean | null
   connected: boolean
   serverProtocol?: number
+  serverMinProtocol?: number
   problem?: string
   instances?: {
     id: string
@@ -25,6 +26,10 @@ export interface ConnectorAdmission {
     status?: string | null
     errorType?: string | null
   }[]
+}
+/** Servers that advertised just one protocol only accepted that protocol. */
+export function isProtocolSupported(protocol: number, maximum: number, minimum = maximum) {
+  return minimum <= protocol && protocol <= maximum
 }
 /** Connection state reported by the Connector's own stdout state lines (0.4.4+). */
 export type ConnectorLink =
@@ -69,6 +74,7 @@ export type ConnectorState =
 export interface ConnectorAvailableState {
   available: true
   managed?: boolean
+  independentService?: boolean
   paired: boolean
   deviceId?: string
   server?: string
@@ -78,6 +84,9 @@ export interface ConnectorAvailableState {
   dataDirectory?: string
   updateAvailable?: boolean
   bundledVersion?: string
+  bundledProtocol?: number
+  bundledBuild?: string
+  build?: string
   catalogProblem?: string
   fullAccess?: boolean
   computer?: {

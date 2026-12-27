@@ -1,4 +1,5 @@
 import type { ApiReply } from './api'
+import type { ManagedResult, ManagedState, ManagedTarget } from './managed-updates'
 
 export interface ServerBuild {
   version: string
@@ -10,6 +11,7 @@ export interface ServerBuild {
   needsSnowLumaImage?: boolean
   revision?: string
   connectorProtocol?: number
+  minConnectorProtocol?: number
 }
 
 export interface ServerRelease {
@@ -21,7 +23,10 @@ export interface ServerRelease {
   bundleSha256: string
   revision?: string
   connectorProtocol?: number
+  minConnectorProtocol?: number
   connectorVersion?: string
+  packagedConnectorProtocol?: number
+  pluginApi?: string
 }
 
 export interface ServerFiles {
@@ -43,9 +48,14 @@ export type ServerUpdateState = {
   problem?: string
   action: 'upgrade' | 'manual' | 'current' | 'ahead' | 'different' | 'unknown'
   busy: boolean
+  supportsManagedUpdates?: boolean
+  managed?: ManagedState
 }
 
 export interface ServerUpdateBridge {
   inspect(id: string, check?: boolean): Promise<ApiReply<ServerUpdateState>>
   apply(id: string, version: string): Promise<ApiReply<ServerUpdateState>>
+  preview(id: string): Promise<ApiReply<ManagedTarget[]>>
+  applyAll(id: string, references: string[]): Promise<ApiReply<ManagedResult[]>>
+  allow(id: string, enabled: boolean): Promise<ApiReply<ManagedState>>
 }

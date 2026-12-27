@@ -5,7 +5,8 @@ import { appendFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { createInterface } from 'node:readline'
-import { gte, valid } from 'semver'
+import { gt, gte, valid } from 'semver'
+import { isProtocolSupported } from '../shared/connector'
 import type {
   ConnectorActivityTool,
   ConnectorAvailableState,
@@ -51,6 +52,7 @@ export interface ConnectorOptions {
   admission(characterId: string, deviceId: string): Promise<ConnectorAdmission>
   verifyServer(characterId: string, server: string, deviceId: string): Promise<string>
   changed?(): void
+  connected?(): void
 }
 interface ConnectorStatus {
   data_directory: string
@@ -358,14 +360,19 @@ export class AgentConnector {
     bundle: RuntimeManifest | undefined,
   ): Promise<ConnectorAvailableState> {
     const computerSupported = computerRuntime(installation.runtime)
+    const bundledBuild = bundle && createHash('sha256').update(JSON.stringify(bundle)).digest('hex')
     const state: ConnectorAvailableState = {
       available: true,
       managed: installation.managed,
+      independentService: status.service.installed,
       paired: status.paired,
       deviceId: status.device_id,
       server: status.server,
       version: installation.runtime.version,
       bundledVersion: bundle?.version,
+      bundledProtocol: bundle?.protocol,
+      bundledBuild,
+      build: installation.runtime.build,
       fullAccess: computerSupported ? status.full_access : undefined,
       computer: computerSupported ? status.computer : undefined,
       protocol: installation.runtime.protocol || undefined,
@@ -374,8 +381,7 @@ export class AgentConnector {
       updateAvailable:
         !!bundle &&
         (installation.managed
-          ? createHash('sha256').update(JSON.stringify(bundle)).digest('hex') !==
-            installation.runtime.build
+          ? bundledBuild !== installation.runtime.build
           : bundle.version !== installation.runtime.version),
       instances: status.instances.map((item) => ({
         id: item.id,
@@ -406,11 +412,11 @@ export class AgentConnector {
   }
   private async prepareInstallation(
     selected: ConnectorInstallation | null,
-    separate = false,
-    restart = true,
+    { separate = false, restart = true, allowAdoption = true } = {},
   ) {
     if (restart) await this.starting
     const previous = separate || !selected ? undefined : await this.readState(selected)
+    if (!allowAdoption && previous?.service.installed) throw new ApiError('precondition_failed')
     const wasRunning =
       !separate &&
       !!selected &&
@@ -507,7 +513,7 @@ export class AgentConnector {
       const status = await this.readState(target)
       if (!status.paired) return
       if (valid(target.runtime.version) === null || !gte(target.runtime.version, '0.4.2'))
-        target = await this.prepareInstallation(target, false, false)
+        target = await this.prepareInstallation(target, { restart: false })
       else if (status.service.installed)
         await this.stage('service-uninstall', () =>
           this.run(['service', 'uninstall'], undefined, target),
@@ -566,7 +572,10 @@ export class AgentConnector {
         if (!report || this.process !== owned) return
         switch (report.type) {
           case 'state':
-            if (report.link === 'connected') this.failures = 0
+            if (report.link === 'connected') {
+              this.failures = 0
+              this.options.connected?.()
+            }
             this.record(target.dataDirectory, { link: report.link, reason: report.reason })
             break
           case 'control':
@@ -659,8 +668,34 @@ export class AgentConnector {
         this.installations.selectIfCurrent(selected, null)
       }
     }
-    const installation = await this.prepareInstallation(selected, separate)
+    const installation = await this.prepareInstallation(selected, { separate })
     return this.state(undefined, installation)
+  }
+  /** Updating an existing runtime never adopts a service or pairs a new device. */
+  async upgradeManaged(id: string, deviceId: string, version: string, build?: string) {
+    const selected = this.installations.selected()
+    if (!selected?.managed) throw new ApiError('connector_not_installed')
+    const state = await this.state(id, selected)
+    if (
+      !state.available ||
+      state.independentService ||
+      state.deviceId !== deviceId ||
+      !state.paired ||
+      !state.admission?.matched ||
+      (state.bundledProtocol &&
+        state.admission.serverProtocol &&
+        !isProtocolSupported(
+          state.bundledProtocol,
+          state.admission.serverProtocol,
+          state.admission.serverMinProtocol,
+        )) ||
+      !state.version ||
+      state.bundledVersion !== version ||
+      state.bundledBuild !== build ||
+      !gt(version, state.version)
+    )
+      throw new ApiError('precondition_failed')
+    await this.prepareInstallation(selected, { allowAdoption: false })
   }
   adopt(): Promise<ConnectorState> {
     return this.install()

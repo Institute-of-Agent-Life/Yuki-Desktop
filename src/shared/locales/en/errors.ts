@@ -51,6 +51,9 @@ export default {
     "This request's original receipt differs from what's on this computer, so it won't be sent again.",
   version_conflict: 'The data was updated on another device. Reload it.',
   precondition_failed: 'The state has changed. Reload it.',
+  update_download_failed: 'Download incomplete. Check for updates again.',
+  update_install_not_started: 'Installation did not start. Check whether you can restart.',
+  update_installation_in_progress: 'An update is in progress. Try again later.',
   unavailable: "The server can't accept this right now; nothing was written.",
   unknown: "The result isn't confirmed yet. Check the original receipt.",
   internal_failure:

@@ -49,6 +49,80 @@ function github(fault = ''): typeof fetch {
     throw Error(url)
   }
 }
+// Failure cases: a valid release with no parseable prose or Python sources is ignored,
+// an altered asset, commit, bundle, version, or protocol range is trusted, or a bad
+// metadata attachment silently reverts to parsing an older discovery format.
+test('published metadata supplies the verified deployment and protocol range without scraping sources', async () => {
+  const name = 'yuki-release.json'
+  const metadata = {
+    version: next,
+    revision: sha,
+    apiRevision: nextApi,
+    schema: nextSchema,
+    pluginApi: '10.0',
+    minConnectorProtocol: 4,
+    connectorProtocol: 6,
+    packagedConnectorProtocol: 5,
+    connectorVersion: '0.11.0',
+    sha256: Object.fromEntries(
+      latest.assets.map((item) => [item.name, item.digest.slice('sha256:'.length)]),
+    ),
+  }
+  const requests: string[] = []
+  const source =
+    (value: unknown, changeBytes = false): typeof fetch =>
+    async (input) => {
+      const url = String(input)
+      requests.push(url)
+      const bytes = JSON.stringify(value)
+      if (url.endsWith('/releases/latest'))
+        return Response.json({
+          ...latest,
+          body: '',
+          assets: [...latest.assets, asset(name, bytes)],
+        })
+      if (url.endsWith('/' + name)) return new Response(changeBytes ? bytes + ' ' : bytes)
+      if (url.endsWith('/commits/v' + next)) return Response.json({ sha })
+      throw Error(url)
+    }
+  const target = await latestRelease(source(metadata))
+  expect(target).toMatchObject({
+    version: next,
+    apiRevision: nextApi,
+    schema: nextSchema,
+    revision: sha,
+    minConnectorProtocol: 4,
+    connectorProtocol: 6,
+    connectorVersion: '0.11.0',
+    pluginApi: '10.0',
+  })
+  await withReleaseFiles(
+    root,
+    target,
+    async (files) => {
+      expect(await readFile(files.bundle, 'utf8')).toBe(archive)
+    },
+    github(),
+  )
+  await expect(latestRelease(source(metadata, true))).rejects.toThrow('remote_bundle_mismatch')
+  for (const bad of [
+    { ...metadata, version: bundled.version },
+    { ...metadata, revision: 'e'.repeat(40) },
+    { ...metadata, minConnectorProtocol: metadata.connectorProtocol + 1 },
+    { ...metadata, sha256: { ...metadata.sha256, 'install.sh': '1'.repeat(64) } },
+    { ...metadata, sha256: { 'install.sh': metadata.sha256['install.sh'] } },
+    { ...metadata, apiRevision: null },
+    { ...metadata, schema: 'unrelated' },
+    { ...metadata, schema: '' },
+    null,
+  ])
+    await expect(latestRelease(source(bad))).rejects.toThrow('remote_bundle_mismatch')
+  await writeFile(
+    test.info().outputPath('metadata.json'),
+    JSON.stringify({ target, requests }, null, 2),
+  )
+})
+
 test('latest stable release resolves immutable sources and supplies only verified deployment files', async () => {
   const target = await latestRelease(github())
   expect(target).toMatchObject({

@@ -14,6 +14,17 @@
             "title": "Base Url",
             "type": "string"
           },
+          "base_url_env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url Env"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
@@ -628,6 +639,55 @@
             "title": "Id",
             "type": "string"
           },
+          "image_aspect": {
+            "anyOf": [
+              {
+                "enum": [
+                  "square",
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Aspect"
+          },
+          "image_auto": {
+            "default": true,
+            "title": "Image Auto",
+            "type": "boolean"
+          },
+          "image_edit_model": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Edit Model"
+          },
+          "image_format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "png",
+                  "jpeg",
+                  "webp"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Format"
+          },
           "max_input_tokens": {
             "anyOf": [
               {
@@ -791,6 +851,17 @@
             "title": "Base Url",
             "type": "string"
           },
+          "base_url_env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url Env"
+          },
           "dimensions": {
             "default": 1024,
             "exclusiveMinimum": 0.0,
@@ -798,8 +869,9 @@
             "type": "integer"
           },
           "document_template_version": {
-            "default": 1,
-            "exclusiveMinimum": 0.0,
+            "default": 2,
+            "maximum": 2.0,
+            "minimum": 1.0,
             "title": "Document Template Version",
             "type": "integer"
           },
@@ -1096,6 +1168,30 @@
             ],
             "title": "Matches Loaded"
           },
+          "missing_capabilities": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ModelCapability"
+              },
+              "type": "array"
+            },
+            "title": "Missing Capabilities",
+            "type": "object"
+          },
+          "optional_tasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ModelTask"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optional Tasks"
+          },
           "plan_profiles": {
             "items": {
               "$ref": "#/components/schemas/ModelProfileDocument"
@@ -1243,6 +1339,7 @@
           "revision",
           "apply_mode",
           "matches_loaded",
+          "missing_capabilities",
           "semantic_matches_loaded",
           "semantic_valid",
           "semantic_providers",
@@ -1578,6 +1675,53 @@
             "title": "Default Temperature",
             "type": "number"
           },
+          "image_aspect": {
+            "anyOf": [
+              {
+                "enum": [
+                  "square",
+                  "portrait",
+                  "landscape"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Aspect"
+          },
+          "image_auto": {
+            "title": "Image Auto",
+            "type": "boolean"
+          },
+          "image_edit_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Edit Model"
+          },
+          "image_format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "png",
+                  "jpeg",
+                  "webp"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Format"
+          },
           "max_input_tokens": {
             "anyOf": [
               {
@@ -1763,7 +1907,8 @@
           "chat_agent",
           "memory_self_reflection",
           "memory_dream",
-          "plugin_agent_session"
+          "plugin_agent_session",
+          "image_generation"
         ],
         "title": "ModelTask",
         "type": "string"
@@ -3014,6 +3159,17 @@
             ],
             "title": "Embedding Provider"
           },
+          "image_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Model"
+          },
           "protocol": {
             "$ref": "#/components/schemas/ModelProtocol"
           },
@@ -3051,7 +3207,8 @@
           "embedding_defaults",
           "speech_defaults",
           "embedding_provider",
-          "supports_embedding"
+          "supports_embedding",
+          "image_model"
         ],
         "title": "ProviderPresetView",
         "type": "object"
@@ -3532,6 +3689,23 @@
             ],
             "title": "Matches Loaded"
           },
+          "missing_capabilities": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ModelCapability"
+              },
+              "type": "array"
+            },
+            "title": "Missing Capabilities",
+            "type": "object"
+          },
+          "optional_tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ModelTask"
+            },
+            "title": "Optional Tasks",
+            "type": "array"
+          },
           "plan_profiles": {
             "items": {
               "$ref": "#/components/schemas/ModelProfileDocument"
@@ -3641,6 +3815,7 @@
           "revision",
           "apply_mode",
           "matches_loaded",
+          "missing_capabilities",
           "semantic_matches_loaded",
           "semantic_valid",
           "semantic_providers",
@@ -3653,6 +3828,7 @@
           "search_backend",
           "profile_schema",
           "tasks",
+          "optional_tasks",
           "saved_api_key_profiles",
           "saved_semantic_keys",
           "connection_schemas",
@@ -3714,6 +3890,17 @@
             "title": "Base Url",
             "type": "string"
           },
+          "base_url_env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Url Env"
+          },
           "enabled": {
             "default": true,
             "title": "Enabled",
@@ -3749,7 +3936,7 @@
   },
   "info": {
     "title": "Yuki management API",
-    "version": "4.2.0"
+    "version": "4.2.1"
   },
   "openapi": "3.1.0",
   "paths": {
