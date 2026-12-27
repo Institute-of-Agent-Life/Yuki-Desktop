@@ -48,7 +48,7 @@ def media_routes(self, app: FastAPI):
             plugin_id=plugin_id,
             name=manifest["name"],
             version=manifest["version"],
-            plugin_api=PLUGIN_API_VERSION,
+            plugin_api=manifest["plugin_api"],
             yuki_requires=manifest["yuki_requires"],
             entrypoint=manifest["entrypoint"],
             requested_permissions=(),
@@ -104,6 +104,7 @@ def media_routes(self, app: FastAPI):
         runtime.plugin_notification_outbox.wake()
         return {
             "plugin_id": plugin_id,
+            "manifest": manifest,
             "notification_id": receipt.notification_id,
             "source_event_id": receipt.source_event_id,
             "media_handle_id": original.handle_id,
