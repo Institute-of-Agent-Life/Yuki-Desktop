@@ -150,7 +150,7 @@ def pinned(repo, commit=None):
     head = commit or git(repo, "rev-parse", "HEAD")
     git(repo, "update-ref", "refs/remotes/origin/main", head)
     lock = json.loads(TOOLS.files[desktop.INTEGRATION])
-    lock["repositories"]["desktop"] = dict(lock["repositories"]["desktop"], commit=head, branch="main")
+    lock["desktop_main"] = head
     return dict(TOOLS.files, **{desktop.INTEGRATION: json.dumps(lock).encode()})
 
 
@@ -3831,6 +3831,49 @@ def wrapper_runs(ctx, base):
               [sorted(packed), True, True])
 
 
+@k00
+def source_roles_main(ctx, base):
+    """The two 4.2.0 snapshots differ. A displayed server version cannot select either."""
+    import source_roles
+    sources = source_roles.read_sources()
+    tools = TOOLS.lock
+    paths = source_roles.INPUTS
+    current = {path: (ROOT / path).read_bytes() for path in paths}
+    original = {name: sha256(body) for name, body in current.items()}
+    audit = source_roles.verify(sources, current, tools)
+    ctx.equal("the historical references are Desktop #121 and #123",
+              [audit["reference"]["client_revision"], audit["base"]["client_revision"]], [19, 20])
+    ctx.equal("the #123 SSH installer still refers to rev19", audit["base"]["ssh"]["apiRevision"], 19)
+    ctx.equal("the current checkout keeps #124 and its separate contract",
+              [audit["checkout"]["client_revision"], audit["checkout"]["server_version"]], [21, "4.2.1"])
+    ctx.equal("stage A reads the same #124 revision as the contract check",
+              desktop.integration_pin(TOOLS.files)["commit"], audit["checkout"]["commit"])
+    ctx.equal("the active API and connector are pinned to upstream main",
+              (audit["checkout"]["api_source"], audit["checkout"]["connector"]["version"]),
+              ("704dd0bb48d25cd2997aa7cb1deb61aa456221d8", "0.10.14"))
+    for role in ("reference", "base"):
+        ctx.rejects("reject old checkout " + role, ValueError,
+                    lambda: source_roles.verify(dict(sources, checkout=sources[role]), current, tools))
+    ctx.rejects("the new checkout cannot replace the rev20 baseline", ValueError,
+                lambda: source_roles.verify(dict(sources, base=sources["checkout"]), current, tools))
+    ctx.rejects("only the server version cannot identify a role", ValueError,
+                lambda: source_roles.verify({"serverVersion": "4.2.0"}, current, tools))
+    ctx.rejects("the development main cannot replace the reference", ValueError,
+                lambda: source_roles.verify(dict(sources, reference=sources["base"]), current, tools))
+    for name in paths:
+        changed = {**current, name: current[name] + b" "}
+        ctx.rejects(f"any unreviewed byte in {name} is detected", ValueError,
+                    lambda: source_roles.verify(sources, changed, tools))
+    for path in tools["files"]:
+        altered = dict(tools, files={**tools["files"], path: "0" * 64})
+        ctx.rejects(f"mixed core tool {path} is refused", ValueError,
+                    lambda: source_roles.verify(sources, current, altered))
+    ctx.rejects("a different commit with the same core files is refused", ValueError,
+                lambda: source_roles.verify(sources, current, dict(tools, commit="0" * 40)))
+    ctx.equal("the reference check never rewrites the working files",
+              {path: sha256((ROOT / path).read_bytes()) for path in paths}, original)
+
+
 def run_checks(ctx, base):
     FIXTURE_GIT["hooks"] = str(base / "no-hooks")
     (base / "no-hooks").mkdir()
@@ -3951,7 +3994,7 @@ def artifacts(ctx, out, workspace):
     policy, roots = budget.load_policy(), budget.load_roots()
     cfg = budget.host(roots, None, workspace)
     places = desktop.places(workspace)
-    pin = json.loads(TOOLS.files[desktop.INTEGRATION])["repositories"]["desktop"]
+    pin = desktop.integration_pin(TOOLS.files)
     repo = cfg["repos"].get("desktop")
     token = os.environ.get("YUKI_V4_LEASE")
     gaps = os.environ.get("YUKI_V4_ACCEPTED_GAPS")  # an operator's accepted open-file probe gaps, as clean.py takes
@@ -3970,6 +4013,10 @@ def artifacts(ctx, out, workspace):
         ctx.check("stage B builds only once every K00 check passed", False)
     for name in ARTIFACTS:  # masked as written, so the plan_sha256 printed below is of the file that stays
         (out / name).write_bytes(evidence(record[name], workspace))
+    import source_roles
+    payloads = {name: (out / name).read_bytes() for name in ARTIFACTS}
+    for name, item in source_roles.evidence(ROOT, lock, payloads, budget.platform_name()).items():
+        (out / name).write_bytes(evidence(item, workspace))
     texts = {name: desktop.dump(record[name]).decode("utf-8") for name in ARTIFACTS}  # what was measured
     hosts = [workspace, Path.home(), tempfile.gettempdir(), ROOT, out]
     ctx.equal("no artifact names a host path or the login name",

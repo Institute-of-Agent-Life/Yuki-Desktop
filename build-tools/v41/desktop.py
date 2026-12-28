@@ -43,7 +43,7 @@ import inventory
 
 CARD = "DESK-001"
 OWNER = "desktop:" + CARD  # the name this card's runs hold the host's build slot under
-INTEGRATION = "docs/taskbook/v4.1/audit/desktop-integration-lock.json"
+INTEGRATION = "docs/taskbook/main/audit/desktop-integration-lock.json"
 LEDGER = "docs/taskbook/v4.1/execution-ledger.json"
 OWN_PLAN = "build-tools/v41-cleanup-plan.json"  # this card's committed plan, which names every candidate
 # What this card commits that names candidates, by its path in any checkout of Desktop: no receipt.
@@ -2110,6 +2110,11 @@ def unobserved(cfg):
             "failure": None, "blockers": [why + "; the Mac's run judges this card"]}
 
 
+def integration_pin(files):
+    lock = json.loads(files[INTEGRATION])
+    return dict(repository="Institute-of-Agent-Life/Yuki-Desktop", branch="main", commit=lock["desktop_main"])
+
+
 def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted=None, reads=None, observe=None):
     """Stage A's named artifacts from this host's state, every host path through a placeholder. The
     inventory, the plan and the K16 observation are made inside the host's build slot, joined through
@@ -2120,7 +2125,7 @@ def stage_a(card, cfg, policy, places, files, lock, own, *, token=None, accepted
     reads and observe stand in for host_reads() and budget.observe_host. Nothing is deleted or built:
     stage_b() builds, and the cold and warm build artifact here is its pending placeholder."""
     now, platform = budget.now(), budget.platform_name()
-    pin = json.loads(files[INTEGRATION])["repositories"]["desktop"]
+    pin = integration_pin(files)
     ledger = json.loads(files[LEDGER])
     repo, own = cfg["repos"].get("desktop"), Path(own)
     h, warn = policy["hard_limit_bytes"], policy["warning_bytes"]
