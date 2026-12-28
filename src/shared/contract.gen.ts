@@ -2968,6 +2968,14 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** QuestionCondition */
+        QuestionCondition: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "question";
+        };
         /** ReceivedAgentShare */
         ReceivedAgentShare: {
             /** Created At */
@@ -3573,7 +3581,7 @@ export interface components {
         /** WorkWait */
         WorkWait: {
             /** Conditions */
-            conditions: (components["schemas"]["TimeDueCondition"] | components["schemas"]["ConversationCondition"] | components["schemas"]["PluginEventCondition"] | components["schemas"]["OwnedRunCondition"])[];
+            conditions: (components["schemas"]["TimeDueCondition"] | components["schemas"]["ConversationCondition"] | components["schemas"]["QuestionCondition"] | components["schemas"]["PluginEventCondition"] | components["schemas"]["OwnedRunCondition"])[];
             /** Deadline At */
             deadline_at: string | null;
             /**

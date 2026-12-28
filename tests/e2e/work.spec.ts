@@ -167,6 +167,97 @@ test('continues the original work through an actual reply and confirms cancellat
   }
 })
 
+// An external question must not look like a run result or a request to the viewer.
+test('an external question is visible on the card and in details without an answer prompt', async () => {
+  test.setTimeout(90000)
+  const rig = await yukiFixture(),
+    app = await rig.launch('work-external-question')
+  let success = false
+  try {
+    const page = await app.firstWindow()
+    await pairUI(page, rig.base, await rig.code())
+    const { characterId, name } = await currentConnection(page)
+    await fetch(`${rig.base}/__test/work-scenario`, { method: 'POST' })
+    await page
+      .getByRole('textbox', { name: `和 ${name} 說點什麼`, exact: true })
+      .fill('請建立原工作整合測試')
+    await page.getByRole('button', { name: '送出', exact: true }).click()
+    const card = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: '原工作整合測試', exact: true }) })
+    await expect(card).toContainText('等待新的訊息')
+    const workId = await page.evaluate(async (id) => {
+      const home = await window.yuki.client.read<Home>(id, { kind: 'home' })
+      if (!home.ok || !home.value.works[0]) throw Error('No actual work')
+      return home.value.works[0].work_id
+    }, characterId)
+
+    // The fixture waits for this viewer's message. Project the API 21 wait for
+    // someone else's answer in both reads of this same work, then reopen it.
+    await app.evaluate(
+      (_electron, work) => {
+        const original = globalThis.fetch
+        globalThis.fetch = async (input, init) => {
+          const response = await original(input, init)
+          const path = new URL(String(input)).pathname
+          if (!response.ok || (path !== work && path !== `${work}/steps`)) return response
+          const body = await response.json()
+          if (path === work)
+            Object.assign(body.data, {
+              state: 'waiting_external',
+              waiting_kind: 'external',
+              waiting_question: null,
+              results: [],
+            })
+          body.data.wait.conditions = [{ kind: 'question' }]
+          return Response.json(body)
+        }
+      },
+      new URL(`${rig.base}/client/v1/works/${workId}`).pathname,
+    )
+    await page.reload()
+    await expect(card.getByText('等待中', { exact: true })).toBeVisible()
+    await expect(card).toContainText('等對方回答')
+    await expect(card).not.toContainText('需要你提供城市')
+    await expect(card.getByRole('button', { name: '回覆', exact: true })).toHaveCount(0)
+    await card.screenshot({
+      path: test.info().outputPath('question-wait-card.png'),
+      animations: 'disabled',
+    })
+    await card.getByRole('button', { name: '查看詳情', exact: true }).click()
+    const detail = page.getByRole('complementary', { name: '詳情' })
+    await expect(detail).toContainText('等對方回答')
+    await expect(detail.locator('[data-step-detail]', { hasText: '已送出' }).first()).toBeVisible()
+    await expect(detail).not.toContainText('需要你提供城市')
+    await expect(detail.getByRole('button', { name: '在對話中回答', exact: true })).toHaveCount(0)
+    const conditions = await page.evaluate(
+      async ({ characterId, workId }) => {
+        const work = await window.yuki.client.read<Work>(characterId, { kind: 'work', workId })
+        const steps = await window.yuki.client.read<WorkSteps>(characterId, {
+          kind: 'steps',
+          workId,
+        })
+        if (!work.ok || !steps.ok) throw Error('Missing work or steps')
+        return { work: work.value.wait?.conditions, steps: steps.value.wait?.conditions }
+      },
+      { characterId, workId },
+    )
+    expect(conditions).toEqual({ work: [{ kind: 'question' }], steps: [{ kind: 'question' }] })
+    await writeFile(
+      test.info().outputPath('question-wait.json'),
+      JSON.stringify(conditions, null, 2),
+    )
+    await detail.screenshot({
+      path: test.info().outputPath('question-wait.png'),
+      animations: 'disabled',
+    })
+    success = true
+  } finally {
+    await app.close()
+    await rig.close(success)
+  }
+})
+
 test('rejects the original stale cancellation after another device completes the same work', async () => {
   test.setTimeout(120000)
   const rig = await yukiFixture(),

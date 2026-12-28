@@ -5267,6 +5267,20 @@
         "title": "PublishedComputerAccess",
         "type": "object"
       },
+      "QuestionCondition": {
+        "properties": {
+          "kind": {
+            "const": "question",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "QuestionCondition",
+        "type": "object"
+      },
       "ReceivedAgentShare": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -7204,6 +7218,7 @@
                   "conversation": "#/components/schemas/ConversationCondition",
                   "owned_run": "#/components/schemas/OwnedRunCondition",
                   "plugin_event": "#/components/schemas/PluginEventCondition",
+                  "question": "#/components/schemas/QuestionCondition",
                   "time_due": "#/components/schemas/TimeDueCondition"
                 },
                 "propertyName": "kind"
@@ -7214,6 +7229,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/ConversationCondition"
+                },
+                {
+                  "$ref": "#/components/schemas/QuestionCondition"
                 },
                 {
                   "$ref": "#/components/schemas/PluginEventCondition"
