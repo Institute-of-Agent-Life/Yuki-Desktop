@@ -18,6 +18,7 @@
   },
   "scripts": {
     "dev": "npm run icons && electron-vite dev",
+    "prebuild": "npm run check:contract && node build-tools/check-native.mjs",
     "build": "npm run icons && npm run typecheck && electron-vite build",
     "icons": "node build-tools/icons.mjs",
     "preview": "electron-vite preview",

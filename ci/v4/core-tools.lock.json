@@ -1,13 +1,17 @@
 {
   "repo": "yuki-core",
-  "commit": "d335475803579362f05d8f7503e1ae3ad833fe5b",
+  "commit": "eee2dacbba8f876366a6c6e5858a91a915a7fd7a",
   "files": {
-    "ci/v4/budget.py": "fe35bb6c7e071d52fbb4c925294f66d676400c5f0161b8ccbbeee3bb66f05888",
-    "ci/v4/clean.py": "44142ed90d8c5944bace1cd88a9dd868d0bc2ee0f54b0c0843add5db3c9fcc80",
-    "ci/v4/inventory.py": "511159e4ff5862ba19158cdb3e3d75c2eec7d7c0408f3cc1d62977c8e39a3867",
-    "ci/v4/budget-policy.json": "d5b5c208504f5c941779c5baf970e6ef66530e79989a73010fbdb4b8279fd075",
-    "ci/v4/roots.json": "c195a67671956327593a0fb2cb4fb23a26c8aaa2ff719090af4bd0b79b6011f0",
+    "ci/v4/budget.py": "3a93cdf95471d869f96813d23a3c012fa8239636a9752a30ccda829420498849",
+    "ci/v4/clean.py": "b768421b6aad2c3accdf547e35cea47a4068a26b41e182284b6bb0891b7662a6",
+    "ci/v4/inventory.py": "67e262af0fac61b1cbaf4628055cabcf883da688217b23dcc6348f55f32b0437",
+    "ci/v4/budget-policy.json": "a41eb6da1b50d9f4ee5451c8de938b03c7fcef94362974dfa42573a6ae9491d3",
+    "ci/v4/roots.json": "41775ce86fddc497af388ba7c557e0aa2867c2de4bd283b621541b81d4e35bb7",
     "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "4a452d00c5009008854a721f9d5612656659fd6d582f3ae0bcd9d47d43d33380",
-    "docs/taskbook/v4.1/execution-ledger.json": "9348b0f61058df1ea95e54290a2cc3804de6b981fc1a792a651b510e63f0d04e"
+    "docs/taskbook/v4.1/execution-ledger.json": "3a15f4f7b4f2a10a6109d65ba107fe3cf65f48dd738b9fb7be54364b0c97e426",
+    "ci/win_budget.py": "091c91e09bb4ba50ae0ec5bd089854cd288b2d999b8c7de8f359c03489bdb8c8",
+    "ci/win_docker.py": "fc6e73476750b3d09ebb9192e89360c11a1092e535b21f3bf7055a1e414c8b90",
+    "docs/taskbook/main/audit/execution-cards.json": "bda08d2f741eb29347c54d0e71ebfa1f09ed9fbea92f3fc514d023ec539c8091",
+    "docs/taskbook/main/audit/desktop-integration-lock.json": "eb1c11361d0990b41ab0594aa3162fc443448310ad82f6fee913fcf6e3cf3aec"
   }
 }

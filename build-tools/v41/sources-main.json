@@ -1,0 +1,200 @@
+{
+  "reference": {
+    "commit": "ddf318b85a46d6caf36fae669eafbc30b3fe4514",
+    "version": "1.0.0-beta.11",
+    "api_source": "9abc77ad5269ed2bb5a2bb41790bd749acef9252",
+    "client_revision": 19,
+    "server_version": "4.2.0",
+    "connector": {
+      "repository": "https://github.com/YuanYeYouTao/Yuki",
+      "commit": "2578b15a9494ea085f0852bc058f7f2d6d736014",
+      "version": "0.10.11"
+    },
+    "ssh": {
+      "version": "4.2.0",
+      "apiRevision": 19,
+      "schema": "0181",
+      "previousRevision": "6b744ad564436b29d94126737f5e0414b58549e4",
+      "installerSha256": "ac40303ede50c57157b394b29cfebb71c15b5b30bb164517ad468b2f3032ba5a",
+      "bundleSha256": "94c02c98d30e034f7b394b7eea62518712f8fd62745075861a1bfde4bb0d5d94",
+      "revision": "9abc77ad5269ed2bb5a2bb41790bd749acef9252",
+      "connectorProtocol": 5,
+      "connectorVersion": "0.10.11"
+    },
+    "dependencies": {
+      "electron": "42.11.15",
+      "react": "19.3.1",
+      "typescript": "5.9.3",
+      "better-sqlite3": "13.0.3"
+    },
+    "files": {
+      "contracts/source.json": "25ee7f70e28fb38ce11e2f26c1fd0d5c52a7a92d56248e1f1f5f373b01f23d3d",
+      "contracts/client-api.openapi.json": "d261e3b9bba2c7ab0d452eb211377c23269de11751a402635c6ecf58b4146ca2",
+      "contracts/admin-api.openapi.json": "48c67d0b21a32839247dd3c328fdf82153eb68acd7e867e94d1dd4207bc881e9",
+      "contracts/connector.json": "4bcea66b6e3ebbbe36847b09d7e655cd357e26185ae2f135cbe34a2762bb3e6e",
+      "contracts/ssh-server.json": "af047c15e0daa5cbca836ff02bef6bb098c31e231fbd2ecbfeb83a65166c4775",
+      "package.json": "ad4d85a56c0b82e104bfc5734a2d82d52c6249f7bbd031d7f8fd680f833374df",
+      "package-lock.json": "57d3003c22a61110a5d239da292977736ad54a019a4efae1851f43baa0c92d5d",
+      "src/shared/contract.gen.ts": "831ca490db846c351701a970387464a38aa5ee11fe324499d9e0ba0c25bd8b3e",
+      "src/shared/admin-contract.gen.ts": "023207e81ab1344fd202eb6a29541fe0f5c813e9581fd4e997a29510dec4091a"
+    }
+  },
+  "base": {
+    "commit": "6970f5dd2dc2558173b252a1e4b7a74a22cebf8f",
+    "version": "1.0.0-beta.11",
+    "api_source": "2ccc3864689a96aaf61f525dcd63b1d113b5eb36",
+    "client_revision": 20,
+    "server_version": "4.2.0",
+    "connector": {
+      "repository": "https://github.com/YuanYeYouTao/Yuki",
+      "commit": "2ccc3864689a96aaf61f525dcd63b1d113b5eb36",
+      "version": "0.10.13"
+    },
+    "ssh": {
+      "version": "4.2.0",
+      "apiRevision": 19,
+      "schema": "0181",
+      "previousRevision": "6b744ad564436b29d94126737f5e0414b58549e4",
+      "installerSha256": "ac40303ede50c57157b394b29cfebb71c15b5b30bb164517ad468b2f3032ba5a",
+      "bundleSha256": "94c02c98d30e034f7b394b7eea62518712f8fd62745075861a1bfde4bb0d5d94",
+      "revision": "9abc77ad5269ed2bb5a2bb41790bd749acef9252",
+      "connectorProtocol": 5,
+      "connectorVersion": "0.10.11"
+    },
+    "dependencies": {
+      "electron": "42.11.15",
+      "react": "19.3.1",
+      "typescript": "5.9.3",
+      "better-sqlite3": "13.0.3"
+    },
+    "files": {
+      "contracts/source.json": "f3293e4368fc2f574568bef9537db7573ab7fe7118ad12866e5a8f8646a88524",
+      "contracts/client-api.openapi.json": "14e0c2a3297f6e16b47c865a4f1eea55490be12125d0780ceb4d36cc4deaa452",
+      "contracts/admin-api.openapi.json": "7462f2ccd40de482234cf41fc888eef48077619babe41fdbd9149021d90b4b06",
+      "contracts/connector.json": "025ef0ce76bf49c9fd983a70bebb1041929fbdd33266cd422d91dcc422b80982",
+      "contracts/ssh-server.json": "af047c15e0daa5cbca836ff02bef6bb098c31e231fbd2ecbfeb83a65166c4775",
+      "package.json": "ad4d85a56c0b82e104bfc5734a2d82d52c6249f7bbd031d7f8fd680f833374df",
+      "package-lock.json": "57d3003c22a61110a5d239da292977736ad54a019a4efae1851f43baa0c92d5d",
+      "src/shared/contract.gen.ts": "adb9db3d1808e0636982a393298886b6e049002b2f700a79e7e145e99cf68a0e",
+      "src/shared/admin-contract.gen.ts": "4bce9276d7c7d0ec4665a258f56bc3cec9595f05c7670cde2defd7fe55b4c609"
+    }
+  },
+  "tools": [
+    {
+      "commit": "d335475803579362f05d8f7503e1ae3ad833fe5b",
+      "files": {
+        "ci/v4/budget.py": "fe35bb6c7e071d52fbb4c925294f66d676400c5f0161b8ccbbeee3bb66f05888",
+        "ci/v4/clean.py": "44142ed90d8c5944bace1cd88a9dd868d0bc2ee0f54b0c0843add5db3c9fcc80",
+        "ci/v4/inventory.py": "511159e4ff5862ba19158cdb3e3d75c2eec7d7c0408f3cc1d62977c8e39a3867",
+        "ci/v4/budget-policy.json": "d5b5c208504f5c941779c5baf970e6ef66530e79989a73010fbdb4b8279fd075",
+        "ci/v4/roots.json": "c195a67671956327593a0fb2cb4fb23a26c8aaa2ff719090af4bd0b79b6011f0",
+        "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "4a452d00c5009008854a721f9d5612656659fd6d582f3ae0bcd9d47d43d33380",
+        "docs/taskbook/v4.1/execution-ledger.json": "9348b0f61058df1ea95e54290a2cc3804de6b981fc1a792a651b510e63f0d04e"
+      }
+    },
+    {
+      "commit": "e61ba2f2e22fefaf9d05488e2a358321689fb0e4",
+      "files": {
+        "ci/v4/budget.py": "506bc2c7a2636237900f1fc0ccab01eca72c0e349482aea81f4e1c69c4156098",
+        "ci/v4/clean.py": "b768421b6aad2c3accdf547e35cea47a4068a26b41e182284b6bb0891b7662a6",
+        "ci/v4/inventory.py": "67e262af0fac61b1cbaf4628055cabcf883da688217b23dcc6348f55f32b0437",
+        "ci/v4/budget-policy.json": "a41eb6da1b50d9f4ee5451c8de938b03c7fcef94362974dfa42573a6ae9491d3",
+        "ci/v4/roots.json": "96003300c7aafde5edf4710e7c223bf67bc49e5b4866d8b67a27b701ef64baac",
+        "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "4a452d00c5009008854a721f9d5612656659fd6d582f3ae0bcd9d47d43d33380",
+        "docs/taskbook/v4.1/execution-ledger.json": "3a15f4f7b4f2a10a6109d65ba107fe3cf65f48dd738b9fb7be54364b0c97e426"
+      }
+    },
+    {
+      "commit": "d185eac988e315be29fd712e9bdd546d6907a4dc",
+      "files": {
+        "ci/v4/budget.py": "506bc2c7a2636237900f1fc0ccab01eca72c0e349482aea81f4e1c69c4156098",
+        "ci/v4/clean.py": "b768421b6aad2c3accdf547e35cea47a4068a26b41e182284b6bb0891b7662a6",
+        "ci/v4/inventory.py": "67e262af0fac61b1cbaf4628055cabcf883da688217b23dcc6348f55f32b0437",
+        "ci/v4/budget-policy.json": "a41eb6da1b50d9f4ee5451c8de938b03c7fcef94362974dfa42573a6ae9491d3",
+        "ci/v4/roots.json": "874f68c84ed610eac060922731a4a3f4c590ed8938ae30fa8d87a4dfb53d3754",
+        "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "4a452d00c5009008854a721f9d5612656659fd6d582f3ae0bcd9d47d43d33380",
+        "docs/taskbook/v4.1/execution-ledger.json": "3a15f4f7b4f2a10a6109d65ba107fe3cf65f48dd738b9fb7be54364b0c97e426"
+      }
+    },
+    {
+      "commit": "452b48a41adc34bb117bd7e3fb675bb2fa2446c0",
+      "files": {
+        "ci/v4/budget.py": "3a93cdf95471d869f96813d23a3c012fa8239636a9752a30ccda829420498849",
+        "ci/v4/clean.py": "b768421b6aad2c3accdf547e35cea47a4068a26b41e182284b6bb0891b7662a6",
+        "ci/v4/inventory.py": "67e262af0fac61b1cbaf4628055cabcf883da688217b23dcc6348f55f32b0437",
+        "ci/v4/budget-policy.json": "a41eb6da1b50d9f4ee5451c8de938b03c7fcef94362974dfa42573a6ae9491d3",
+        "ci/v4/roots.json": "41775ce86fddc497af388ba7c557e0aa2867c2de4bd283b621541b81d4e35bb7",
+        "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "4a452d00c5009008854a721f9d5612656659fd6d582f3ae0bcd9d47d43d33380",
+        "docs/taskbook/v4.1/execution-ledger.json": "3a15f4f7b4f2a10a6109d65ba107fe3cf65f48dd738b9fb7be54364b0c97e426"
+      }
+    },
+    {
+      "commit": "5e07f0850b0ae61b7816e14f51831fcf483618e1",
+      "files": {
+        "ci/v4/budget.py": "3a93cdf95471d869f96813d23a3c012fa8239636a9752a30ccda829420498849",
+        "ci/v4/clean.py": "b768421b6aad2c3accdf547e35cea47a4068a26b41e182284b6bb0891b7662a6",
+        "ci/v4/inventory.py": "67e262af0fac61b1cbaf4628055cabcf883da688217b23dcc6348f55f32b0437",
+        "ci/v4/budget-policy.json": "a41eb6da1b50d9f4ee5451c8de938b03c7fcef94362974dfa42573a6ae9491d3",
+        "ci/v4/roots.json": "41775ce86fddc497af388ba7c557e0aa2867c2de4bd283b621541b81d4e35bb7",
+        "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "4a452d00c5009008854a721f9d5612656659fd6d582f3ae0bcd9d47d43d33380",
+        "docs/taskbook/v4.1/execution-ledger.json": "3a15f4f7b4f2a10a6109d65ba107fe3cf65f48dd738b9fb7be54364b0c97e426"
+      }
+    },
+    {
+      "commit": "eee2dacbba8f876366a6c6e5858a91a915a7fd7a",
+      "files": {
+        "ci/v4/budget.py": "3a93cdf95471d869f96813d23a3c012fa8239636a9752a30ccda829420498849",
+        "ci/v4/clean.py": "b768421b6aad2c3accdf547e35cea47a4068a26b41e182284b6bb0891b7662a6",
+        "ci/v4/inventory.py": "67e262af0fac61b1cbaf4628055cabcf883da688217b23dcc6348f55f32b0437",
+        "ci/v4/budget-policy.json": "a41eb6da1b50d9f4ee5451c8de938b03c7fcef94362974dfa42573a6ae9491d3",
+        "ci/v4/roots.json": "41775ce86fddc497af388ba7c557e0aa2867c2de4bd283b621541b81d4e35bb7",
+        "docs/taskbook/v4.1/audit/desktop-integration-lock.json": "4a452d00c5009008854a721f9d5612656659fd6d582f3ae0bcd9d47d43d33380",
+        "docs/taskbook/v4.1/execution-ledger.json": "3a15f4f7b4f2a10a6109d65ba107fe3cf65f48dd738b9fb7be54364b0c97e426",
+        "ci/win_budget.py": "091c91e09bb4ba50ae0ec5bd089854cd288b2d999b8c7de8f359c03489bdb8c8",
+        "ci/win_docker.py": "fc6e73476750b3d09ebb9192e89360c11a1092e535b21f3bf7055a1e414c8b90",
+        "docs/taskbook/main/audit/execution-cards.json": "bda08d2f741eb29347c54d0e71ebfa1f09ed9fbea92f3fc514d023ec539c8091",
+        "docs/taskbook/main/audit/desktop-integration-lock.json": "eb1c11361d0990b41ab0594aa3162fc443448310ad82f6fee913fcf6e3cf3aec"
+      }
+    }
+  ],
+  "checkout": {
+    "commit": "4157b0bb6064b39faffda2aa4323ae7b02a28c27",
+    "version": "1.0.0-beta.12",
+    "api_source": "704dd0bb48d25cd2997aa7cb1deb61aa456221d8",
+    "client_revision": 21,
+    "server_version": "4.2.1",
+    "connector": {
+      "repository": "https://github.com/YuanYeYouTao/Yuki",
+      "commit": "704dd0bb48d25cd2997aa7cb1deb61aa456221d8",
+      "version": "0.10.14"
+    },
+    "ssh": {
+      "version": "4.2.0",
+      "apiRevision": 19,
+      "schema": "0181",
+      "previousRevision": "6b744ad564436b29d94126737f5e0414b58549e4",
+      "installerSha256": "ac40303ede50c57157b394b29cfebb71c15b5b30bb164517ad468b2f3032ba5a",
+      "bundleSha256": "94c02c98d30e034f7b394b7eea62518712f8fd62745075861a1bfde4bb0d5d94",
+      "revision": "9abc77ad5269ed2bb5a2bb41790bd749acef9252",
+      "connectorProtocol": 5,
+      "connectorVersion": "0.10.11"
+    },
+    "dependencies": {
+      "electron": "42.11.15",
+      "react": "19.3.1",
+      "typescript": "5.9.3",
+      "better-sqlite3": "13.0.3"
+    },
+    "files": {
+      "contracts/source.json": "072c7a462e601e2febbef1f391c3699431fec3ad911e9ced714f963e7f59cd7f",
+      "contracts/client-api.openapi.json": "cfcfefa451b4802388c3d5a6600bd941cd2c3fd09eba4ea5b71bb12be8008141",
+      "contracts/admin-api.openapi.json": "549c96987a3259434fb15533a1f8cd32c0a90ee4ddaede0fe36a6dfe625acf2d",
+      "contracts/connector.json": "e0c23dc70d7a330bba79e90fab6dc9cefec18210894d38ed7747ec95705bfee5",
+      "contracts/ssh-server.json": "af047c15e0daa5cbca836ff02bef6bb098c31e231fbd2ecbfeb83a65166c4775",
+      "package.json": "46775ec438b18627b63d798fb1d39058e6967b3d793e6bd35b4904397a1994ad",
+      "package-lock.json": "079e96e067ac4d91c9086fb425e088dacbbf2602fc7cdadc37b049718fcbb576",
+      "src/shared/contract.gen.ts": "0ee699620f46ac5d8429f6b4b9ffccafbd97b7717d33526c1c0f935126780fe0",
+      "src/shared/admin-contract.gen.ts": "a11d4b25c2ff411834ef92f2594ec4dba495fe1a44ef3d67c50cf803d4c3aee4"
+    }
+  }
+}
