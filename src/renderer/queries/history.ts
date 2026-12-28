@@ -41,16 +41,17 @@ export async function readHistoryRange(
   for (;;) {
     const first = await read(before)
     let current = first,
-      items = first.items,
+      oldest = first.items[0]?.event_id,
       changed = false
+    const pages = [first.items]
     // A page fetched after an edit cannot stamp older cached bodies with its
     // newer revision. Read the requested range again using one actual snapshot.
     while (
       floor !== undefined &&
       current.has_more &&
       current.next_before !== null &&
-      items.length > 0 &&
-      items[0]!.event_id > floor
+      oldest !== undefined &&
+      oldest > floor
     ) {
       const next = await read(current.next_before)
       if (next.generation !== first.generation || next.revision !== first.revision) {
@@ -58,10 +59,15 @@ export async function readHistoryRange(
         break
       }
       current = next
-      items = [...next.items, ...items]
+      pages.push(next.items)
+      oldest = next.items[0]?.event_id ?? oldest
     }
     if (!changed)
-      return { ...current, latest_event_id: first.latest_event_id, items: uniqueEvents(items) }
+      return {
+        ...current,
+        latest_event_id: first.latest_event_id,
+        items: uniqueEvents(pages.reverse().flat()),
+      }
   }
 }
 

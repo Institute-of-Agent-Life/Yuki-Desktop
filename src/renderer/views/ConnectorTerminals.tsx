@@ -1,3 +1,4 @@
+import { refreshExact } from '../queries/refresh'
 import { useEffect, useState } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection } from '../../shared/api'
@@ -54,18 +55,16 @@ export function ConnectorTerminals({
       window.yuki.client.onHint((character, kind) => {
         if (
           character !== connection.characterId ||
-          !['sync', 'refresh', 'work', 'conversation'].includes(kind)
+          !['sync', 'refresh', 'connector', 'work', 'conversation'].includes(kind)
         )
           return
-        for (const key of ['connector-terminals', 'connector-terminal']) {
-          const filter = { queryKey: [key, character] }
-          const refresh = () => query.invalidateQueries(filter, { cancelRefetch: false })
-          const pending = query.getQueryCache().find({ ...filter, type: 'active' })?.promise
-          if (pending) void pending.then(refresh, () => {})
-          else void refresh()
-        }
+        refreshExact(
+          query,
+          ['connector-terminals', character, deviceId],
+          ['connector-terminal', character, runId],
+        )
       }),
-    [connection.characterId, query],
+    [connection.characterId, deviceId, runId, query],
   )
   const pages = hidesPrivateData(detail.error) ? undefined : detail.data?.pages
   const selected = pages?.at(-1)
