@@ -3,6 +3,24 @@ import type { Chinese } from '../types'
 
 export default {
   update: {
+    all: '一键更新',
+    components: 'Yuki、连接器与桌面应用',
+    review: '先查看此连接可安装的版本。独立管理的服务需单独更新。',
+    install: '安装可用更新',
+    skip: '跳过',
+    requiresServer: '先升级 Yuki，再核实配对和协议',
+    impact:
+      '请先备份数据并保存工作。更新可能迁移数据库、重启服务与桌面应用、重新连接连接器，并中断进行中的任务。',
+    authorize: '允许通过私聊更新',
+    consent:
+      '允许本人私聊“{{name}}”时在这台电脑执行更新。超级管理员也可更新受管理的服务器。可能迁移数据库、重启并中断任务，请先备份。',
+    component: { server: 'Yuki + Manager', connector: '连接器', desktop: '桌面应用' },
+    receipt: {
+      running: '等待核对',
+      succeeded: '已更新并核对',
+      failed: '更新失败',
+      unknown: '尚未确认更新结果',
+    },
     title: '更新 Yuki',
     check: '检查更新',
     checkFailed: '无法核实最新正式版。下方保留此前查到的版本或随附版本。',
@@ -27,8 +45,9 @@ export default {
     manualGuide: '请由主机管理员升级，或在「连接方式」改用具备部署权限的 SSH。',
     migration: '数据库 {{from}} → {{to}} · 目标 API {{api}}',
     connector: '配套连接器 {{version}} · 协议 {{protocol}}',
-    protocolMismatch: '当前协议 {{current}} 与目标不兼容。请在「这台电脑」单独更新连接器。',
-    separate: '本次只更新选中的 Yuki。桌面 App 和本机连接器需单独更新。',
+    protocolMismatch:
+      '当前协议 {{current}} 与目标不兼容。请在「一键更新」确认能否一起升级，或在「这台电脑」单独更新连接器。',
+    separate: '这里显示服务端配套的版本。本机可安装的版本见「一键更新」。',
     details: '构建与镜像标识',
     interruption:
       '服务会短暂中断。更新后会重连原会话。若迁移未完成，先查看日志，勿用旧镜像启动新数据库。',

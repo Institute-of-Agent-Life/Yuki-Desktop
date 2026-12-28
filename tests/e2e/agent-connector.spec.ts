@@ -577,6 +577,18 @@ test('a saved native instance keeps its real ID when catalog application is unco
   )
 })
 
+// A server can add a new protocol without dropping the one this connector speaks.
+test('connector protocol diagnostics accept the lower bound of the server range', async ({
+  page,
+}) => {
+  await page.goto('http://127.0.0.1:4178/components.html?connector=protocol-range')
+  await installationDetails(page)
+  await expect(page.getByRole('switch', { name: '本機連接', exact: true })).toBeEnabled()
+  expect(await page.getByText('請更新 Yuki Desktop 與隨附連接器', { exact: false }).count()).toBe(0)
+  await expect(page.getByText('4–5', { exact: true })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('connector-range.png'), fullPage: true })
+})
+
 for (const [mode, message] of [
   ['protocol-connector', '請更新 Yuki Desktop 與隨附連接器'],
   ['protocol-server', '請更新 Yuki 伺服器以支援協議 4'],

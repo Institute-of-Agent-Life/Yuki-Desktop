@@ -3,6 +3,7 @@ import type { English } from '../types'
 export default {
   task: {
     chat_agent: 'Chat & Work',
+    image_generation: 'Image Generation',
     memory_extraction: 'Memory Extraction',
     memory_self_reflection: 'Memory Reflection',
     memory_dream: 'Memory Consolidation',
@@ -15,6 +16,10 @@ export default {
     base_url: 'Service URL',
     api_key_env: 'Key Environment Variable',
     model: 'Model ID',
+    image_auto: 'Use this connection for automatic image generation',
+    image_edit_model: 'Image editing model ID',
+    image_aspect: 'Default image aspect ratio',
+    image_format: 'Default image format',
     timeout_seconds: 'Timeout (Seconds)',
     max_retries: 'Retries',
     default_temperature: 'Temperature',
@@ -219,6 +224,7 @@ export default {
     'When a model runs out, is rate limited or cannot be reached, new requests use its fallback.',
 
   purposes: 'Model Purposes',
+  autoSelect: 'Automatic',
   webSearch: 'Web Search',
   searchModeTitle: 'Search Mode',
   searchModeDescription: 'Models with an explicit search method keep using it.',

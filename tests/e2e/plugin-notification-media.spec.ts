@@ -29,6 +29,7 @@ test('delivers an approved plugin original through the real notification worker 
     expect(publish.status).toBe(200)
     const accepted = (await publish.json()) as {
       plugin_id: string
+      manifest: { id: string; plugin_api: string }
       notification_id: string
       source_event_id: number
       media_handle_id: string
@@ -37,8 +38,10 @@ test('delivers an approved plugin original through the real notification worker 
       installation: { plugin_api: string; status: string; enabled: boolean; approved_at: string }
     }
     expect(accepted.sha256).toBe(digest)
+    expect(accepted.manifest.id).toBe(accepted.plugin_id)
+    expect(accepted.manifest.plugin_api).toBeTruthy()
     expect(accepted.installation).toMatchObject({
-      plugin_api: '9.0',
+      plugin_api: accepted.manifest.plugin_api,
       status: 'running',
       enabled: true,
     })

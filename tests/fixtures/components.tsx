@@ -100,11 +100,12 @@ if (
         ? {}
         : {
             serverProtocol:
-              connectorMode === 'protocol-connector'
+              connectorMode === 'protocol-connector' || connectorMode === 'protocol-range'
                 ? 5
                 : connectorMode === 'protocol-server'
                   ? 3
                   : 4,
+            ...(connectorMode === 'protocol-range' ? { serverMinProtocol: 4 } : {}),
           }),
       instances: [
         {
@@ -344,6 +345,9 @@ window.yuki = {
   serverUpdates: {
     inspect: async () => ({ ok: false, code: 'fixture_only' }),
     apply: async () => ({ ok: false, code: 'fixture_only' }),
+    preview: async () => ({ ok: false, code: 'fixture_only' }),
+    applyAll: async () => ({ ok: false, code: 'fixture_only' }),
+    allow: async () => ({ ok: false, code: 'fixture_only' }),
   },
   remoteDeploy: {
     state: async () => ({ ok: true, value: { bundled: false } }),

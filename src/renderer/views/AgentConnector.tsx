@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection } from '../../shared/api'
+import { isProtocolSupported } from '../../shared/connector'
 import type {
   ConnectorAvailableState,
   ConnectorCandidate,
@@ -178,6 +179,11 @@ export function AgentConnector({
     if (item.name && !labelChanged) setInstanceLabel(item.name)
   }
   const serverProtocol = available?.admission?.serverProtocol
+  const minimum = available?.admission?.serverMinProtocol ?? serverProtocol
+  const range =
+    serverProtocol !== undefined && minimum !== serverProtocol
+      ? `${minimum}–${serverProtocol}`
+      : (serverProtocol ?? t('connector:serverProtocolMissing'))
   const status = summary(t, state.data)
   const perform = async (
     operation: () => Promise<unknown>,
@@ -327,13 +333,13 @@ export function AgentConnector({
       {available &&
         available.protocol !== undefined &&
         serverProtocol !== undefined &&
-        available.protocol !== serverProtocol && (
+        !isProtocolSupported(available.protocol, serverProtocol, minimum) && (
           <Banner status="unknown">
             {t(
               available.protocol < serverProtocol
                 ? 'connector:protocolBehind'
                 : 'connector:protocolAhead',
-              { local: available.protocol, server: serverProtocol },
+              { local: available.protocol, server: range },
             )}
             {available.protocol < serverProtocol && onUpdates && (
               <Button onClick={onUpdates}>{t('connector:goUpdate')}</Button>
@@ -1092,7 +1098,7 @@ export function AgentConnector({
                 <span>{available.deviceId ?? t('connector:notPaired')}</span>
               </SettingsRow>
               <SettingsRow label={t('connector:serverProtocol')}>
-                <span>{serverProtocol ?? t('connector:serverProtocolMissing')}</span>
+                <span>{range}</span>
               </SettingsRow>
               {available.paired && (
                 <SettingsRow

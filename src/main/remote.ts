@@ -1,4 +1,4 @@
-import { assertUpgrade, withReleaseFiles } from './server-release'
+import { assertUpgrade, serverBuildProbe, withReleaseFiles } from './server-release'
 import type { ServerBuild, ServerFiles, ServerRelease } from '../shared/server-updates'
 import server from '../../contracts/ssh-server.json' with { type: 'json' }
 import { createServer } from 'node:net'
@@ -367,15 +367,9 @@ fi`,
       `${host.sudo}sed -n 's/^YUKI_VERSION=//p' ${quote(directory + '/.env')}`,
     )
     const docker = host.sudo + 'docker'
-    const probe = String.raw`import sqlite3
-from yuki import __version__
-from yuki.client_api.version import CLIENT_API_REVISION
-from yuki.config import Settings
-from yuki.external_agents.service import CONNECTOR_PROTOCOL
-with sqlite3.connect(Settings().sqlite_path.resolve().as_uri() + "?mode=ro", uri=True) as db:
-    [(head,)] = db.execute("SELECT version_num FROM alembic_version")
-    [(identity,)] = db.execute("SELECT id FROM character_profile")
-print(f"version={__version__}\napi={CLIENT_API_REVISION}\nschema={head}\nid={identity}\nconnectorProtocol={CONNECTOR_PROTOCOL}")`
+    const probe = `${serverBuildProbe}
+for key, value in facts.items():
+    print(f"{key}={value}")`
     // A stopped or older Manager can be upgraded with its Bot. Both must serve
     // the selected project and run the same immutable image after installation.
     const owner = `${docker} inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}} {{index .Config.Labels "com.docker.compose.project"}}'`
@@ -422,6 +416,7 @@ ${docker} exec "$bot" python -c ${quote(probe)}`,
       managerMatches: facts.managerMatches === 'true',
       needsSnowLumaImage: facts.needsSnowLumaImage === 'true',
       connectorProtocol: Number(facts.connectorProtocol) || undefined,
+      minConnectorProtocol: Number(facts.minConnectorProtocol) || undefined,
       revision:
         facts.revision && /^[0-9a-f]{40}$/i.test(facts.revision)
           ? facts.revision.toLowerCase()

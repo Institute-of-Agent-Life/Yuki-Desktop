@@ -24,7 +24,9 @@ npm run package:dir
 npm run check:package
 ```
 
-打包隨附的 Connector 來自 `.cache/connector-runtime`，由 `node build-tools/prepare-connector.mjs --backend <後端 checkout>` 建置；`package`／`package:dir` 不會重建它。建置時另寫 `.cache/connector-runtime.source.json`，記下 Yuki 提交與 Connector 版本；打包前（beforePack）核對它與 `contracts/connector.json` 固定的提交、版本及執行環境 manifest 版本一致，舊快取或其他提交建出的 Connector 會直接失敗並提示重新準備。Connector 有自己的固定提交，與 `contracts/source.json` 固定的 API 合同後端分開：Connector 只經協定號與後端相認（兩邊相等才連得上），不依賴 Client API 合同，所以升級 Connector 只改 `contracts/connector.json`，不必移動合同。CI 與發行從 `.cache/connector-source`（只取 `packages/yuki-agent-connector`）建置 Connector，從 `.cache/backend` 準備本地 Bot 與真後端測試。
+打包隨附的 Connector 來自 `.cache/connector-runtime`，由 `node build-tools/prepare-connector.mjs --backend <後端 checkout>` 建置；`package`／`package:dir` 不會重建它。建置時另寫 `.cache/connector-runtime.source.json`，記下 Yuki 提交與 Connector 版本；打包前（beforePack）核對它與 `contracts/connector.json` 固定的提交、版本及執行環境 manifest 版本一致，舊快取或其他提交建出的 Connector 會直接失敗並提示重新準備。Connector 有自己的固定提交，與 `contracts/source.json` 固定的 API 合同後端分開：Connector 的協定號須在後端公布的最低與最高協定之間，舊服務端只公布單一協定時沿用該值，不依賴 Client API 合同，所以升級 Connector 只改 `contracts/connector.json`，不必移動合同。CI 與發行從 `.cache/connector-source`（只取 `packages/yuki-agent-connector`）建置 Connector，從 `.cache/backend` 準備本地 Bot 與真後端測試。
+
+一鍵更新的端到端驗證可用 `npm run test:e2e -- tests/e2e/managed-updates.spec.ts` 重跑。配對授權、撤回、領取、重啟核實及多項回執使用隔離的 HTTP 服務。實際安裝測試會從 `.cache/connector-runtime` 或 `YUKI_CONNECTOR_COMPAT_RUNTIME` 指定的目錄讀取已建好的連接器，在臨時目錄驗證原配對與停用狀態，輸出 `installation.json`。本地尚未準備連接器時，只有這項安裝驗證會跳過。CI 在 Playwright 之前建置各平台的連接器。
 
 `npm run package` 產生目前平台的安裝檔，設定涵蓋 macOS DMG／zip、Windows NSIS、Linux AppImage／deb／rpm。打包成功、原生平台驗收及簽章發行分別驗證。建置命令預設不發布。
 
@@ -38,7 +40,7 @@ npm run check:package
 
 ## 後端契約與聯調
 
-目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 20；revision 19 及以前的後端不顯示授權他人和電腦互傳檔案；revision 18 及以前的後端不顯示按人授權 Agent；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
+目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 21，支援 `managed_updates` 才可開啟私聊更新；revision 19 及以前的後端不顯示授權他人和電腦互傳檔案；revision 18 及以前的後端不顯示按人授權 Agent；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
 
 `contracts/` 保存固定版本的 OpenAPI 與來源提交、內容雜湊。`npm run check:contract` 核對快照及生成型別，建置不讀取其他本機倉庫。需要與後端聯調時，可明確指定隔離的測試 checkout 與 Python 環境：
 

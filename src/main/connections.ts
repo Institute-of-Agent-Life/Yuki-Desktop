@@ -1533,6 +1533,9 @@ export class Connections {
       ...(catalog.connector_protocol !== undefined
         ? { serverProtocol: catalog.connector_protocol }
         : {}),
+      ...(catalog.min_connector_protocol !== undefined
+        ? { serverMinProtocol: catalog.min_connector_protocol }
+        : {}),
       ...(!device ? { problem: 'connector_other_person' } : {}),
       instances: catalog.instances
         .filter((item) => item.device_id === deviceId)

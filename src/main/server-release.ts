@@ -9,13 +9,37 @@ import { ApiError } from './api/client'
 
 const repository = 'YuanYeYouTao/Yuki'
 const api = 'https://api.github.com/repos/' + repository
-const versionNumber = /^\d+\.\d+\.\d+$/
+const metadataName = 'yuki-release.json'
+type ReleaseMetadata = Omit<
+  Required<ServerRelease>,
+  'installerSha256' | 'bundleSha256' | 'previousRevision'
+> & { sha256: Record<string, string> }
 type Release = {
   tag_name: string
   draft: boolean
   prerelease: boolean
   body: string
   assets: { name: string; digest: string }[]
+}
+
+/** Inspect the running Bot identically over local Docker and SSH. Older builds
+ * exposed a single supported protocol before they advertised a lower bound. */
+export const serverBuildProbe = `import sqlite3
+from yuki import __version__
+from yuki.client_api.version import CLIENT_API_REVISION
+from yuki.config import Settings
+from yuki.external_agents import service
+with sqlite3.connect(Settings().sqlite_path.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    [(head,)] = db.execute("SELECT version_num FROM alembic_version")
+    [(identity,)] = db.execute("SELECT id FROM character_profile")
+facts = dict(
+    version=__version__, api=CLIENT_API_REVISION, schema=head, id=identity,
+    connectorProtocol=service.CONNECTOR_PROTOCOL,
+    minConnectorProtocol=getattr(service, "MIN_CONNECTOR_PROTOCOL", service.CONNECTOR_PROTOCOL),
+)`
+
+function schemaNumber(value: string) {
+  return /^\d{4}$/.test(value)
 }
 
 export function assertUpgrade(source: ServerBuild, target: ServerRelease) {
@@ -34,7 +58,7 @@ export function assertUpgrade(source: ServerBuild, target: ServerRelease) {
     lt(source.version, target.version) &&
     major(source.version) === major(target.version) &&
     source.api <= target.apiRevision &&
-    /^\d{4}$/.test(source.schema) &&
+    schemaNumber(source.schema) &&
     source.schema <= target.schema
   )
     return 'upgrade'
@@ -47,11 +71,11 @@ function stable(release: Release) {
     !release.draft &&
     !release.prerelease &&
     release.tag_name.startsWith('v') &&
-    versionNumber.test(version) &&
-    !!valid(version)
+    valid(version) === version &&
+    !version.includes('-')
   )
 }
-function schema(release: Release) {
+function legacySchema(release: Release) {
   const baseline = /<!--\s*release-baseline: version=(\S+) schema=(\d{4})\s*-->/.exec(release.body)
   if (!baseline?.[2] || 'v' + baseline[1] !== release.tag_name)
     throw new ApiError('remote_bundle_mismatch')
@@ -63,13 +87,16 @@ function hash(bytes: Buffer) {
 function bundleName(version: string) {
   return 'yuki-' + version + '-deploy.tar.gz'
 }
+function assetUrl(version: string, name: string) {
+  return `https://github.com/${repository}/releases/download/v${version}/${name}`
+}
 async function download(url: string, request: typeof fetch) {
   const response = await request(url, { signal: AbortSignal.timeout(30000) })
   if (!response.ok) throw new ApiError('server_download_failed')
   return response
 }
 
-/** GitHub identifies the assets with SHA-256. Read code at the exact release commit, never main. */
+/** Bind the release metadata to both the tagged commit and the actual deployment assets. */
 export async function latestRelease(request: typeof fetch = fetch): Promise<ServerRelease> {
   const release = (await (await download(api + '/releases/latest', request)).json()) as Release
   if (!stable(release)) throw new ApiError('remote_bundle_mismatch')
@@ -82,20 +109,55 @@ export async function latestRelease(request: typeof fetch = fetch): Promise<Serv
   }
   const installerSha256 = digest('install.sh'),
     bundleSha256 = digest(bundleName(version))
-  const head = schema(release)
+  const hasMetadata = release.assets.some((asset) => asset.name === metadataName)
   if (version === bundled.version) {
-    if (
-      installerSha256 !== bundled.installerSha256 ||
-      bundleSha256 !== bundled.bundleSha256 ||
-      head !== bundled.schema
-    )
+    if (installerSha256 !== bundled.installerSha256 || bundleSha256 !== bundled.bundleSha256)
       throw new ApiError('remote_bundle_mismatch')
-    return bundled
+    if (!hasMetadata) {
+      if (legacySchema(release) !== bundled.schema) throw new ApiError('remote_bundle_mismatch')
+      return bundled
+    }
   }
   const commit = (await (await download(api + '/commits/' + release.tag_name, request)).json()) as {
     sha: string
   }
   if (!/^[0-9a-f]{40}$/.test(commit.sha)) throw new ApiError('remote_bundle_mismatch')
+  if (hasMetadata) {
+    const file = await download(assetUrl(version, metadataName), request)
+    const bytes = Buffer.from(await file.arrayBuffer())
+    if (hash(bytes) !== digest(metadataName)) throw new ApiError('remote_bundle_mismatch')
+    const info = JSON.parse(bytes.toString()) as ReleaseMetadata
+    if (
+      info?.version !== version ||
+      info.revision !== commit.sha ||
+      info.sha256?.['install.sh'] !== installerSha256 ||
+      info.sha256?.[bundleName(version)] !== bundleSha256 ||
+      typeof info.schema !== 'string' ||
+      !schemaNumber(info.schema) ||
+      !Number.isSafeInteger(info.apiRevision) ||
+      !Number.isSafeInteger(info.minConnectorProtocol) ||
+      !Number.isSafeInteger(info.connectorProtocol) ||
+      info.minConnectorProtocol > info.connectorProtocol ||
+      (version === bundled.version &&
+        (info.revision !== bundled.revision || info.schema !== bundled.schema))
+    )
+      throw new ApiError('remote_bundle_mismatch')
+    return {
+      version,
+      revision: commit.sha,
+      apiRevision: info.apiRevision,
+      schema: info.schema,
+      installerSha256,
+      bundleSha256,
+      minConnectorProtocol: info.minConnectorProtocol,
+      connectorProtocol: info.connectorProtocol,
+      connectorVersion: info.connectorVersion,
+      packagedConnectorProtocol: info.packagedConnectorProtocol,
+      pluginApi: info.pluginApi,
+    }
+  }
+  // Older releases only published a schema marker and constants at the tagged commit.
+  const head = legacySchema(release)
   const read = (path: string) =>
     download(
       'https://raw.githubusercontent.com/' + repository + '/' + commit.sha + '/' + path,
@@ -137,19 +199,7 @@ export async function withReleaseFiles<T>(
       const path = join(directory, name)
       const bytes = shipped
         ? await readFile(path)
-        : Buffer.from(
-            await (
-              await download(
-                'https://github.com/' +
-                  repository +
-                  '/releases/download/v' +
-                  target.version +
-                  '/' +
-                  name,
-                request,
-              )
-            ).arrayBuffer(),
-          )
+        : Buffer.from(await (await download(assetUrl(target.version, name), request)).arrayBuffer())
       if (hash(bytes) !== digest) throw new ApiError('remote_bundle_mismatch')
       if (!shipped) await writeFile(path, bytes)
       return bytes

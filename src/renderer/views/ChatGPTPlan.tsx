@@ -107,9 +107,12 @@ function PlanSetup({
   // Another protocol cannot continue the tool results of Chat Completions.
   const others = taskProfiles(data, TASK).filter(([, item]) => item.oauth_account !== account),
     spares = others.filter(([, item]) => item.protocol !== 'chat_completions')
-  const searchers = taskProfiles(data, 'search').filter(
-    ([, item]) => item.oauth_account !== account,
-  )
+  // Automatic search is resolved at runtime. Keep the existing chat and its fallbacks
+  // selectable for a separate search request even when the saved document has no override.
+  const chat = new Set([document.routes[TASK], ...(document.fallbacks?.[TASK] ?? [])])
+  const searchers = [
+    ...new Map([...taskProfiles(data, 'search'), ...spares.filter(([id]) => chat.has(id))]),
+  ].filter(([, item]) => item.oauth_account !== account)
   // Not chosen here yet: what the model's own profile says.
   const [effort, setEffort] = useState<(typeof EFFORTS)[number]>(),
     [search, setSearch] = useState<string>()

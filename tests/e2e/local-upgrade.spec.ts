@@ -11,6 +11,8 @@
 // and recovery. Retry only the read-only environment check; an unavailable Manager
 // must still fail after the installer's wait, without a second migration or restart.
 // Repeated commands during a switch must not stop or initialise the same deployment.
+// A single-protocol Bot must remain readable. After switching to a Bot that supports
+// multiple protocols, the local inspection must preserve both ends of that range.
 import { expect, test } from '@playwright/test'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -300,6 +302,9 @@ echo check >> probes
               schema: db.prepare('SELECT version_num FROM alembic_version').get()?.version_num,
               api: switched ? 15 : 10,
               connectorProtocol: switched ? 5 : 4,
+              ...(switched && command.at(-1)?.includes('MIN_CONNECTOR_PROTOCOL')
+                ? { minConnectorProtocol: 4 }
+                : {}),
             })
           }
           throw Error('unexpected operation ' + command[0])
@@ -352,6 +357,10 @@ echo check >> probes
       } else expect(current).toBe(original)
       expect(db.prepare('SELECT * FROM conversations').get()).toEqual(history)
       const after = await bot.running(id).catch(() => null)
+      if (scenario === 'success') {
+        expect(before).toMatchObject({ connectorProtocol: 4 })
+        expect(after).toMatchObject({ connectorProtocol: 5, minConnectorProtocol: 4 })
+      }
       if (recoverable || incomplete)
         expect(after).toMatchObject({ version: '4.1.0', managerMatches: recoverable })
       evidence[scenario] = {

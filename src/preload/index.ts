@@ -90,6 +90,9 @@ const bridge: DesktopBridge = {
   serverUpdates: {
     inspect: (id, check) => ipcRenderer.invoke('yuki:server-inspect', id, check),
     apply: (id, version) => ipcRenderer.invoke('yuki:server-upgrade', id, version),
+    preview: (id) => ipcRenderer.invoke('yuki:updates-preview', id),
+    applyAll: (id, refs) => ipcRenderer.invoke('yuki:updates-apply', id, refs),
+    allow: (id, enabled) => ipcRenderer.invoke('yuki:updates-allow', id, enabled),
   },
   remoteDeploy: {
     state: () => ipcRenderer.invoke('yuki:remote-deploy-state'),

@@ -1406,6 +1406,19 @@
         "title": "ChildWork",
         "type": "object"
       },
+      "ClaimReceipt": {
+        "properties": {
+          "claimed": {
+            "title": "Claimed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "claimed"
+        ],
+        "title": "ClaimReceipt",
+        "type": "object"
+      },
       "ComputerAccessBody": {
         "additionalProperties": false,
         "description": "Open one ability of one of my computers to one Person.",
@@ -2758,6 +2771,18 @@
         "title": "Envelope[CharacterStatus]",
         "type": "object"
       },
+      "Envelope_ClaimReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ClaimReceipt"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ClaimReceipt]",
+        "type": "object"
+      },
       "Envelope_ComputerAccessOverview_": {
         "properties": {
           "data": {
@@ -3022,6 +3047,18 @@
         "title": "Envelope[RequestReceipt]",
         "type": "object"
       },
+      "Envelope_ResultReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ResultReceipt"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ResultReceipt]",
+        "type": "object"
+      },
       "Envelope_SoulDocument_": {
         "properties": {
           "data": {
@@ -3044,6 +3081,18 @@
           "data"
         ],
         "title": "Envelope[SoulResult]",
+        "type": "object"
+      },
+      "Envelope_UpdateQueue_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UpdateQueue"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[UpdateQueue]",
         "type": "object"
       },
       "Envelope_UploadReceipt_": {
@@ -4782,6 +4831,33 @@
         "title": "PairReceipt",
         "type": "object"
       },
+      "PendingUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "running"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/UpdateTarget"
+          }
+        },
+        "required": [
+          "operation_id",
+          "target",
+          "status"
+        ],
+        "title": "PendingUpdate",
+        "type": "object"
+      },
       "PersonalRequest": {
         "additionalProperties": false,
         "properties": {
@@ -5191,6 +5267,20 @@
         "title": "PublishedComputerAccess",
         "type": "object"
       },
+      "QuestionCondition": {
+        "properties": {
+          "kind": {
+            "const": "question",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "QuestionCondition",
+        "type": "object"
+      },
       "ReceivedAgentShare": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -5519,6 +5609,19 @@
           "found"
         ],
         "title": "RequestReceipt",
+        "type": "object"
+      },
+      "ResultReceipt": {
+        "properties": {
+          "recorded": {
+            "title": "Recorded",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "recorded"
+        ],
+        "title": "ResultReceipt",
         "type": "object"
       },
       "SharePublishBody": {
@@ -6280,6 +6383,139 @@
         "title": "TurnState",
         "type": "object"
       },
+      "UpdateCatalog": {
+        "additionalProperties": false,
+        "properties": {
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/UpdateTarget"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "targets"
+        ],
+        "title": "UpdateCatalog",
+        "type": "object"
+      },
+      "UpdateClaim": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "title": "UpdateClaim",
+        "type": "object"
+      },
+      "UpdateQueue": {
+        "properties": {
+          "pending": {
+            "items": {
+              "$ref": "#/components/schemas/PendingUpdate"
+            },
+            "title": "Pending",
+            "type": "array"
+          }
+        },
+        "required": [
+          "pending"
+        ],
+        "title": "UpdateQueue",
+        "type": "object"
+      },
+      "UpdateResult": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "status",
+          "detail"
+        ],
+        "title": "UpdateResult",
+        "type": "object"
+      },
+      "UpdateTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "current": {
+            "title": "Current",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reference": {
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "device",
+              "deployment"
+            ],
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "label",
+          "current",
+          "available",
+          "detail",
+          "reference"
+        ],
+        "title": "UpdateTarget",
+        "type": "object"
+      },
       "UploadReceipt": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -6982,6 +7218,7 @@
                   "conversation": "#/components/schemas/ConversationCondition",
                   "owned_run": "#/components/schemas/OwnedRunCondition",
                   "plugin_event": "#/components/schemas/PluginEventCondition",
+                  "question": "#/components/schemas/QuestionCondition",
                   "time_due": "#/components/schemas/TimeDueCondition"
                 },
                 "propertyName": "kind"
@@ -6992,6 +7229,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/ConversationCondition"
+                },
+                {
+                  "$ref": "#/components/schemas/QuestionCondition"
                 },
                 {
                   "$ref": "#/components/schemas/PluginEventCondition"
@@ -7041,8 +7281,8 @@
   },
   "info": {
     "title": "Yuki personal API",
-    "version": "4.2.0",
-    "x-yuki-api-revision": 20
+    "version": "4.2.1",
+    "x-yuki-api-revision": 21
   },
   "openapi": "3.1.0",
   "paths": {
@@ -12609,6 +12849,222 @@
           }
         },
         "summary": "Stream"
+      }
+    },
+    "/client/v1/updates/claim": {
+      "post": {
+        "operationId": "claim_update_client_v1_updates_claim_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateClaim"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ClaimReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Claim Update"
+      }
+    },
+    "/client/v1/updates/result": {
+      "post": {
+        "operationId": "update_result_client_v1_updates_result_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ResultReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Result"
+      }
+    },
+    "/client/v1/updates/sync": {
+      "post": {
+        "operationId": "sync_updates_client_v1_updates_sync_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCatalog"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_UpdateQueue_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Updates"
       }
     },
     "/client/v1/uploads": {

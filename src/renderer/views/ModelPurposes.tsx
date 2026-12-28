@@ -63,6 +63,8 @@ export function ModelPurposes({
     const label = modelProfileLabel(t, i18n.language, data, id)
     return `${label.name} · ${label.detail}`
   }
+  const optional = data.optional_tasks ?? []
+  const tasks = [...data.tasks, ...optional]
   const choices = (task: string) => taskProfiles(data, task)
   const patch = (value: Partial<ModelDocument>) => save({ ...document, ...value })
   const resolved = (id: string) => {
@@ -114,14 +116,15 @@ export function ModelPurposes({
   return (
     <>
       <SettingsGroup data-frost-children heading={t('models:purposes')}>
-        {data.tasks.map((task) => (
+        {tasks.map((task) => (
           <SettingsRow key={task} label={modelTaskLabel(t, task)}>
             <Select
               aria-label={modelTaskLabel(t, task)}
-              value={document.routes[task]}
+              value={document.routes[task] ?? ''}
               disabled={locked}
               onChange={(event) => save(routed(document, task, event.target.value))}
             >
+              {optional.includes(task) && <option value="">{t('models:autoSelect')}</option>}
               {choices(task).map(([id]) => (
                 <option key={id} value={id}>
                   {profileName(id)}
@@ -136,14 +139,15 @@ export function ModelPurposes({
         heading={t('models:fallbacks')}
         description={t('models:fallbacksNote')}
       >
-        {data.tasks.map((task) => {
+        {tasks.map((task) => {
+          const head = document.routes[task]
           const chain = document.fallbacks?.[task] ?? []
           return (
             <SettingsRow key={task} label={modelTaskLabel(t, task)}>
               <Select
                 aria-label={t('models:plan.fallbackOf', { task: modelTaskLabel(t, task) })}
                 value={chain.length > 1 ? 'chain' : (chain[0] ?? '')}
-                disabled={locked}
+                disabled={locked || !head}
                 onChange={(event) =>
                   patch({
                     fallbacks: {
@@ -158,11 +162,12 @@ export function ModelPurposes({
                 {chain.length > 1 && (
                   <option value="chain">{chain.map(profileName).join(' → ')}</option>
                 )}
-                {fallbackProfiles(data, task, document.routes[task]!).map(([id]) => (
-                  <option key={id} value={id}>
-                    {profileName(id)}
-                  </option>
-                ))}
+                {head &&
+                  fallbackProfiles(data, task, head).map(([id]) => (
+                    <option key={id} value={id}>
+                      {profileName(id)}
+                    </option>
+                  ))}
               </Select>
             </SettingsRow>
           )

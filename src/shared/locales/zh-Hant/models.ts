@@ -3,6 +3,7 @@ export default {
   // Backend task IDs (routes); an ID not listed here is shown as is.
   task: {
     chat_agent: '對話與工作',
+    image_generation: '圖片生成',
     memory_extraction: '記憶擷取',
     memory_self_reflection: '記憶反思',
     memory_dream: '記憶整理',
@@ -16,6 +17,10 @@ export default {
     base_url: '服務位址',
     api_key_env: '金鑰環境變數',
     model: '模型 ID',
+    image_auto: '自動選用此連接畫圖',
+    image_edit_model: '改圖模型 ID',
+    image_aspect: '預設圖片比例',
+    image_format: '預設圖片格式',
     timeout_seconds: '逾時（秒）',
     max_retries: '重試次數',
     default_temperature: '溫度',
@@ -213,6 +218,7 @@ export default {
   fallbacksNote: '模型額度用完、限流或連不上時，新的請求改用備用模型。',
 
   purposes: '模型用途',
+  autoSelect: '自動選擇',
   webSearch: '聯網搜尋',
   searchModeTitle: '搜尋模式',
   searchModeDescription: '各模型的明確搜尋方式仍按原設定執行。',

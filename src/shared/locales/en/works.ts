@@ -19,6 +19,7 @@ export default {
   wait: {
     until: 'Waiting until {{time}}',
     message: 'Waiting for a new message',
+    question: 'Waiting for the other person to answer',
     pluginEvent: 'Waiting for a plugin event',
     terminal: 'Waiting for terminal work to finish',
     agent: 'Waiting for another agent to reply',

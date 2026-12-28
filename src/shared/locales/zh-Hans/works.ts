@@ -20,6 +20,7 @@ export default {
   wait: {
     until: '等到 {{time}}',
     message: '等待新的消息',
+    question: '等对方回答',
     pluginEvent: '等待插件事件',
     terminal: '等待终端工作完成',
     agent: '等待其他 Agent 回复',

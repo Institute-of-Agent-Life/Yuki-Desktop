@@ -1,6 +1,24 @@
 // Settings → Connection: the server, proactive messages, data and logout.
 export default {
   update: {
+    all: '一鍵更新',
+    components: 'Yuki、連接器與桌面 App',
+    review: '先查看此連線可安裝的版本。獨立管理的服務需另行更新。',
+    install: '安裝可用更新',
+    skip: '略過',
+    requiresServer: '先升級 Yuki，再核實配對與協定',
+    impact:
+      '請先備份資料並儲存工作。更新可能遷移資料庫、重啟服務與桌面 App、重新連接連接器，並中斷進行中的任務。',
+    authorize: '允許透過私訊更新',
+    consent:
+      '允許本人私訊「{{name}}」時在這台電腦執行更新。超級管理員也可更新受管理的伺服器。可能遷移資料庫、重啟並中斷任務，請先備份。',
+    component: { server: 'Yuki + Manager', connector: '連接器', desktop: '桌面 App' },
+    receipt: {
+      running: '等待核對',
+      succeeded: '已更新並核對',
+      failed: '更新失敗',
+      unknown: '尚未確認更新結果',
+    },
     title: '更新 Yuki',
     check: '檢查更新',
     checkFailed: '無法核實最新正式版。下方保留先前查到的版本或隨附版本。',
@@ -25,8 +43,9 @@ export default {
     manualGuide: '請由主機管理員升級，或在「連線方式」改用具部署權限的 SSH。',
     migration: '資料庫 {{from}} → {{to}} · 目標 API {{api}}',
     connector: '配套連接器 {{version}} · 協定 {{protocol}}',
-    protocolMismatch: '目前協定 {{current}} 與目標不相容。請在「這台電腦」另外更新連接器。',
-    separate: '這次只更新選取的 Yuki。桌面 App 和本機連接器需另外更新。',
+    protocolMismatch:
+      '目前協定 {{current}} 與目標不相容。請在「一鍵更新」確認能否一起升級，或在「這台電腦」單獨更新連接器。',
+    separate: '這裡顯示服務端配套的版本。本機可安裝的版本見「一鍵更新」。',
     details: '建置與映像識別',
     interruption:
       '服務會短暫中斷。更新後再連回原會話。若遷移未完成，先查看日誌，勿以舊映像啟動新資料庫。',

@@ -83,6 +83,7 @@ export class ServerUpdates {
     const previous = prior?.path === path ? prior.state : undefined
     const fetchRelease = check || !this.latest ? this.checkLatest() : undefined
     const device = connector.state(id).catch(() => undefined)
+    let supportsManagedUpdates = false
     let running: ServerBuild | undefined,
       lastVerified: ServerBuild | undefined,
       problem: string | undefined,
@@ -90,6 +91,7 @@ export class ServerUpdates {
     try {
       // Public, identity-checked metadata remains readable even on an old API.
       const meta = await connections.inspectServer(id)
+      supportsManagedUpdates = meta.capabilities?.includes('managed_updates') ?? false
       if (meta.min_client.desktop && !meetsMinimum(connections.version, meta.min_client.desktop))
         desktopRequired = meta.min_client.desktop
       running = {
@@ -138,6 +140,7 @@ export class ServerUpdates {
     }
     const state: ServerUpdateState = {
       channel,
+      supportsManagedUpdates,
       running,
       target,
       desktopRequired,
@@ -157,8 +160,23 @@ export class ServerUpdates {
     return state
   }
 
-  apply(id: string, version: string) {
+  apply(id: string, version: string, reviewed?: ServerUpdateState) {
     const underway = this.pending.get(id)
+    if (reviewed) {
+      const current = this.plans.get(id)?.state
+      const target = current?.target
+      if (
+        underway ||
+        !target ||
+        current?.channel !== reviewed.channel ||
+        target.revision !== reviewed.target.revision ||
+        target.apiRevision !== reviewed.target.apiRevision ||
+        target.schema !== reviewed.target.schema ||
+        target.installerSha256 !== reviewed.target.installerSha256 ||
+        target.bundleSha256 !== reviewed.target.bundleSha256
+      )
+        throw new ApiError('precondition_failed')
+    }
     if (underway) return underway
     const work = this.upgrade(id, version).finally(() => this.pending.delete(id))
     this.pending.set(id, work)
@@ -211,17 +229,24 @@ export class ServerUpdates {
       state.action !== 'current'
     )
       throw new ApiError('remote_upgrade_incomplete')
+    await this.verifyHealth(id, version)
+    return { ...state, busy: false }
+  }
+
+  async verifyHealth(id: string, version: string) {
     try {
-      const health = await this.request(connections.connection(id).baseUrl + '/healthz', {
-        redirect: 'error',
-        signal: AbortSignal.timeout(10000),
-      })
+      const health = await this.request(
+        this.options.connections.connection(id).baseUrl + '/healthz',
+        {
+          redirect: 'error',
+          signal: AbortSignal.timeout(10000),
+        },
+      )
       const data = (await health.json()) as { version: string; status: string }
       if (!health.ok || data.status !== 'ok' || data.version !== version)
         throw new ApiError('server_health_failed')
     } catch {
       throw new ApiError('server_health_failed')
     }
-    return { ...state, busy: false }
   }
 }

@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import type { components } from '../../shared/admin-contract.gen'
 import type { ModelBundle, ModelDocument, ModelProfile } from '../../shared/models'
 import source from '../../shared/locales/zh-Hant/models'
 
@@ -36,17 +37,23 @@ export function newKeyAlias(document: ModelDocument, name: string) {
   return alias
 }
 
-/** The profiles whose capabilities a task asks for, and for search those that already do it:
- * since Yuki 4.2.0 a model searches through its own connection without declaring it. */
+// The image API uses a model's connection, never subscription credentials or chat history.
+const drawing: components['schemas']['ModelTask'] = 'image_generation'
+
+/** Keep explicit search connections selectable independently of in-chat search capability. */
 export const taskProfiles = (data: Extract<ModelBundle, { valid: true }>, task: string) => {
   const { profiles } = data.document,
-    searching = Object.values(profiles).map((profile) => profile.search_connection)
+    searching = [
+      data.document.search_connection,
+      ...Object.values(profiles).map((profile) => profile.search_connection),
+    ]
   return Object.entries(profiles).filter(
     ([id, profile]) =>
       (task === 'search' && searching.includes(id)) ||
-      data.task_requirements[task]!.every((capability) =>
-        profile.capabilities?.includes(capability),
-      ),
+      ((task !== drawing || !profile.oauth_account) &&
+        data.task_requirements[task]!.every((capability) =>
+          profile.capabilities?.includes(capability),
+        )),
   )
 }
 
@@ -57,27 +64,33 @@ export const withFallback = (document: ModelDocument, task: string) =>
  * Whether one model may take over from another. Tool results written for Chat Completions
  * cannot be continued by the other protocols, so the server refuses that order.
  */
-const mayFollow = (document: ModelDocument, head: string, other: string) =>
+const mayFollow = (document: ModelDocument, task: string, head: string, other: string) =>
   other !== head &&
-  (document.profiles[head]!.protocol === 'chat_completions' ||
-    document.profiles[other]!.protocol !== 'chat_completions')
+  (task === drawing
+    ? !document.profiles[other]!.oauth_account
+    : document.profiles[head]!.protocol === 'chat_completions' ||
+      document.profiles[other]!.protocol !== 'chat_completions')
 
 export const fallbackProfiles = (
   data: Extract<ModelBundle, { valid: true }>,
   task: string,
   head: string,
-) => taskProfiles(data, task).filter(([id]) => mayFollow(data.document, head, id))
+) => taskProfiles(data, task).filter(([id]) => mayFollow(data.document, task, head, id))
 
 /** One task on another model, keeping the fallbacks that may follow it. */
 export function routed(document: ModelDocument, task: string, id: string): ModelDocument {
-  return {
-    ...document,
-    routes: { ...document.routes, [task]: id },
-    fallbacks: {
-      ...document.fallbacks,
-      [task]: (document.fallbacks?.[task] ?? []).filter((other) => mayFollow(document, id, other)),
-    },
+  const routes = { ...document.routes }
+  const fallbacks = { ...document.fallbacks }
+  if (id) {
+    routes[task] = id
+    fallbacks[task] = (fallbacks[task] ?? []).filter((other) =>
+      mayFollow(document, task, id, other),
+    )
+  } else {
+    delete routes[task]
+    delete fallbacks[task]
   }
+  return { ...document, routes, fallbacks }
 }
 
 /** What the setup of a subscription asks for, besides its model. */
@@ -100,19 +113,18 @@ export const planProfile = (document: ModelDocument, account: string, model: str
  * Who searches the web for the profile's chat, as `PlanChoice.search` names it. A profile that
  * still searches inside the chat request reads as `native` and is moved off it when saved.
  */
-export const planSearch = ({ search_mode, search_connection }: ModelProfile, id: string) =>
-  search_mode === 'native' || (search_mode === 'bridge' && search_connection === id)
-    ? 'native'
-    : search_mode === 'bridge' && search_connection
-      ? `bridge:${search_connection}`
-      : ''
+export function planSearch({ search_mode, search_connection }: ModelProfile, id: string) {
+  if (search_mode === 'native') return 'native'
+  if (!search_connection || (search_mode && search_mode !== 'bridge')) return ''
+  return search_connection === id ? 'native' : `bridge:${search_connection}`
+}
 
 /**
  * The subscription's own search also runs in a request of its own: OpenAI shows results only
  * to the request that searched, and Yuki takes back an answer whose sources are gone.
  */
 const searching = (profile: ModelProfile, id: string, search: string): ModelProfile =>
-  search
+  search && (profile.search_mode || planSearch(profile, id) !== search)
     ? {
         ...profile,
         search_mode: 'bridge',
