@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 vi.mock('electron', () => ({ safeStorage: { isEncryptionAvailable: () => false } }))
 import { Connections } from '../../src/main/connections'
+import { acceptsManagedUpdates } from '../../src/main/server-updates'
 import { LocalStore } from '../../src/main/store'
 import type { Connection, EventsPage, Me, Meta } from '../../src/shared/api'
 import { validateFixture } from '../fixtures/schema'
@@ -1099,4 +1100,37 @@ it.each([
     'invalid_response',
   )
   expect(posts).toBe(0)
+})
+
+it.each([18, 19, 20, 21])('gates sharing writes on current revision %i', async (revision) => {
+  const connections = setup()
+  const id = original.characterId
+  const posts: string[] = []
+  connections.credentials.set(`device/${id}/${original.personId}`, 'fixture-only')
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (input.endsWith('/meta')) return data('Envelope_Meta_', { ...meta, api_revision: revision })
+    posts.push(input)
+    return Response.json({ data: { ok: true } })
+  })
+  const grant = { requestId: REQUEST_ID, action: 'revoke', grantId: GRANT_ID } as const
+  const share = connections.agentShare(id, { ...grant, stop: false })
+  if (revision < 19) await expect(share).rejects.toHaveProperty('code', 'client_api_unavailable')
+  else await share
+  const access = connections.computerAccess(id, grant)
+  if (revision < 20) await expect(access).rejects.toHaveProperty('code', 'client_api_unavailable')
+  else await access
+  expect(posts).toEqual([
+    ...(revision >= 19 ? [expect.stringContaining('/agent-shares/')] : []),
+    ...(revision >= 20 ? [expect.stringContaining('/computer-access/')] : []),
+  ])
+})
+
+it('requires revision 21 and an explicit capability to sync managed updates', () => {
+  for (const revision of [19, 20, 21, 22]) {
+    const server = { ...meta, api_revision: revision }
+    expect(acceptsManagedUpdates(server)).toBe(false)
+    expect(acceptsManagedUpdates({ ...server, capabilities: ['managed_updates'] })).toBe(
+      revision >= 21,
+    )
+  }
 })

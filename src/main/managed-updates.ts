@@ -12,7 +12,7 @@ import type { AppUpdates } from './updates'
 
 interface Options {
   connections: Pick<Connections, 'connection' | 'client'>
-  servers: Pick<ServerUpdates, 'inspect' | 'apply' | 'verifyHealth'>
+  servers: Pick<ServerUpdates, 'acceptsUpdates' | 'inspect' | 'apply' | 'verifyHealth'>
   connector: Pick<AgentConnector, 'state' | 'upgradeManaged'>
   desktop: Pick<AppUpdates, 'state' | 'check' | 'download'>
   installDesktop(): Promise<boolean>
@@ -419,6 +419,12 @@ export class ManagedUpdates {
         !this.needsSync(id)
       )
         return
+      // A cached offer can outlive the server version or the device's permission.
+      const supported = await this.options.servers.acceptsUpdates(id)
+      if (key !== this.key(id) || !supported) {
+        this.inventory.delete(key)
+        return
+      }
       const client = this.options.connections.client(id)
       for (const receipt of outstanding) await this.report(client, key, receipt)
       const slot = this.permission(id)

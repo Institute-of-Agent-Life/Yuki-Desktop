@@ -72,7 +72,9 @@ test('one update executor handles chat receipts, restart, revocation and local s
     refused = false,
     lostClaim = false
   let afterClaim: (() => Promise<unknown>) | undefined
+  let requests = 0
   const api = createServer(async (req, res) => {
+    requests++
     if (req.headers.authorization !== 'Bearer device' || req.method !== 'POST')
       return res.writeHead(401).end()
     let data = ''
@@ -145,6 +147,7 @@ test('one update executor handles chat receipts, restart, revocation and local s
     connections: { connection: () => connection, client: () => new ApiClient(baseUrl, 'device') },
     servers: {
       verifyHealth: async () => {},
+      acceptsUpdates: async () => !!current.supportsManagedUpdates,
       inspect: async () => structuredClone(current),
       apply: async (_, version) => {
         effects.push('server/' + version)
@@ -183,6 +186,11 @@ test('one update executor handles chat receipts, restart, revocation and local s
     await expect(host.allow(id, true)).rejects.toThrow()
     current.supportsManagedUpdates = true
     await host.allow(id, true)
+    const beforeDowngrade = requests
+    current.supportsManagedUpdates = false
+    await host.sync(id, 'poll')
+    expect(requests).toBe(beforeDowngrade)
+    current.supportsManagedUpdates = true
     connection.baseUrl = baseUrl + '/other-route'
     expect(host.state(id).enabled).toBe(false)
     await host.sync(id)
@@ -436,6 +444,7 @@ test('install the bundled Connector and preserve the stopped pairing and journal
       connector,
       connections: { connection: () => connection, client: unused },
       servers: {
+        acceptsUpdates: unused,
         inspect: async () => ({
           channel: 'manual',
           action: 'manual',
