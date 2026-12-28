@@ -439,7 +439,7 @@ else {
       connected: () => pollUpdates('connector'),
       changed: () => {
         for (const connection of connections.list())
-          win?.webContents.send('yuki:hint', connection.characterId, 'refresh')
+          win?.webContents.send('yuki:hint', connection.characterId, 'connector')
         const current = connector.current()
         native.connectorOperation(current, (holder) => connector.control(holder))
         // macOS lists an app under a privacy pane only after it asks; ask once per launch.

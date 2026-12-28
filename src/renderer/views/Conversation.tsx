@@ -29,7 +29,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   Connection,
   EventsPage,
@@ -63,6 +63,7 @@ import { AttachmentPreview, DraftAttachments, MessageAttachment } from './Media'
 import { VoiceRecorder } from './VoiceRecorder'
 import mediaStyles from './Media.module.css'
 import { Markdown } from '../text/RichMarkdown'
+import { useRefresh } from '../queries/refresh'
 import { useHistory } from '../queries/history'
 import { PaletteHost, type PaletteCommand } from '../components/CommandPalette'
 import type { LoadedItem } from '../state/loaded'
@@ -131,6 +132,75 @@ function messageSender({ event }: MessageRecord, viewerPersonId: string) {
     : undefined
 }
 
+const MessageRows = memo(function MessageRows({
+  messages,
+  id,
+  name,
+  selection,
+  viewerPersonId,
+  messageActions,
+  cardActions,
+}: {
+  messages: MessageRecord[]
+  id: string
+  name: string
+  selection: number | undefined
+  viewerPersonId: string
+  messageActions: Pick<
+    React.ComponentProps<typeof Message>,
+    'onSelect' | 'onReference' | 'onAttachment' | 'onArtifact' | 'onJump' | 'verify'
+  >
+  cardActions: Pick<React.ComponentProps<typeof ConversationWork>, 'open' | 'reply'>
+}) {
+  const { dayKey, dayLabel } = useDisplayTime()
+  const displayedWorks = new Set<string>()
+  return messages.map((message, index) => {
+    const { event, receipt } = message
+    const time = messageTime(message)
+    const previous = messages[index - 1]
+    const sameDay = previous !== undefined && dayKey(time) === dayKey(messageTime(previous))
+    const sender = messageSender(message, viewerPersonId)
+    const consecutive =
+      sameDay && sender !== undefined && sender === messageSender(previous, viewerPersonId)
+    return (
+      <Fragment key={receipt ? `request/${receipt.requestId}` : `event/${event!.event_id}`}>
+        {!sameDay && (
+          <div className={styles.dateSeparator} data-frost>
+            {dayLabel(time)}
+          </div>
+        )}
+        <Message
+          {...message}
+          {...messageActions}
+          consecutive={consecutive}
+          characterId={id}
+          viewerPersonId={viewerPersonId}
+          name={name}
+          selected={event !== undefined && selection === event.event_id}
+        />
+        {event &&
+          (event.work_ids ?? [])
+            .filter((workId) => {
+              if (event.work_card_revisions && !Object.hasOwn(event.work_card_revisions, workId))
+                return false
+              if (displayedWorks.has(workId)) return false
+              displayedWorks.add(workId)
+              return true
+            })
+            .map((workId) => (
+              <ConversationWork
+                key={workId}
+                id={id}
+                work={workId}
+                revision={event.work_card_revisions?.[workId]}
+                {...cardActions}
+              />
+            ))}
+      </Fragment>
+    )
+  })
+})
+
 export function Conversation({
   connection,
   platform,
@@ -156,7 +226,6 @@ export function Conversation({
   const id = connection.characterId,
     query = useQueryClient(),
     view = useWorkspace((state) => state.view)
-  const { dayKey, dayLabel } = useDisplayTime()
   const target = useWorkspace((state) => state.target)
   const focusMode = useWorkspace((state) => state.focusMode)
   const [soulEditing, setSoulEditing] = useState(false)
@@ -193,7 +262,8 @@ export function Conversation({
   const [search, setSearch] = useState<string | null>(null)
   const palette = useRef<((open: boolean) => void) | null>(null)
   const alive = useRef(true)
-  const invalidatedReads = useRef(new Set<Promise<unknown>>())
+  const refresh = useRefresh(id)
+  const reconnecting = useRef(true)
   useEffect(() => {
     alive.current = true
     return () => {
@@ -355,61 +425,19 @@ export function Conversation({
     profileData = accessLost || hidesPrivateData(profile.error) ? undefined : profile.data
   const processing =
     online === 'online' && !activity.error && activity.data?.evidence === 'executing'
-  const refresh = useCallback(() => {
-    for (const key of [
-      'home',
-      'me',
-      'character',
-      'events',
-      'reference',
-      'outbox',
-      'uploads',
-      'content',
-      'activity',
-      'work',
-      'steps',
-      'character-commands',
-      'character-status',
-      'memory',
-      'automations',
-      'capabilities',
-    ]) {
-      const filter = { queryKey: [id, key] }
-      for (const entry of query.getQueryCache().findAll({
-        ...filter,
-        type: 'active',
-        fetchStatus: 'fetching',
-      })) {
-        const pending = entry.promise
-        if (!pending || invalidatedReads.current.has(pending)) continue
-        invalidatedReads.current.add(pending)
-        // Initial fetches reuse their old response even when invalidated. Deliver it,
-        // then honour the real change once without cancelling reads under frequent hints.
-        void pending.then(
-          () => {
-            invalidatedReads.current.delete(pending)
-            if (alive.current)
-              void query.invalidateQueries(
-                { queryKey: entry.queryKey, exact: true },
-                { cancelRefetch: false },
-              )
-          },
-          () => invalidatedReads.current.delete(pending),
-        )
-      }
-      void query.invalidateQueries(filter, { cancelRefetch: false })
-    }
-  }, [id, query])
+  const refreshSubmission = useCallback(() => {
+    refresh(['outbox'], ['uploads'], ['events', conversation, anchor])
+  }, [refresh, conversation, anchor])
   const finishVoice = useCallback(() => {
     setRecording(false)
-    refresh()
-  }, [refresh])
+    refreshSubmission()
+  }, [refreshSubmission])
   const cancelVoice = useCallback(() => setRecording(false), [])
   const mediaAction = async (work: Promise<unknown>) => {
     try {
       setMediaError('')
       await work
-      refresh()
+      refreshSubmission()
     } catch (error) {
       setMediaError(error instanceof Error ? error.message : t('conversation:attachFailed'))
     }
@@ -426,12 +454,13 @@ export function Conversation({
   const reconnect = useCallback(async () => {
     setReconnectError('')
     try {
+      reconnecting.current = true
       unwrap(await window.yuki.client.reconnect())
-      refresh()
+      refreshSubmission()
     } catch (error) {
       setReconnectError(error instanceof Error ? error.message : t('conversation:reconnectFailed'))
     }
-  }, [refresh])
+  }, [refreshSubmission])
   useEffect(() => {
     const wake = () => void reconnect()
     window.addEventListener('online', wake)
@@ -454,19 +483,61 @@ export function Conversation({
   useEffect(
     () =>
       window.yuki.client.onHint((character, kind, data) => {
-        if (character !== id) return
+        if (character !== id || kind === 'connector') return
         if (kind === 'sync' || kind === 'connection') liveMessage.current = undefined
-        if (kind === 'sync') query.setQueryData([id, 'sync'], data)
-        if (kind === 'conversation' || kind === 'work') {
-          if (kind === 'conversation') {
-            const entry = data as Home['main']
-            if (activeRange.current === `${entry.conversation_id}/null`) liveMessage.current = entry
+        if (kind === 'connection') {
+          const state = data as { state: 'online' | 'offline'; code?: string }
+          if (state.state === 'offline') reconnecting.current = true
+          setOnline(state.state)
+          setConnectionProblem(state.code ?? '')
+          if (state.state === 'online') setReconnectError('')
+          return
+        }
+        if (kind !== 'outbox') {
+          setOnline('online')
+          setReconnectError('')
+        }
+        if (kind === 'sync') {
+          const previous = query.getQueryData<SyncHint>([id, 'sync'])
+          const snapshot = data as SyncHint
+          query.setQueryData([id, 'sync'], snapshot)
+          if (reconnecting.current || !previous) {
+            refresh('work', 'steps')
+          } else {
+            // Roots leaving the active snapshot arrive as sync. A replacement
+            // snapshot can also contain other work and step changes.
+            const old = new Map(previous.works.map((item) => [item.work_id, item]))
+            for (const work of snapshot.works) {
+              const prior = old.get(work.work_id)
+              if (prior?.revision !== work.revision || prior.steps_token !== work.steps_token)
+                refresh(['work', work.work_id], ['steps', work.work_id])
+              old.delete(work.work_id)
+            }
+            for (const workId of old.keys()) refresh(['work', workId], ['steps', workId])
           }
-          query.setQueryData<SyncHint>([id, 'sync'], (current) => {
-            if (!current) return current
-            if (kind === 'conversation') {
-              const entry = data as Home['main']
-              return {
+          reconnecting.current = false
+          refresh(
+            'home',
+            'me',
+            'character',
+            'events',
+            'reference',
+            'outbox',
+            'uploads',
+            'activity',
+            'character-commands',
+            'character-status',
+            'memory',
+            'automations',
+            'capabilities',
+          )
+        } else if (kind === 'conversation') {
+          const entry = data as Home['main']
+          if (activeRange.current === `${entry.conversation_id}/null`) liveMessage.current = entry
+          query.setQueryData<SyncHint>(
+            [id, 'sync'],
+            (current) =>
+              current && {
                 ...current,
                 conversations: [
                   ...current.conversations.filter(
@@ -474,29 +545,55 @@ export function Conversation({
                   ),
                   entry,
                 ],
-              }
-            }
-            const work = data as SyncHint['works'][number]
-            return {
-              ...current,
-              works: [...current.works.filter((item) => item.work_id !== work.work_id), work],
-            }
-          })
-        }
-        if (kind === 'connection') {
-          const state = data as { state: 'online' | 'offline'; code?: string }
-          setOnline(state.state)
-          setConnectionProblem(state.code ?? '')
-          if (state.state === 'online') setReconnectError('')
-        } else {
-          if (kind !== 'outbox') {
-            setOnline('online')
-            setReconnectError('')
+              },
+          )
+          refresh(['home'], 'reference')
+          if (entry.conversation_id === conversation)
+            refresh(['events', conversation, anchor], ['activity', conversation])
+        } else if (kind === 'work' || kind === 'work_steps') {
+          const work = data as SyncHint['works'][number]
+          const snapshot = query.getQueryData<SyncHint>([id, 'sync'])
+          const known = snapshot?.works.find((item) => item.work_id === work.work_id)
+          if (kind === 'work' && snapshot)
+            query.setQueryData([id, 'sync'], {
+              ...snapshot,
+              works: [...snapshot.works.filter((item) => item.work_id !== work.work_id), work],
+            })
+          refresh(['work', work.work_id], ['steps', work.work_id], ['character-status'])
+          // A new Work can be linked to an event that is already on screen.
+          if (kind === 'work' && !known) refresh(['events', conversation, anchor], ['home'])
+        } else if (kind === 'activity') {
+          const fact = data as Activity
+          if (fact.conversation_id === conversation) {
+            const key = [id, 'activity', conversation]
+            // The event contains the entire activity projection. An older
+            // in-flight HTTP reply still needs a fresh read after it settles.
+            if (query.getQueryState(key)?.fetchStatus === 'fetching')
+              refresh(['activity', conversation])
+            else query.setQueryData(key, fact)
           }
-          refresh()
+          refresh(['character-status'])
+        } else if (kind === 'outbox' || kind === 'uploads') {
+          refreshSubmission()
+        } else if (kind === 'character' || kind === 'character-command') {
+          refresh(['character'], ['character-commands'], ['character-status'], ['me'])
+        } else if (kind === 'computer' || kind === 'computer-command') {
+          refresh(['character-status'])
+        } else if (kind === 'refresh' || kind === 'commands') {
+          // Management data, event associations and child delegations may change
+          // outside the active-root snapshot. WorkDetail also follows late receipts.
+          refresh(
+            'events',
+            'reference',
+            'me',
+            'character-status',
+            'memory',
+            'automations',
+            'capabilities',
+          )
         }
       }),
-    [id, refresh],
+    [id, refresh, refreshSubmission, query, conversation, anchor],
   )
   useEffect(() => {
     if (!active) return
@@ -572,9 +669,7 @@ export function Conversation({
       list.current = log
       place(
         log,
-        bottom.current && anchor === null
-          ? log.scrollHeight - log.clientHeight
-          : scrollTop.current,
+        bottom.current && anchor === null ? log.scrollHeight - log.clientHeight : scrollTop.current,
       )
       const sizes = new ResizeObserver((entries) => {
         if (following(log) && anchor === null)
@@ -799,7 +894,7 @@ export function Conversation({
     }
     updateReferences(currentReferences.current.filter((item) => !sentReferences.includes(item)))
     setBottom(true)
-    refresh()
+    refreshSubmission()
   }
   const more = async () => {
     if (earlierBusy.current || !eventData?.has_more || events.isFetching) return
@@ -818,7 +913,7 @@ export function Conversation({
     setHistoryError('')
     try {
       const page = await events.earlier(eventData)
-      const entry = query.getQueryCache().find<EventsPage>({ queryKey: events.key, exact: true })!
+      const entry = query.getQueryCache().get<EventsPage>(hashKey(events.key))!
       if (entry.state.fetchStatus !== 'idle' || entry.state.data !== eventData) {
         // Settle older Query delivery before reading the expanded range.
         await entry.cancel({ revert: true })
@@ -935,10 +1030,33 @@ export function Conversation({
   // What a message does, the same functions on every render, so that a message renders again only
   // when what it shows changes: a panel or menu opening, a page's state or the workspace's layout
   // changing renders the conversation, never each of its hundreds of loaded messages again.
-  const latest = useRef({ jumpTo, addReference, openAttachment, openArtifact, refresh })
-  useLayoutEffect(() => {
-    latest.current = { jumpTo, addReference, openAttachment, openArtifact, refresh }
+  const latest = useRef({
+    jumpTo,
+    addReference,
+    openAttachment,
+    openArtifact,
+    refreshSubmission,
+    openWork,
+    answerWork,
   })
+  useLayoutEffect(() => {
+    latest.current = {
+      jumpTo,
+      addReference,
+      openAttachment,
+      openArtifact,
+      refreshSubmission,
+      openWork,
+      answerWork,
+    }
+  })
+  const cardActions = useMemo(
+    () => ({
+      open: (workId: string) => latest.current.openWork(workId),
+      reply: (work: Work) => latest.current.answerWork(work),
+    }),
+    [],
+  )
   const messageActions = useMemo(
     () => ({
       onSelect: (event: PublicEvent) => setSelection(event.event_id),
@@ -948,34 +1066,48 @@ export function Conversation({
       onJump: (reference: MessageReference) => void latest.current.jumpTo(reference),
       verify: async (requestId: string) => {
         unwrap(await window.yuki.client.verify(id, requestId))
-        latest.current.refresh()
+        latest.current.refreshSubmission()
       },
     }),
     [id],
   )
   const entry = homeData?.entries.find((item) => item.conversation_id === conversation)
-  const pending = isMain
-    ? (outbox.data ?? []).filter((item) =>
-        item.eventId
+  const { visible, messages } = useMemo(() => {
+    const receipts = new Map<number, Receipt>()
+    const pending: MessageRecord[] = []
+    for (const item of outbox.data ?? []) {
+      if (item.eventId !== null && !receipts.has(item.eventId)) receipts.set(item.eventId, item)
+      if (
+        isMain &&
+        (item.eventId
           ? anchor === null && eventData && item.eventId > eventData.latest_event_id
-          : item.state !== 'result' || item.problem,
+          : item.state !== 'result' || item.problem)
       )
-    : []
-  const visible = (eventData?.items ?? []).filter(
-    (item) =>
-      search === null || item.content.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
-  )
-  const messages: MessageRecord[] = [
-    ...visible.map((event) => ({
-      event,
-      receipt: outbox.data?.find((item) => item.eventId === event.event_id),
-    })),
-    ...pending.map((receipt) => ({ receipt })),
-  ]
+        pending.push({ receipt: item })
+    }
+    const needle = search?.toLocaleLowerCase()
+    const visible = (eventData?.items ?? []).filter(
+      (item) => !needle || item.content.toLocaleLowerCase().includes(needle),
+    )
+    const messages: MessageRecord[] = [
+      ...visible.map((event) => ({ event, receipt: receipts.get(event.event_id) })),
+      ...pending,
+    ]
+    return { visible, messages }
+  }, [outbox.data, isMain, anchor, eventData, search])
   const presence = characterPresence(
     t,
     online,
     accessLost || hidesPrivateData(characterStatus.error) ? undefined : characterStatus.data,
+  )
+  const visuals = useMemo(
+    () => ({
+      id,
+      name,
+      profile: profileData,
+      presence: { color: presence.color, text: presence.text },
+    }),
+    [id, name, profileData, presence.color, presence.text],
   )
   const paletteNavigate = (run: () => void) => {
     palette.current?.(false)
@@ -1083,9 +1215,8 @@ export function Conversation({
         ]
       : []),
   ]
-  const displayedWorks = new Set<string>()
   return (
-    <CharacterVisuals.Provider value={{ id, name, profile: profileData, presence }}>
+    <CharacterVisuals.Provider value={visuals}>
       <Workspace
         mainConversation={isMain}
         onChat={() => choose(connection.conversationId)}
@@ -1241,7 +1372,7 @@ export function Conversation({
                     item={item}
                     verify={async () => {
                       unwrap(await window.yuki.client.verify(id, item.requestId))
-                      refresh()
+                      refreshSubmission()
                     }}
                   />
                 ))}
@@ -1441,54 +1572,15 @@ export function Conversation({
                   <p>{t('conversation:emptyDescription')}</p>
                 </div>
               )}
-              {messages.map((message, index) => {
-                const { event, receipt } = message
-                const time = messageTime(message)
-                const previous = messages[index - 1]
-                const sameDay =
-                  previous !== undefined && dayKey(time) === dayKey(messageTime(previous))
-                const sender = messageSender(message, connection.personId)
-                const consecutive =
-                  sameDay &&
-                  sender !== undefined &&
-                  sender === messageSender(previous, connection.personId)
-                return (
-                  <Fragment
-                    key={receipt ? `request/${receipt.requestId}` : `event/${event!.event_id}`}
-                  >
-                    {!sameDay && (
-                      <div className={styles.dateSeparator} data-frost>
-                        {dayLabel(time)}
-                      </div>
-                    )}
-                    <Message
-                      {...message}
-                      {...messageActions}
-                      consecutive={consecutive}
-                      characterId={id}
-                      viewerPersonId={connection.personId}
-                      name={name}
-                      selected={event !== undefined && selection === event.event_id}
-                    />
-                    {!accessLost &&
-                      (event?.work_ids ?? [])
-                        .filter((workId) => {
-                          if (displayedWorks.has(workId)) return false
-                          displayedWorks.add(workId)
-                          return true
-                        })
-                        .map((workId) => (
-                          <ConversationWork
-                            key={workId}
-                            id={id}
-                            work={workId}
-                            open={openWork}
-                            reply={answerWork}
-                          />
-                        ))}
-                  </Fragment>
-                )
-              })}
+              <MessageRows
+                messages={messages}
+                id={id}
+                name={name}
+                selection={selection}
+                viewerPersonId={connection.personId}
+                messageActions={messageActions}
+                cardActions={cardActions}
+              />
               <div className={styles.noteSlot}>
                 {noteShown && (
                   <div

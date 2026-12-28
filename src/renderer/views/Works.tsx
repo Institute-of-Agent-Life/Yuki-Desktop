@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, CircleHelp, File, X } from 'lucide-react'
 import type {
@@ -26,6 +26,7 @@ import {
   type Status,
 } from '../components/Controls'
 import { hidesPrivateData, problemText, unwrap } from '../queries/client'
+import { refreshExact } from '../queries/refresh'
 import { useWorkspace } from '../state/workspace'
 import styles from './Works.module.css'
 import chatStyles from './Conversation.module.css'
@@ -458,15 +459,10 @@ export function WorkDetail({
           kind === 'computer' ||
           kind === 'refresh'
         ) {
-          void query.invalidateQueries({ queryKey: [id, 'work', workId] }, { cancelRefetch: false })
-          void query.invalidateQueries(
-            { queryKey: [id, 'steps', workId] },
-            { cancelRefetch: false },
-          )
+          refreshExact(query, [id, 'work', workId], [id, 'steps', workId])
         }
         if (kind === 'commands') {
-          void query.invalidateQueries({ queryKey: [id, 'commands'] })
-          void query.invalidateQueries({ queryKey: [id, 'work-question-drafts', workId] })
+          refreshExact(query, [id, 'commands'], [id, 'work-question-drafts', workId])
         }
       }),
     [id, workId, query, work.data, allSteps],
@@ -699,7 +695,7 @@ function SubtaskState({
             kind === 'refresh' ||
             (kind === 'work' && (data as { work_id?: string }).work_id === workId))
         )
-          void query.invalidateQueries({ queryKey: [id, 'work', workId] }, { cancelRefetch: false })
+          refreshExact(query, [id, 'work', workId])
       }),
     [id, workId, query],
   )
@@ -1027,14 +1023,16 @@ function CommandStatus({ id, item }: { id: string; item: WorkCommandItem }) {
     </div>
   )
 }
-export function ConversationWork({
+export const ConversationWork = memo(function ConversationWork({
   id,
   work,
+  revision,
   open,
   reply,
 }: {
   id: string
   work: Work | string
+  revision?: number
   open(workId: string): void
   reply(work: Work): void
 }) {
@@ -1047,6 +1045,28 @@ export function ConversationWork({
     queryFn: () => read<Work>(id, { kind: 'work', workId }),
     initialData: typeof work === 'string' ? undefined : work,
   })
+  const query = useQueryClient()
+  const outdated = detail.data && revision !== undefined && detail.data.revision < revision
+  useEffect(() => {
+    if (outdated) refreshExact(query, [id, 'work', workId])
+  }, [query, id, workId, outdated, revision])
+
+  // Only roots have their own live hints. A child can settle in the same
+  // transaction as its root, or resume later under the original Work ID.
+  const root = detail.data?.budget.root_id
+  const followsRoot =
+    !detail.data || (root !== workId && (!terminal(detail.data) || !!detail.data.delegation))
+  useEffect(() => {
+    if (!followsRoot) return
+    return window.yuki.client.onHint((character, kind, data) => {
+      if (character !== id) return
+      const parent = kind === 'work' && (data as { work_id: string }).work_id === root
+      // Old event pages cannot tell a changed child from an unchanged one.
+      if (parent || (revision === undefined && ['sync', 'refresh', 'commands'].includes(kind)))
+        refreshExact(query, [id, 'work', workId])
+    })
+  }, [id, workId, root, followsRoot, revision, query])
+
   // A Work the Host opened only to carry a private request's tools is that request itself;
   // the conversation already shows it, so its card stays in the Works list alone.
   if (hidesPrivateData(detail.error) || !detail.data || detail.data.admission === 'host_execution')
@@ -1068,7 +1088,7 @@ export function ConversationWork({
       <CancelWorkSheet id={id} work={cancel} close={() => setCancel(null)} />
     </>
   )
-}
+})
 export function CancelWorkSheet({
   id,
   work,

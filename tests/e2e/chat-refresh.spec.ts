@@ -1,0 +1,177 @@
+import { expect, test } from '@playwright/test'
+import { writeFile } from 'node:fs/promises'
+
+type Fixture = Window & {
+  regression: {
+    snapshot(): { reads: string[] } & Measurements
+    advanceChild(): void
+    hint(kind: string, data: unknown): void
+  }
+}
+
+test('a legacy event page keeps the original card without reloading it on unrelated hints', async ({
+  page,
+}) => {
+  await page.goto('http://127.0.0.1:4178/renderer-regressions.html?case=historical-work')
+  const card = page.getByRole('heading', { name: 'Completed work from the original message' })
+  await expect(card).toHaveCount(1)
+  const reads = () =>
+    page.evaluate(() => (window as unknown as Fixture).regression.snapshot().reads)
+  const initial = await reads()
+  const read = (kind: string, data: unknown) =>
+    page.evaluate(({ kind, data }) => (window as unknown as Fixture).regression.hint(kind, data), {
+      kind,
+      data,
+    })
+  await read('activity', {
+    conversation_id: 'conversation',
+    revision: 2,
+    sources: [],
+    step_kind: 'tool',
+    evidence: 'executing',
+  })
+  await read('work', { work_id: 'other-work', revision: 1 })
+  await read('refresh', {})
+  await expect.poll(async () => (await reads()).slice(initial.length)).toContain('me')
+  const changed = await reads()
+  await read('work', { work_id: 'historical-work', revision: 2 })
+  await expect.poll(async () => (await reads()).slice(changed.length)).toContain('work')
+  await expect(card).toHaveCount(1)
+  const unrelated = changed.slice(initial.length)
+  await writeFile(
+    test.info().outputPath('legacy-card-reads.json'),
+    JSON.stringify(
+      { initial, unrelated, matching: (await reads()).slice(changed.length) },
+      null,
+      2,
+    ),
+  )
+  expect(unrelated).not.toContain('work')
+})
+
+type Measurements = { historyReads: string[]; enumerated: number; cardUpdates: string[] }
+for (const cards of [1, 25]) {
+  test(`targeted hints with ${cards} historical cards touch only the changed work`, async ({
+    page,
+  }) => {
+    await page.goto(
+      `http://127.0.0.1:4178/renderer-regressions.html?case=historical-work&cards=${cards}`,
+    )
+    await expect(
+      page.getByRole('heading', { name: `history-${cards - 1}`, exact: true }),
+    ).toHaveCount(1)
+    const snapshot = () =>
+      page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        const { historyReads, enumerated, cardUpdates } = (
+          window as unknown as Fixture
+        ).regression.snapshot()
+        return { historyReads, enumerated, cardUpdates }
+      })
+    const before = await snapshot()
+    await page.evaluate(() => {
+      const { hint } = (window as unknown as Fixture).regression
+      hint('activity', {
+        conversation_id: 'conversation',
+        evidence: 'executing',
+        sources: [],
+        step_kind: 'tool',
+        revision: 3,
+      })
+      hint('connector', {})
+      hint('conversation', { conversation_id: 'other', revision: 3 })
+      hint('work', { work_id: 'history-0', revision: 3 })
+      hint('work', { work_id: 'history-0', revision: 3 })
+    })
+    await expect
+      .poll(async () => (await snapshot()).historyReads.length)
+      .toBeGreaterThan(before.historyReads.length)
+    const after = await snapshot()
+    const updates = {
+      enumerated: after.enumerated - before.enumerated,
+      reads: after.historyReads.slice(before.historyReads.length),
+      cardUpdates: after.cardUpdates.slice(before.cardUpdates.length),
+    }
+    await writeFile(
+      test.info().outputPath('incremental.json'),
+      JSON.stringify({ cards, initial: before.historyReads, updates }, null, 2),
+    )
+    expect(updates.reads).toEqual(['history-0'])
+    expect(updates.cardUpdates.every((id) => id === 'history-0')).toBe(true)
+    expect(updates.enumerated).toBe(0)
+  })
+}
+
+for (const [kind, data] of [
+  ['refresh', {}],
+  ['work', { work_id: 'root', revision: 2 }],
+  ['sync', { conversations: [], works: [], activity: [] }],
+] as const) {
+  test(`a child card reaches completion when only ${kind} is received`, async ({ page }) => {
+    await page.goto(
+      'http://127.0.0.1:4178/renderer-regressions.html?case=historical-work&cards=2&child',
+    )
+    const child = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: 'history-0' }) })
+    await expect(child).toBeVisible()
+    const result = await page.evaluate(
+      async ({ kind, data }) => {
+        const fixture = (window as unknown as Fixture).regression
+        const settle = () =>
+          new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        fixture.hint('sync', {
+          conversations: [],
+          works: [{ work_id: 'root', revision: 1 }],
+          activity: [],
+        })
+        await settle()
+        const before = fixture.snapshot().historyReads.length
+        fixture.advanceChild()
+        fixture.hint(kind, data)
+        await settle()
+        return fixture.snapshot().historyReads.slice(before)
+      },
+      { kind, data },
+    )
+    await writeFile(test.info().outputPath('child-refresh.json'), JSON.stringify({ kind, result }))
+    expect(result).toEqual(['history-0'])
+    await expect(child.getByText('已完成', { exact: true })).toBeVisible()
+  })
+}
+
+test('a projected card can end, remain unchanged and reopen while the event revision stays fixed', async ({
+  page,
+}) => {
+  await page.goto(
+    'http://127.0.0.1:4178/renderer-regressions.html?case=historical-work&cards=2&child&projected',
+  )
+  const child = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: 'history-0' }) })
+  await expect(child).toBeVisible()
+  const refresh = (changed: boolean) =>
+    page.evaluate(async (changed) => {
+      const fixture = (window as unknown as Fixture).regression
+      const before = fixture.snapshot().historyReads.length
+      if (changed) fixture.advanceChild()
+      fixture.hint('refresh', {})
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      return fixture.snapshot().historyReads.slice(before)
+    }, changed)
+  const complete = await refresh(true)
+  const unchanged = await refresh(false)
+  const reopen = await refresh(true)
+  await writeFile(
+    test.info().outputPath('projected-card.json'),
+    JSON.stringify({ complete, unchanged, reopen }),
+  )
+  expect({ complete, unchanged, reopen }).toEqual({
+    complete: ['history-0'],
+    unchanged: [],
+    reopen: ['history-0'],
+  })
+  await expect(child.getByText('已完成', { exact: true })).toHaveCount(0)
+})

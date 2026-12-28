@@ -75,6 +75,26 @@ const held = () => new Promise((resolve) => setTimeout(resolve, readDelay))
 let holdNextSecondPage = false
 let releaseSecondPage: (() => void) | undefined
 const queries = new QueryClient()
+const historyCards = Number(new URLSearchParams(location.search).get('cards'))
+const historyReads: string[] = []
+let enumerated = 0
+let childRevision = 2
+const projected = new URLSearchParams(location.search).has('projected')
+const cardUpdates: string[] = []
+if (historyCards) {
+  const cache = queries.getQueryCache()
+  const all = cache.getAll.bind(cache)
+  cache.getAll = () => {
+    const entries = all()
+    enumerated += entries.length
+    return entries
+  }
+  cache.subscribe(({ type, query }) => {
+    // ConversationWork passes the observer its new options on every render.
+    if (type === 'observerOptionsUpdated' && query.queryKey[1] === 'work')
+      cardUpdates.push(String(query.queryKey[2]))
+  })
+}
 const source = {
   binding_id: 'binding',
   conversation_id: 'conversation',
@@ -424,6 +444,7 @@ Object.assign(window, {
       },
       read: async (_id: string, route: ApiRead) => {
         reads.push(route.kind)
+        if (historyCards && route.kind === 'work') historyReads.push(route.workId)
         if (readDelay) await held()
         if (route.kind === 'me') return { ok: true, value: { is_superuser: true, bindings: [] } }
         if (route.kind === 'proactive-route')
@@ -575,6 +596,37 @@ Object.assign(window, {
                     : glassItems
                         .filter((item) => item.event_id > route.after!)
                         .slice(0, route.limit),
+              },
+            }
+          }
+          if (historyCards && route.kind === 'events') {
+            const items = Array.from({ length: historyCards }, (_, index) => ({
+              ...historicalEvents.items[0]!,
+              id: index + 1,
+              event_id: index + 1,
+              work_ids: [`history-${index}`],
+              ...(projected
+                ? { work_card_revisions: { [`history-${index}`]: index === 0 ? childRevision : 2 } }
+                : {}),
+            }))
+            return {
+              ok: true,
+              value: { ...historicalEvents, latest_event_id: historyCards, items },
+            }
+          }
+          if (historyCards && route.kind === 'work') {
+            const child =
+              new URLSearchParams(location.search).has('child') && route.workId === 'history-0'
+            return {
+              ok: true,
+              value: {
+                ...historicalWork,
+                work_id: route.workId,
+                goal: route.workId,
+                state: child && childRevision !== 3 ? 'waiting_user' : 'completed',
+                revision: child ? childRevision : historicalWork.revision,
+                parent_work_id: child ? 'root' : null,
+                budget: { ...historicalWork.budget, root_id: child ? 'root' : route.workId },
               },
             }
           }
@@ -807,6 +859,9 @@ Object.assign(window, {
       mainHistoryReads,
       contentReads,
       lateWorkReads,
+      historyReads,
+      enumerated,
+      cardUpdates,
       heldSecondPage: !!releaseSecondPage,
       workStepsToken: queries.getQueryData<Work>(['role', 'work', historicalWork.work_id])
         ?.steps_token,
@@ -848,8 +903,14 @@ Object.assign(window, {
     serverDown: (down: boolean) => {
       serverDown = down
     },
-    hint: (kind: string) => {
-      for (const listener of hintListeners) listener('role', kind, {})
+    advanceChild: () => {
+      childRevision++
+    },
+    hint: (
+      kind: string,
+      data: unknown = kind === 'sync' ? { conversations: [], works: [], activity: [] } : {},
+    ) => {
+      for (const listener of hintListeners) listener('role', kind, data)
     },
     receiveGlassPicture: (content: string, sticker: boolean) =>
       appendGlassMessage(content, true, {

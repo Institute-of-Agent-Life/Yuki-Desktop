@@ -3310,6 +3310,13 @@
             "title": "Text",
             "type": "string"
           },
+          "work_card_revisions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Work Card Revisions",
+            "type": "object"
+          },
           "work_ids": {
             "items": {
               "type": "string"
