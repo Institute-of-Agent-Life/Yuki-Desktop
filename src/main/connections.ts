@@ -764,13 +764,26 @@ export class Connections {
       },
     )
   }
+  private async sharingClient(id: string, minimum: number) {
+    const { baseUrl, personId, bindingId, deviceId } = this.connection(id)
+    const meta = await this.serverInfo(id)
+    const current = this.connection(id)
+    if (
+      meta.api_revision < minimum ||
+      baseUrl !== current.baseUrl ||
+      personId !== current.personId ||
+      bindingId !== current.bindingId ||
+      deviceId !== current.deviceId
+    )
+      throw new ApiError('client_api_unavailable')
+    return this.client(id)
+  }
   /** One command on a granted instance under its own request ID: the server replays the
    * same ID as the same command, so a lost reply is asked again with it. Any person may
    * grant their own instance or answer for it; the server checks ownership. */
   async agentShare(id: string, command: AgentShareCommand) {
     uuid(command.requestId)
-    const client = this.client(id)
-    await this.identify(id)
+    const client = await this.sharingClient(id, 19)
     if (command.action === 'publish')
       return client.post<unknown>('agent-shares', {
         request_id: command.requestId,
@@ -800,8 +813,7 @@ export class Connections {
    * request ID as above. */
   async computerAccess(id: string, command: ComputerAccessCommand) {
     uuid(command.requestId)
-    const client = this.client(id)
-    await this.identify(id)
+    const client = await this.sharingClient(id, 20)
     if (command.action === 'publish')
       return client.post<unknown>('computer-access', {
         request_id: command.requestId,

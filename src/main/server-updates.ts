@@ -1,7 +1,7 @@
 import { meetsMinimum } from '../shared/version'
 import { gt, valid } from 'semver'
 import bundled from '../../contracts/ssh-server.json' with { type: 'json' }
-import type { Connection } from '../shared/api'
+import type { Connection, Meta } from '../shared/api'
 import type { ConnectorState } from '../shared/connector'
 import type {
   ServerBuild,
@@ -12,6 +12,10 @@ import type {
 import type { Connections } from './connections'
 import { ApiError } from './api/client'
 import { assertUpgrade, latestRelease, withReleaseFiles } from './server-release'
+
+export function acceptsManagedUpdates(meta: Meta) {
+  return meta.api_revision >= 21 && meta.capabilities?.includes('managed_updates') === true
+}
 
 interface Manager {
   running(id: string): Promise<ServerBuild>
@@ -63,6 +67,9 @@ export class ServerUpdates {
   ) {
     this.request = options.request ?? fetch
   }
+  async acceptsUpdates(id: string) {
+    return acceptsManagedUpdates(await this.options.connections.inspectServer(id))
+  }
   private channel(id: string) {
     if (this.options.connections.connection(id).transport?.kind === 'ssh') return 'ssh'
     return this.options.local.manages(id) ? 'local' : 'manual'
@@ -91,7 +98,7 @@ export class ServerUpdates {
     try {
       // Public, identity-checked metadata remains readable even on an old API.
       const meta = await connections.inspectServer(id)
-      supportsManagedUpdates = meta.capabilities?.includes('managed_updates') ?? false
+      supportsManagedUpdates = acceptsManagedUpdates(meta)
       if (meta.min_client.desktop && !meetsMinimum(connections.version, meta.min_client.desktop))
         desktopRequired = meta.min_client.desktop
       running = {
