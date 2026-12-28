@@ -41,6 +41,8 @@ export function refreshExact(client: QueryClient, ...keys: QueryKey[]) {
   }
 }
 
+type RefreshTarget = string | QueryKey
+
 // Group reads by view once, so a management or conversation hint can refresh
 // every relevant page without walking the history of every character.
 export function useRefresh(id: string) {
@@ -67,7 +69,7 @@ export function useRefresh(id: string) {
   }, [client, id])
 
   return useCallback(
-    (...keys: (string | QueryKey)[]) => {
+    (...keys: [RefreshTarget, ...RefreshTarget[]]) => {
       for (const key of keys) {
         if (typeof key === 'string')
           groups.current.get(key)?.forEach((entry) => schedule(client.getQueryCache(), entry))

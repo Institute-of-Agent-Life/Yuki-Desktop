@@ -1621,7 +1621,13 @@ export function Conversation({
                 id={id}
                 platform={platform}
                 work={replyWork}
-                done={refresh}
+                done={() =>
+                  refresh(
+                    ['work', replyWork.work_id],
+                    ['steps', replyWork.work_id],
+                    ['events', conversation, anchor],
+                  )
+                }
                 close={() => setReplyWork(undefined)}
                 commandEnter={preferences.sendKey === 'command-enter'}
                 question={
@@ -1654,7 +1660,11 @@ export function Conversation({
                     }
                     onRecord={() => (recording ? finishRecording.current?.() : setRecording(true))}
                   >
-                    <DraftAttachments id={id} items={uploads.data ?? []} refresh={refresh} />
+                    <DraftAttachments
+                      id={id}
+                      items={uploads.data ?? []}
+                      refresh={() => refresh(['uploads'])}
+                    />
                     {recording && (
                       <VoiceRecorder
                         id={id}
