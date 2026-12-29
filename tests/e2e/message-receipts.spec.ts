@@ -572,3 +572,54 @@ test('D1 one open receipt follows the original offline draft through acceptance 
     await rig.close(success)
   }
 })
+
+// A reachable HTTP endpoint can return during SSE's exponential backoff. Exercise
+// that gap with the real main process. Only a new stream can deliver the sync.
+test('D3 a verified server read wakes the disconnected subscription', async () => {
+  test.slow()
+  const rig = await yukiFixture()
+  const proxy = await forwardProxy(rig.base, '/recover')
+  const app = await rig.launch('read-before-reconnect')
+  let success = false
+  try {
+    const page = await app.firstWindow()
+    await pairUI(page, proxy.base, await rig.code())
+    const { characterId } = await currentConnection(page)
+    const observed = await page.evaluateHandle((characterId) => {
+      const states: string[] = []
+      window.yuki.client.onHint((id, kind, data) => {
+        if (id !== characterId) return
+        if (kind === 'connection') states.push((data as { state: string }).state)
+        if (kind === 'sync') states.push(kind)
+      })
+      return states
+    }, characterId)
+    const stream = '/client/v1/stream'
+    proxy.faults.unavailable.add(stream)
+    proxy.disconnectStreams()
+    // Fail only the stream. Unrelated offline hints do not prove a stream attempt.
+    await expect
+      .poll(() => proxy.outcomes.filter((r) => r.path.startsWith(stream) && r.status === 503).length)
+      .toBeGreaterThanOrEqual(3)
+    const before = proxy.calls.length
+    proxy.faults.unavailable.delete(stream)
+    const recovered = await page.evaluate(async (id) => {
+      const read = await window.yuki.client.read(id, { kind: 'me' })
+      return read.ok
+    }, characterId)
+    expect(recovered).toBe(true)
+    await expect.poll(() => observed.jsonValue(), { timeout: 5000 }).toContain('sync')
+    const calls = proxy.calls.slice(before)
+    expect(calls.some((c) => c.path.startsWith(stream))).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/client/v1/messages')).toBe(false)
+    await writeFile(
+      test.info().outputPath('read-recovery.json'),
+      JSON.stringify({ states: await observed.jsonValue(), calls }, null, 2),
+    )
+    success = true
+  } finally {
+    await app.close().catch(() => {})
+    await proxy.close()
+    await rig.close(success)
+  }
+})

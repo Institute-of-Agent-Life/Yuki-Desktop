@@ -9,6 +9,7 @@ export async function forwardProxy(target: string, prefix: string) {
   const completed = new Set<(typeof calls)[number]>()
   const faults = {
     offline: false,
+    unavailable: new Set<string>(),
     holdReceipts: false,
     holdRequestIds: new Set<string>(),
     holdResponses: new Set<string>(),
@@ -35,6 +36,7 @@ export async function forwardProxy(target: string, prefix: string) {
     res.once('finish', () => completed.add(call))
     if (
       faults.offline ||
+      faults.unavailable.has(parsed.pathname) ||
       (req.method === 'POST' &&
         [...faults.rejectPostSuffixes].some((suffix) => path.endsWith(suffix))) ||
       (path.includes('/requests/') &&
