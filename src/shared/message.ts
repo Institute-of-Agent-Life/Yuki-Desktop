@@ -1,3 +1,17 @@
+import type { OriginalRequest } from './api'
+
+export function matchesMessageRequest(
+  source: OriginalRequest,
+  conversationId: string,
+  payloadHash?: string,
+) {
+  return (
+    source.operation_kind === 'message' &&
+    source.target === conversationId &&
+    (payloadHash === undefined || source.payload_hash === payloadHash)
+  )
+}
+
 // Match Python str.strip on the server, including NEL and excluding the BOM.
 export function normalizeMessageText(text: string): string {
   const whitespace = (at: number) =>

@@ -13,6 +13,10 @@ import {
 } from '../fixtures/backend'
 import { forwardProxy } from '../fixtures/forward-proxy'
 import { chooseTransparency } from '../fixtures/transparency'
+import type { Home } from '../../src/shared/api'
+
+const openQQEntry = (page: Page) => navigate(page, /^QQ 私聊 ·/)
+
 async function open(page: Page, text = '') {
   await page.keyboard.press('ControlOrMeta+k')
   const dialog = page.getByRole('dialog', { name: '指令面板', exact: true }),
@@ -42,7 +46,7 @@ test('palette searches only actual loaded entries and exact-event verification n
       ),
     ).toBe(false)
     await page.keyboard.press('Escape')
-    await navigate(page, /^QQ 私聊 ·/)
+    await openQQEntry(page)
     await expect(page.getByText('QQ 原入口的真實帳本內容', { exact: true })).toBeVisible()
     await navigate(page, '桌面對話')
     const composer = page.getByRole('textbox', {
@@ -86,7 +90,7 @@ test('palette searches only actual loaded entries and exact-event verification n
     expect(nextResponse.status).toBe(200)
     const next = (await nextResponse.json()) as { event_id: number; conversation_id: string }
     expect(next.conversation_id).toBe(source.conversation_id)
-    await navigate(page, /^QQ 私聊 ·/)
+    await openQQEntry(page)
     await expect(page.locator(`article[data-event-id="${next.event_id}"]`)).toBeVisible()
     await navigate(page, '桌面對話')
     palette = await open(page, 'QQ 原入口')
@@ -135,12 +139,105 @@ test('palette searches only actual loaded entries and exact-event verification n
     proxy.faults.holdResponses.delete(home)
     proxy.releaseResponses(home)
     await page.keyboard.press('Escape')
-    await navigate(page, /^QQ 私聊 ·/)
+    await openQQEntry(page)
     await expect(page.locator(`article[data-event-id="${source.event_id}"]`)).toHaveCount(0)
     await expect(page.locator(`article[data-event-id="${next.event_id}"]`)).toBeVisible()
     success = true
   } finally {
     await app.close().catch(() => {})
+    await proxy.close()
+    await rig.close(success)
+  }
+})
+
+// A conversation hint received while hidden can be dropped, can fetch an unseen page,
+// or can update the latest page but leave a previously visited anchor showing a deletion.
+test('restoring a hidden entry reconciles its latest page and a cached search anchor', async () => {
+  const rig = await yukiFixture(),
+    proxy = await forwardProxy(rig.base, '/history'),
+    app = await rig.launch('palette-history')
+  let success = false
+  const stream = '/client/v1/stream?works=active'
+  try {
+    const page = await app.firstWindow()
+    await pairUI(page, proxy.base, await rig.code())
+    const { characterId } = await currentConnection(page)
+    const add = async () => {
+      const response = await fetch(`${rig.base}/__test/qq-entry`, { method: 'POST' })
+      expect(response.ok).toBe(true)
+      return (await response.json()) as { event_id: number; conversation_id: string }
+    }
+    const first = await add()
+    const target = await add()
+    const cid = target.conversation_id
+    expect(first.conversation_id).toBe(cid)
+    const original = page.locator(`article[data-event-id="${first.event_id}"]`)
+    const anchor = page.locator(`article[data-event-id="${target.event_id}"]`)
+    const jump = async () => {
+      await navigate(page, '桌面對話')
+      const { dialog } = await open(page, 'QQ 原入口')
+      await dialog.locator(`[data-id="message/${cid}/${target.event_id}"]`).click()
+      await expect(page.getByRole('button', { name: '回到最新訊息' })).toBeVisible()
+      await expect(anchor).toBeVisible()
+    }
+    await openQQEntry(page)
+    await expect(anchor).toBeVisible()
+    await jump()
+    await expect(original).toBeVisible()
+    await page.getByRole('button', { name: '回到最新訊息' }).click()
+    await expect(original).toBeVisible()
+    // Deliver just the committed entry, without a broad sync masking a stale history key.
+    expect(proxy.pauseActive(stream)).toBeGreaterThan(0)
+    const win = await app.browserWindow(page)
+    await win.evaluate((w) => w.hide())
+    // macOS can omit the hide event. The next hint carries native visibility.
+    await expect.poll(() => win.evaluate((w) => w.isVisible())).toBe(false)
+    const start = proxy.calls.length
+    const deleted = await fetch(`${rig.base}/__test/events/${first.event_id}`, { method: 'DELETE' })
+    expect(deleted.ok).toBe(true)
+    const entry = await page.evaluate(
+      async ({ characterId, cid }) => {
+        const home = await window.yuki.client.read<Home>(characterId, { kind: 'home' })
+        if (!home.ok) throw Error(home.code)
+        return home.value.entries.find((item) => item.conversation_id === cid)
+      },
+      { characterId, cid },
+    )
+    expect(entry).toBeDefined()
+    const notice = await page.evaluateHandle(() => ({
+      seen: new Promise<void>((resolve) => {
+        const dispose = window.yuki.client.onHint((_id, kind) => {
+          if (kind === 'conversation') {
+            dispose()
+            resolve()
+          }
+        })
+      }),
+    }))
+    proxy.replay('conversation', entry)
+    await notice.evaluate(({ seen }) => seen)
+    expect(await page.evaluate(() => window.yuki.windowShown())).toBe(false)
+    const reads = () => proxy.calls.slice(start).filter((call) => call.path.includes('/events?'))
+    const hiddenReads = reads().length
+    expect(hiddenReads).toBe(0)
+    await app.evaluate(({ app }) => app.emit('activate'))
+    await expect.poll(() => page.evaluate(() => window.yuki.windowShown())).toBe(true)
+    await expect(original).toHaveCount(0)
+    await expect(anchor).toBeVisible()
+    await jump()
+    await expect(original).toHaveCount(0)
+    await writeFile(
+      test.info().outputPath('palette-history.json'),
+      JSON.stringify({
+        hiddenReads,
+        totalReads: reads().length,
+        latestAndAnchorReconciled: true,
+      }),
+    )
+    success = true
+  } finally {
+    proxy.resumeActive(stream)
+    await app.close()
     await proxy.close()
     await rig.close(success)
   }

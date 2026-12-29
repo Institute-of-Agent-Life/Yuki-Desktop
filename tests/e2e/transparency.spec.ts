@@ -21,7 +21,12 @@ import { chooseTransparency } from '../fixtures/transparency'
  *   9. an earlier `opaque` preference is lost: true is not read as 0, false not as the default;
  *  10. the main process takes values outside 0–100, fractions or non-numbers, or keeps `opaque`;
  *  11. the window's native material does not turn off at 0 and back on above it;
- *  12. the page does not follow: `data-opaque` and `--window-transparency` disagree with the value.
+ *  12. the page does not follow: `data-opaque` and `--window-transparency` disagree with the value;
+ *  13. the reply to an earlier key changes the page under the latest thumb, even with reduced
+ *      transparency, where data-opaque never changes;
+ *  14. a failed first or last save loses the previous successful choice or the next key;
+ *  15. leaving Appearance keeps a pending preview indefinitely or ignores a later success;
+ *  16. an earlier failure interrupts the current keyboard gesture or steals focus on rollback.
  */
 const evidence: Record<string, unknown> = {}
 test.afterAll(async () => {
@@ -260,6 +265,116 @@ test('an earlier opaque choice is kept, and the window turns its material off on
         expect(now.material).toBe(value === 0 ? 'none' : boot.nativeMaterial)
         expect(solid(now.background)).toBe(value === 0)
       } else expect(solid(now.background)).toBe(true)
+    }
+  } finally {
+    await app.close()
+  }
+})
+
+test('queued transparency keys keep the latest preview and the last successful choice', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'yuki-transparency-'))
+  const desktop = await isolatedDesktop(root, { holdTransparency: true })
+  const app = await desktop.launch('keys')
+  try {
+    const page = await app.firstWindow()
+    const cdp = await app.context().newCDPSession(page)
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+    })
+    await expect(page.getByRole('button', { name: '連接已有 Yuki', exact: true })).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+,')
+    await category(page, '外觀').click()
+    const slider = page.getByRole('slider', { name: '透明度', exact: true })
+    const pending = () =>
+      expect.poll(() => app.evaluate(({ ipcMain }) => ipcMain.listenerCount('test:save'))).toBe(1)
+    const settle = (success = true) =>
+      app.evaluate(({ ipcMain }, success) => ipcMain.emit('test:save', success), success)
+    const stored = () =>
+      page.evaluate(async () => (await window.yuki.boot()).preferences.transparency)
+    const painted = async () => {
+      // Observe the current thumb after the renderer has painted the previous IPC response.
+      await page.evaluate(async () => {
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+      })
+      return slider.evaluate((element) => ({
+        opaque: document.documentElement.dataset.opaque,
+        variable: document.documentElement.style.getPropertyValue('--window-transparency'),
+        thumb: element.getAttribute('aria-valuenow'),
+        focused: document.activeElement === element,
+      }))
+    }
+    const warning = page.getByText('設定未能儲存，請重新開啟設定確認。')
+    await slider.press('ArrowLeft')
+    await pending()
+    await settle(false)
+    await expect(warning).toBeVisible()
+    evidence.firstFailure = { saved: await stored(), variable: await variable(page) }
+    expect(evidence.firstFailure).toEqual({ saved: 70, variable: '0.7' })
+    await expect(slider).toHaveAttribute('aria-valuenow', '70')
+    const first = await painted()
+
+    // 65 fails while 60 is queued. Nothing refocuses the slider between these three keys.
+    await slider.focus()
+    await page.keyboard.press('ArrowLeft')
+    await pending()
+    await page.keyboard.press('ArrowLeft')
+    await expect(slider).toHaveAttribute('aria-valuenow', '60')
+    await settle(false)
+    await pending()
+    const queued = await painted()
+    await page.keyboard.press('ArrowLeft')
+    const next = await painted()
+    evidence.failedKey = { first, queued, next }
+    await settle()
+    expect(queued).toMatchObject({ thumb: '60', variable: '0.6', focused: true })
+    expect(next).toMatchObject({ thumb: '55', variable: '0.55', focused: true })
+    expect(first.focused).toBe(true)
+    await pending()
+    expect(await stored()).toBe(60)
+    await expect(warning).toHaveCount(0)
+    await settle(false)
+    await expect(warning).toBeVisible()
+    evidence.lastFailure = await painted()
+    expect(evidence.lastFailure).toMatchObject({ thumb: '60', variable: '0.6', focused: true })
+    await page.keyboard.press('Home')
+    await pending()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowLeft')
+    await expect(slider).toHaveAttribute('aria-valuenow', '0')
+    await settle()
+    await pending()
+    await settle()
+    await pending()
+    const preview = await painted()
+    const saved = await stored()
+    await settle(false)
+    await expect(warning).toBeVisible()
+    evidence.queued = { preview, saved, afterFailure: await variable(page) }
+    expect(saved).toBe(5)
+    expect(preview).toEqual({ opaque: 'true', variable: '0', thumb: '0', focused: true })
+    expect(await variable(page)).toBe('0.05')
+    await expect(slider).toHaveAttribute('aria-valuenow', '5')
+    await expect(slider).toBeFocused()
+    expect(await stored()).toBe(5)
+
+    // A preview belongs to the open slider. The main process still owns the eventual outcome.
+    for (const success of [false, true]) {
+      if (success) {
+        await page.keyboard.press('ControlOrMeta+,')
+        await category(page, '外觀').click()
+      }
+      await slider.press('Home')
+      await pending()
+      expect(await variable(page)).toBe('0')
+      await page.getByRole('button', { name: '返回', exact: true }).click()
+      await expect(slider).toHaveCount(0)
+      const closed = await variable(page)
+      await settle(success)
+      evidence[success ? 'closedSuccess' : 'closedFailure'] = { closed, saved: await stored() }
+      expect(closed).toBe('0.05')
+      await expect.poll(stored).toBe(success ? 0 : 5)
+      await expect.poll(() => variable(page)).toBe(success ? '0' : '0.05')
     }
   } finally {
     await app.close()

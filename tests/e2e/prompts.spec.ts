@@ -86,6 +86,7 @@ test('single SOUL saves empty text and preserves a raw draft after process reope
   try {
     let page = await app.firstWindow()
     await pairUI(page, rig.base, rig.ownerCode, undefined, 30000)
+    const { characterId } = await currentConnection(page)
     await page.keyboard.press('ControlOrMeta+5')
     await page.getByRole('button', { name: '編輯提示詞', exact: true }).click()
     let editor = page.getByRole('textbox', { name: 'SOUL.md 內容', exact: true })
@@ -94,16 +95,31 @@ test('single SOUL saves empty text and preserves a raw draft after process reope
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.press('Backspace')
     await page.keyboard.press('ControlOrMeta+S')
-    await expect.poll(() => readFile(join(rig.root, 'character/SOUL.md'), 'utf8')).toBe('')
+    // Opening the target during replacement can interfere with a Windows save.
+    // Confirm the original command was applied before checking the actual bytes.
+    const emptyRevision = `sha256:${createHash('sha256').digest('hex')}`
+    await expect
+      .poll(() =>
+        page.evaluate(async (id) => {
+          const commands = await window.yuki.client.soulCommands(id)
+          if (!commands.ok) throw Error(commands.code)
+          return commands.value.find((item) => item.command.kind === 'save')
+        }, characterId),
+      )
+      .toMatchObject({
+        command: { content: '' },
+        state: 'result',
+        problem: null,
+        result: { revision: emptyRevision, active_revision: emptyRevision },
+      })
+    expect(await readFile(join(rig.root, 'character/SOUL.md'))).toEqual(Buffer.alloc(0))
     await editor.fill('未送出的原始草稿 {{name}}')
     await expect
       .poll(async () =>
-        page.evaluate(async () => {
-          const all = await window.yuki.client.connections()
-          if (!all.ok) throw Error(all.code)
-          const draft = await window.yuki.client.soulDraft(all.value[0]!.characterId)
+        page.evaluate(async (id) => {
+          const draft = await window.yuki.client.soulDraft(id)
           return draft.ok ? draft.value?.draft : null
-        }),
+        }, characterId),
       )
       .toBe('未送出的原始草稿 {{name}}')
     await crashSoulApp(app)

@@ -18,7 +18,7 @@ import { WorkspaceSession, workspaceFor, workspaceScope, forgetWorkspace } from 
 import { problemText, unwrap } from './queries/client'
 import { requestNavigation } from './state/navigation'
 import { TimeZoneContext } from './state/time'
-import { Settings, type SettingsCategory } from './views/Settings'
+import { Settings, useWindowTransparency, type SettingsCategory } from './views/Settings'
 import type { ModelPage } from './views/ModelSettings'
 import { UpdatePending } from './components/Updates'
 import { UpdateProvider } from './state/updates'
@@ -211,7 +211,6 @@ export function App({ boot }: { boot: BootInfo }) {
     root.dataset.glassTint = String(appearance.glassTint)
     root.dataset.displayColorSpace = appearance.displayColorSpace
     root.style.setProperty('--bubble-material', dockToneLayer(theme, appearance.glassTint))
-    root.style.setProperty('--window-transparency', String(preferences.transparency / 100))
     root.dataset.material = opaque ? 'none' : boot.nativeMaterial
     root.dataset.platform = boot.platform
   }, [preferences, appearance, cssAccessibility, boot.platform, boot.nativeMaterial])
@@ -303,6 +302,7 @@ export function App({ boot }: { boot: BootInfo }) {
   }
   const pairing = step === 'adding' || !!pairingTarget
   const showingSettings = settingsOpen || (step === 'welcome' && !!connection?.logout)
+  useWindowTransparency(showingSettings ? undefined : preferences.transparency)
   const settings = (
     <Settings
       category={settingsCategory}
