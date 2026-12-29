@@ -129,7 +129,9 @@ export type Delegation = components['schemas']['Delegation']
 /** A pending native request of a delegation, with the original `tool` and `options`. */
 export type DelegationRequest = Delegation['pending'][number]
 export type DelegationPage = components['schemas']['DelegationPage']
+export type AnswerReceipt = components['schemas']['AnswerReceipt']
 export type NativeAnswerReceipt = components['schemas']['NativeAnswerReceipt']
+export type AgentShareAnswerReceipt = components['schemas']['AgentShareAnswerReceipt']
 /** One of the original request's options, or its native answer object. */
 export type NativeAnswer = { requestId: string } & (
   | { optionId: string; response?: never }
@@ -236,6 +238,10 @@ export interface OutboxOwner {
   bindingId: string
   conversationId: string
 }
+export interface OutboxRange {
+  first: number
+  last: number
+}
 export interface OutboxItem {
   requestId: string
   body: components['schemas']['MessageBody']
@@ -292,6 +298,8 @@ export type ApiRead =
   | { kind: 'computer-files'; path: string; cursor?: string }
   | { kind: 'events'; conversationId: string; after?: number; before?: number; limit?: 1 | 50 }
   | { kind: 'request'; requestId: string }
+  | { kind: 'event-request'; eventId: number }
+  | { kind: 'answer-receipt'; workId?: string; permissionId: string; requestId: string }
   | { kind: 'work'; workId: string }
   | {
       kind: 'works'
@@ -383,7 +391,10 @@ export interface ConversationBridge {
   revealArtifact(characterId: string, source: ArtifactSource): Promise<ApiReply<void>>
   openArtifact(characterId: string, source: ArtifactSource): Promise<ApiReply<void>>
   dragArtifact(characterId: string, source: ArtifactSource): Promise<ApiReply<void>>
-  outbox(characterId: string): Promise<ApiReply<(OutboxItem & { sending: boolean })[]>>
+  outbox(
+    characterId: string,
+    range?: OutboxRange,
+  ): Promise<ApiReply<(OutboxItem & { sending: boolean })[]>>
   verify(characterId: string, requestId: string): Promise<ApiReply<OutboxItem>>
   workCommand(
     characterId: string,

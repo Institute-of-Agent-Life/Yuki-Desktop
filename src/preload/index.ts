@@ -212,7 +212,7 @@ const bridge: DesktopBridge = {
     revealArtifact: (id, source) => ipcRenderer.invoke('yuki:reveal-artifact', id, source),
     openArtifact: (id, source) => ipcRenderer.invoke('yuki:open-artifact', id, source),
     dragArtifact: (id, source) => ipcRenderer.invoke('yuki:drag-artifact', id, source),
-    outbox: (id) => ipcRenderer.invoke('yuki:outbox', id),
+    outbox: (id, range) => ipcRenderer.invoke('yuki:outbox', id, range),
     verify: (id, requestId) => ipcRenderer.invoke('yuki:verify', id, requestId),
     workCommand: (id, command, question) =>
       ipcRenderer.invoke('yuki:work-command', id, command, question),

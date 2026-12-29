@@ -51,6 +51,17 @@ export class WorkCommands {
       CREATE TABLE IF NOT EXISTS work_question_drafts(
         work_id TEXT NOT NULL, conversation_id TEXT NOT NULL, event_id INTEGER NOT NULL,
         text TEXT NOT NULL, PRIMARY KEY(work_id,conversation_id,event_id))`)
+    box.db.exec(
+      "CREATE INDEX IF NOT EXISTS pending_work_commands ON work_commands(request_id) WHERE state!='result'",
+    )
+  }
+  pendingIds() {
+    return this.box.db
+      .prepare(
+        "SELECT request_id FROM work_commands INDEXED BY pending_work_commands WHERE state!='result' ORDER BY rowid",
+      )
+      .pluck()
+      .all() as string[]
   }
   private item(row: Row): WorkCommandItem {
     return {

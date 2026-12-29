@@ -18,7 +18,7 @@ export class Uploads {
     readonly root: string,
   ) {
     box.db.exec(
-      'CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY, value TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)',
+      'CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY, value TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1); CREATE INDEX IF NOT EXISTS active_uploads ON uploads(active) WHERE active=1',
     )
   }
   list() {

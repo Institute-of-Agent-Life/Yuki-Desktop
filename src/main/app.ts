@@ -48,6 +48,7 @@ import {
 } from '../shared/desktop'
 import type {
   ApiRead,
+  OutboxRange,
   ApiReply,
   CharacterCommand,
   AttachmentSource,
@@ -1257,7 +1258,7 @@ else {
         throw new ApiError('microphone_denied')
       microphoneRequested = true
     })
-    clientAction('outbox', (id: string) => connections.outbox(id))
+    clientAction('outbox', (id: string, range?: OutboxRange) => connections.outbox(id, range))
     clientAction('verify', (id: string, requestId: string) => connections.verify(id, requestId))
     clientAction('draft', (id: string, text?: string) => connections.box(id).draft(text))
     for (const connection of connections.list()) {

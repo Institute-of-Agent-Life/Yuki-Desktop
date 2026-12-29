@@ -199,7 +199,10 @@ export default {
     permissionTool: '{{agent}} asks for permission: {{tool}}',
     question: '{{agent}} has a question for you',
     answered: 'Your answer went to {{agent}}.',
-    answeredElsewhere: 'Someone else answered this request first; the first answer counts.',
+    occupied: 'A response is already registered. The final choice is unconfirmed.',
+    in_flight: 'Waiting for device confirmation.',
+    failed: 'The device did not accept this answer.',
+    resolved: 'The native request has ended.',
     observeOnly: 'A watched session’s requests are handled only in its terminal.',
     noLongerPending: 'This request is no longer waiting.',
     answerUnconfirmed:

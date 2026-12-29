@@ -174,13 +174,12 @@ test('an answer whose commit is uncertain keeps its request ID and, once the req
     .locator('[data-native-request="501"]')
     .getByRole('button', { name: 'allow', exact: true })
     .click()
-  // The request left the pending list (the server committed it); the same request ID is
-  // asked once more, and the server's original receipt replaces the uncertain one.
+  // Only the original receipt can distinguish consumption from another answer.
   await expect(needs.getByText('回答已交給 Claude Code。', { exact: true })).toBeVisible()
   await expect(needs.locator('[data-native-request="501"]')).toHaveCount(0)
   const sent = (await calls(page)).answers
-  expect(sent).toHaveLength(2)
-  expect(sent[1]!.answer).toEqual(sent[0]!.answer)
+  expect(sent).toHaveLength(1)
+  expect((await calls(page)).reads).toContain('answer-receipt')
   await expect(needs.getByText(/尚未確認/)).toHaveCount(0)
   await evidence(page, 'uncertain-answer')
 })
@@ -204,7 +203,7 @@ test('an answer that lost to an earlier one says so and shows the request is no 
     .getByRole('button', { name: 'deny', exact: true })
     .click()
   await expect(
-    needs.getByText('這個請求已由其他人回答，以先到的回答為準。', { exact: true }),
+    needs.getByText('這個請求已有處理中的回答，無法確認最後的選擇。', { exact: true }),
   ).toBeVisible()
   await expect(needs.locator('[data-native-request="501"]')).toHaveCount(0)
   expect((await calls(page)).answers).toHaveLength(1)
@@ -448,7 +447,9 @@ test('T0787 cancelling a delegation does not confirm that its device stopped', a
   await evidence(page, 'cancelled-awaiting-device')
 })
 
-test('T4530 a kept command can be pending and uncertain without being running', async ({ page }) => {
+test('T4530 a kept command can be pending and uncertain without being running', async ({
+  page,
+}) => {
   await page.goto('http://127.0.0.1:4178/components.html?connector=terminal-detail&kept=1')
   await page.getByRole('switch', { name: '本機連接', exact: true }).click()
   await page.getByRole('button', { name: '新增 Agent', exact: true }).click()
@@ -464,3 +465,29 @@ test('T4530 a kept command can be pending and uncertain without being running', 
   await expect(receipt).not.toContainText('running')
   await receipt.screenshot({ path: test.info().outputPath('unconfirmed-kept-terminal.png') })
 })
+
+// D4 — HTTP success, disappearing from pending and terminal callbacks are different facts.
+for (const [state, text] of [
+  ['in_flight', '正在等待裝置確認。'],
+  ['failed', '裝置未接受這次回答。'],
+  ['resolved', '原生請求已結束。'],
+  ['legacy', '回答是否送達尚未確認'],
+] as const) {
+  test('D4 work answer preserves ' + state, async ({ page }) => {
+    await open(page, '?answer=' + state)
+    const needs = page.getByRole('region', { name: '需要你', exact: true })
+    const button = needs
+      .locator('[data-native-request="501"]')
+      .getByRole('button', { name: 'deny', exact: true })
+    await button.click()
+    await expect(needs.getByText(text, { exact: false })).toBeVisible({ timeout: 4000 })
+    await expect(needs.getByText('回答已交給 Claude Code。')).toHaveCount(0)
+    if (state === 'failed' || state === 'legacy') {
+      await button.click()
+      await expect.poll(async () => (await calls(page)).answers.length).toBe(2)
+      const [first, second] = (await calls(page)).answers
+      expect(first!.answer.requestId === second!.answer.requestId).toBe(state === 'legacy')
+    }
+    await evidence(page, 'work-' + state)
+  })
+}

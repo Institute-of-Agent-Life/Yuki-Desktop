@@ -62,7 +62,18 @@ export function CommandPalette({
   const visible = needle
     ? items.filter((item) => `${item.title}\n${item.detail}`.toLocaleLowerCase().includes(needle))
     : items
-  const grouped = kinds.flatMap((kind) => visible.filter((item) => item.kind === kind))
+  const results = kinds.flatMap((kind) => {
+    const group = t(`workspace:palette.group.${kind}`)
+    return visible
+      .filter((item) => item.kind === kind)
+      .map((item) => ({
+        id: item.id,
+        label: item.title,
+        detail: item.detail,
+        icon: icons[kind],
+        group,
+      }))
+  })
   useEffect(
     () =>
       query.getQueryCache().subscribe((event) => {
@@ -97,16 +108,10 @@ export function CommandPalette({
         setText(value)
         setError('')
       }}
-      results={grouped.map((item) => ({
-        id: item.id,
-        label: item.title,
-        detail: item.detail,
-        icon: icons[item.kind],
-        group: t(`workspace:palette.group.${item.kind}`),
-      }))}
+      results={results}
       onSelect={(id, event) =>
         void execute(
-          grouped.find((item) => item.id === id)!,
+          visible.find((item) => item.id === id)!,
           event.metaKey || event.ctrlKey,
         )
       }

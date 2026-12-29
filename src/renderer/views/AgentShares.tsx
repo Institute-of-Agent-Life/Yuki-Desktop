@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   AgentShareCommand,
   AgentShareRequest,
@@ -15,6 +15,7 @@ import {
   SettingsGroup,
   SettingsRow,
 } from '../components/Controls'
+import { answer, attemptKey, Outcome, useAttempts } from './NativeAnswer'
 import { unwrap } from '../queries/client'
 import { useTranslation } from '../i18n'
 import { useDisplayTime } from '../state/time'
@@ -65,6 +66,8 @@ const instanceName = (instance: Instance) =>
  */
 export function AgentShares({ connection }: { connection: Connection }) {
   const id = connection.characterId
+  const query = useQueryClient()
+  const attempts = useAttempts(id)
   const { t } = useTranslation(['agentShares', 'common'])
   const { date } = useDisplayTime()
   const overview = useQuery({
@@ -79,18 +82,14 @@ export function AgentShares({ connection }: { connection: Connection }) {
         .then(unwrap)
         .then((page) => page.requests),
   })
-  // While this page is open, each commit the server announces may be a new approval;
-  // nothing is pushed while it is closed (the page says so).
-  const commands = useGrantCommands<AgentShareCommand>(
+  const commands = useGrantCommands<Exclude<AgentShareCommand, { action: 'answer' }>>(
     id,
     READS,
     (command) => window.yuki.client.agentShare(id, command),
     (code, command) =>
-      code === 'request_already_answered'
-        ? t('agentShares:answeredElsewhere')
-        : command.action === 'publish' && code === 'not_found'
-          ? t('agentShares:publishNotFound')
-          : undefined,
+      command.action === 'publish' && code === 'not_found'
+        ? t('agentShares:publishNotFound')
+        : undefined,
   )
   const { busy, feedback, setFeedback, send } = commands
   const [publishing, setPublishing] = useState(false)
@@ -102,8 +101,20 @@ export function AgentShares({ connection }: { connection: Connection }) {
   const grantee = useGrantee(overview.data?.candidates)
 
   const data = overview.data
-  if (!data) return null
-  const pending = requests.data ?? []
+  if (!data || overview.error) return null
+  const active = new Set(
+    data.published.filter((share) => share.state === 'active').map((share) => share.id),
+  )
+  const pending = requests.error
+    ? []
+    : (requests.data ?? []).filter((item) => active.has(item.grant_id))
+  const targetOf = (item: AgentShareRequest) => ({
+    id,
+    grantId: item.grant_id,
+    operationId: item.operation_id,
+    permission: item.permission_id,
+  })
+  const keys = new Set(pending.map((item) => attemptKey(targetOf(item))))
   if (!data.published.length && !data.received.length && !data.instances.length) return null
   const chosen = data.instances.find((instance) => instance.instance_id === instanceId)
   const ready = !!chosen && !!grantee.id && !!label.trim()
@@ -126,51 +137,56 @@ export function AgentShares({ connection }: { connection: Connection }) {
         {feedback && !publishing && !revoking && (
           <Banner status={feedback.status}>{feedback.text}</Banner>
         )}
-        {pending.map((item) => (
-          <div key={item.permission_id} className={worksStyles.request} data-share-request>
-            <p>
-              {item.tool
-                ? t('agentShares:requestTool', {
-                    grantee: item.grantee ?? t('agentShares:unknownPerson'),
-                    name: item.grant_label,
+        {Object.entries(attempts)
+          .filter(([key, a]) => a.grantId && active.has(a.grantId) && !keys.has(key))
+          .map(([key, attempt]) => (
+            <Outcome key={key} attempt={attempt} />
+          ))}
+        {pending.map((item) => {
+          const target = targetOf(item),
+            key = attemptKey(target),
+            attempt = attempts[key]
+          return (
+            <div key={key} className={worksStyles.request} data-share-request>
+              <p>
+                {item.tool
+                  ? t('agentShares:requestTool', {
+                      grantee: item.grantee ?? t('agentShares:unknownPerson'),
+                      name: item.grant_label,
+                      tool: item.tool,
+                    })
+                  : t('agentShares:request', {
+                      grantee: item.grantee ?? t('agentShares:unknownPerson'),
+                      name: item.grant_label,
+                    })}
+              </p>
+              <NativeRequest
+                event={{
+                  cursor: Number(item.permission_id),
+                  kind: 'permission',
+                  permission_id: item.permission_id,
+                  payload: {
                     tool: item.tool,
-                  })
-                : t('agentShares:request', {
-                    grantee: item.grantee ?? t('agentShares:unknownPerson'),
-                    name: item.grant_label,
-                  })}
-            </p>
-            <NativeRequest
-              event={{
-                cursor: Number(item.permission_id),
-                kind: 'permission',
-                permission_id: item.permission_id,
-                payload: {
-                  tool: item.tool,
-                  options: item.options,
-                  native_request: item.request,
-                } as never,
-              }}
-              busy={busy}
-              onRespond={async (extra) => {
-                await send(
-                  extra.response
-                    ? {
-                        action: 'answer',
-                        permissionId: item.permission_id,
-                        response: extra.response,
-                      }
-                    : {
-                        action: 'answer',
-                        permissionId: item.permission_id,
-                        optionId: String(extra.option_id),
-                      },
-                  t('agentShares:answered'),
-                )
-              }}
-            />
-          </div>
-        ))}
+                    options: item.options,
+                    native_method: item.native_method,
+                    native_request: item.request,
+                  } as never,
+                }}
+                busy={busy || !!attempt?.sending}
+                onRespond={(extra) =>
+                  answer(
+                    query,
+                    target,
+                    extra.response
+                      ? { response: extra.response }
+                      : { optionId: String(extra.option_id) },
+                  )
+                }
+              />
+              {attempt && <Outcome attempt={attempt} />}
+            </div>
+          )
+        })}
         <SettingsRow
           label={t('agentShares:publishTitle')}
           description={data.instances.length ? undefined : t('agentShares:noInstances')}

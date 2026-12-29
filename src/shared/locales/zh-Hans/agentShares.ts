@@ -71,6 +71,5 @@ export default {
   requestTool: '{{grantee}} 经「{{name}}」请求使用 {{tool}}',
   request: '{{grantee}} 经「{{name}}」请求审批',
   answered: '已回复。',
-  answeredElsewhere: '这项审批已经回复过。',
   unconfirmed: '结果尚未确认，再试一次会沿用同一个请求。',
 } satisfies Chinese<'agentShares'>

@@ -64,7 +64,7 @@ export function ComputerAccess({ connection }: { connection: Connection }) {
   const grantee = useGrantee(overview.data?.candidates)
 
   const data = overview.data
-  if (!data) return null
+  if (!data || overview.error) return null
   if (!data.published.length && !data.received.length && !data.computers.length) return null
   const chosen = data.computers.find((computer) => computer.id === deviceId)
   const here = local.data?.available ? local.data : undefined

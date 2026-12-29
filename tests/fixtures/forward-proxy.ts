@@ -5,9 +5,11 @@ import { createServer, request as forward, type IncomingMessage } from 'node:htt
 export async function forwardProxy(target: string, prefix: string) {
   const root = new URL(target)
   const calls: { path: string; method: string; bearer: boolean; requestId?: string }[] = []
+  const outcomes: { path: string; status: number }[] = []
   const completed = new Set<(typeof calls)[number]>()
   const faults = {
     offline: false,
+    unavailable: new Set<string>(),
     holdReceipts: false,
     holdRequestIds: new Set<string>(),
     holdResponses: new Set<string>(),
@@ -30,9 +32,11 @@ export async function forwardProxy(target: string, prefix: string) {
       requestId: parsed.searchParams.get('request_id') ?? undefined,
     }
     calls.push(call)
+    res.once('finish', () => outcomes.push({ path, status: res.statusCode }))
     res.once('finish', () => completed.add(call))
     if (
       faults.offline ||
+      faults.unavailable.has(parsed.pathname) ||
       (req.method === 'POST' &&
         [...faults.rejectPostSuffixes].some((suffix) => path.endsWith(suffix))) ||
       (path.includes('/requests/') &&
@@ -74,6 +78,9 @@ export async function forwardProxy(target: string, prefix: string) {
         const active = responses.get(path) ?? new Set<IncomingMessage>()
         active.add(response)
         responses.set(path, active)
+        // A killed upstream may end an SSE stream without its final HTTP chunk.
+        // Propagate that broken stream to the app so it can actually reconnect.
+        response.once('error', () => res.destroy())
         response.once('close', () => {
           active.delete(response)
           if (!active.size) responses.delete(path)
@@ -126,6 +133,7 @@ export async function forwardProxy(target: string, prefix: string) {
     calls,
     completed,
     lostStatuses,
+    outcomes,
     held,
     waitForHeldResponse(path: string) {
       return new Promise<void>((resolve) => {
@@ -138,8 +146,15 @@ export async function forwardProxy(target: string, prefix: string) {
         if (held.has(path)) observed(path)
       })
     },
+    disconnectStreams() {
+      for (const [path, active] of responses)
+        if (path.startsWith('/client/v1/stream'))
+          for (const response of active) response.destroy(Error('interrupted test stream'))
+    },
     pauseActive(path: string) {
-      for (const response of responses.get(path) ?? []) response.pause()
+      const active = responses.get(path)
+      for (const response of active ?? []) response.pause()
+      return active?.size ?? 0
     },
     resumeActive(path: string) {
       for (const response of responses.get(path) ?? []) response.resume()

@@ -2,7 +2,14 @@ import Database from 'better-sqlite3'
 import { chmodSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { Me, MessageResult, OriginalRequest, OutboxItem, OutboxOwner } from '../../shared/api'
+import type {
+  Me,
+  MessageResult,
+  OriginalRequest,
+  OutboxItem,
+  OutboxOwner,
+  OutboxRange,
+} from '../../shared/api'
 import { ApiClient, ApiError } from '../api/client'
 import { payloadHash } from './fingerprint'
 import { normalizeMessageText } from '../../shared/message'
@@ -30,6 +37,11 @@ export class Outbox {
       'CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS requests(request_id TEXT PRIMARY KEY,body TEXT NOT NULL,hash TEXT NOT NULL,state TEXT NOT NULL,event_id INTEGER,problem TEXT,created REAL NOT NULL); CREATE TABLE IF NOT EXISTS draft(id INTEGER PRIMARY KEY CHECK(id=1),text TEXT NOT NULL)',
     )
     this.db.exec('CREATE TABLE IF NOT EXISTS read_cache(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    this.db.exec(
+      `CREATE INDEX IF NOT EXISTS pending_messages ON requests(created,request_id) WHERE state!='result';
+       CREATE INDEX IF NOT EXISTS request_events ON requests(event_id);
+       CREATE INDEX IF NOT EXISTS request_issues ON requests(created,request_id) WHERE state='result' AND problem IS NOT NULL`,
+    )
     const encoded = JSON.stringify(owner)
     this.db.prepare('INSERT OR IGNORE INTO owner VALUES(1,?)').run(encoded)
     if (
@@ -40,10 +52,35 @@ export class Outbox {
       throw new ApiError('outbox_owner_mismatch')
     }
   }
-  list() {
-    return (
-      this.db.prepare('SELECT * FROM requests ORDER BY created,request_id').all() as Row[]
-    ).map((row) => this.item(row))
+  pendingMessages(scope: 'all' | 'retry' | 'accepted') {
+    const where =
+      scope === 'retry'
+        ? " AND (problem IS NULL OR problem IN ('transport_unknown','unavailable','unknown'))"
+        : scope === 'accepted'
+          ? " AND state='accepted'"
+          : ''
+    return this.db
+      .prepare(
+        `SELECT request_id FROM requests WHERE state!='result'${where} ORDER BY created,request_id`,
+      )
+      .pluck()
+      .all() as string[]
+  }
+  list(range?: OutboxRange) {
+    // The chat needs the current page, local problems, and interrupted submissions.
+    // A complete export remains available without a range.
+    const rows = range
+      ? this.db
+          .prepare(
+            `
+      SELECT * FROM requests WHERE state!='result'
+      UNION ALL SELECT * FROM requests WHERE state='result' AND problem IS NOT NULL
+      UNION ALL SELECT * FROM requests WHERE state='result' AND problem IS NULL AND event_id BETWEEN ? AND ?
+      ORDER BY created,request_id`,
+          )
+          .all(range.first, range.last)
+      : this.db.prepare('SELECT * FROM requests ORDER BY created,request_id').all()
+    return (rows as Row[]).map((row) => this.item(row))
   }
   item(row: Row): OutboxItem {
     return {

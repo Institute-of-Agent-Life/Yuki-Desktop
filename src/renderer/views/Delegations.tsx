@@ -1,12 +1,12 @@
 // Delegations and observations (Client API 14): Works a native agent executes on one of the
 // person's devices, with no Yuki loop. They are read, cancelled and answered as Works.
-import { useEffect, useSyncExternalStore } from 'react'
+import { answer, attemptKey, Outcome, useAttempts } from './NativeAnswer'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import type { DelegationPage, DelegationRequest, Work } from '../../shared/api'
-import type { ConnectorDevice, ConnectorOperation, ConnectorTarget } from '../../shared/connector'
+import type { ConnectorDevice, ConnectorOperation } from '../../shared/connector'
 import { Banner, Button, Sheet, StatusPill, type Status } from '../components/Controls'
-import { ClientProblem, unwrap } from '../queries/client'
+import { unwrap } from '../queries/client'
 import { useDisplayTime } from '../state/time'
 import { formatDateTime } from '../../shared/time'
 import { useTranslation } from '../i18n'
@@ -202,139 +202,37 @@ export function DeviceRuns({
   )
 }
 
-type Choice = { optionId: string } | { response: NonNullable<ConnectorTarget['response']> }
-type Result =
-  | 'answered'
-  | 'answeredElsewhere'
-  | 'observeOnly'
-  | 'noLongerPending'
-  | 'unconfirmed'
-  | { message: string }
-/** One answer to one native request (per Yuki, Work and request), shared by every place
- * that shows the request: one guard, one request ID, one outcome. */
-interface Attempt {
-  id: string
-  workId: string
-  permission: string
-  agent: string
-  choice: Choice
-  requestId: string
-  sending: boolean
-  result?: Result
-}
-const attempts = new Map<string, Attempt>()
-const listeners = new Set<() => void>()
-let version = 0
-const attemptKey = (id: string, workId: string, permission: string) =>
-  JSON.stringify([id, workId, permission])
-function put(attempt: Attempt) {
-  attempts.set(attemptKey(attempt.id, attempt.workId, attempt.permission), attempt)
-  version++
-  listeners.forEach((listener) => listener())
-}
-function useAttempts() {
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => version,
-  )
-  return attempts
-}
-async function answer(
-  query: QueryClient,
-  target: Pick<Attempt, 'id' | 'workId' | 'permission' | 'agent'>,
-  choice: Choice,
-) {
-  const previous = attempts.get(attemptKey(target.id, target.workId, target.permission))
-  if (previous?.sending) return
-  // An answer whose commit is unknown is asked again under its original request ID, so the
-  // server reports its own receipt instead of taking a second answer.
-  const requestId =
-    previous?.result === 'unconfirmed' && JSON.stringify(previous.choice) === JSON.stringify(choice)
-      ? previous.requestId
-      : crypto.randomUUID()
-  const attempt: Attempt = { ...target, choice, requestId, sending: true, result: previous?.result }
-  put(attempt)
-  let result: Result
-  try {
-    unwrap(
-      await window.yuki.client.nativeAnswer(target.id, target.workId, target.permission, {
-        requestId,
-        ...choice,
-      }),
-    )
-    result = 'answered'
-  } catch (error) {
-    const code = error instanceof ClientProblem ? error.code : 'unknown'
-    result =
-      code === 'transport_unknown' || code === 'unknown'
-        ? 'unconfirmed'
-        : code === 'request_already_answered'
-          ? 'answeredElsewhere'
-          : code === 'observe_only'
-            ? 'observeOnly'
-            : code === 'not_found'
-              ? 'noLongerPending'
-              : { message: error instanceof Error ? error.message : code }
-  }
-  put({ ...attempt, sending: false, result })
-  refreshDelegations(query, target.id)
-  void query.invalidateQueries({ queryKey: [target.id, 'work', target.workId] })
-}
-function Outcome({ attempt }: { attempt: Attempt }) {
-  const { t } = useTranslation(['works', 'common'])
-  const result = attempt.result
-  if (!result) return null
-  return (
-    <Banner
-      status={result === 'answered' ? 'done' : result === 'unconfirmed' ? 'unknown' : 'failed'}
-    >
-      {typeof result === 'object'
-        ? result.message
-        : result === 'answered'
-          ? t('works:delegation.answered', { agent: attempt.agent })
-          : result === 'unconfirmed'
-            ? t('works:delegation.answerUnconfirmed')
-            : t(`works:delegation.${result}`)}
-    </Banner>
-  )
-}
-/** Answers of requests no longer pending here; an unconfirmed one reads its real outcome. */
 export function AnsweredRequests({
   id,
   workId,
   pending,
 }: {
   id: string
-  /** Only this record's answers; all of this Yuki's when absent. */
   workId?: string
   pending: Set<string>
 }) {
-  const query = useQueryClient()
-  const shown = [...useAttempts().values()].filter(
-    (attempt) =>
-      attempt.id === id &&
-      (!workId || attempt.workId === workId) &&
-      !pending.has(attemptKey(id, attempt.workId, attempt.permission)),
-  )
-  useEffect(() => {
-    for (const attempt of shown)
-      if (attempt.result === 'unconfirmed' && !attempt.sending)
-        void answer(query, attempt, attempt.choice)
-  })
-  return shown.map((attempt) => (
-    <Outcome key={attemptKey(id, attempt.workId, attempt.permission)} attempt={attempt} />
-  ))
+  return Object.entries(useAttempts(id))
+    .filter(
+      ([key, attempt]) =>
+        attempt.workId && (!workId || workId === attempt.workId) && !pending.has(key),
+    )
+    .map(([key, attempt]) => <Outcome key={key} attempt={attempt} />)
 }
-/** Whether this view has answered a native request of this Yuki. */
 export const useAnswered = (id: string) =>
-  [...useAttempts().values()].some((attempt) => attempt.id === id)
+  Object.values(useAttempts(id)).some((item) => !!item.workId)
+function targetOf(id: string, work: Runs, item: DelegationRequest) {
+  return {
+    id,
+    workId: work.work_id,
+    permission: item.permission_id,
+    operationId: item.operation_id,
+    agent: agentName(work.delegation),
+  }
+}
 export const pendingKeys = (id: string, works: Runs[]) =>
   new Set(
     works.flatMap((work) =>
-      work.delegation.pending.map((item) => attemptKey(id, work.work_id, item.permission_id)),
+      work.delegation.pending.map((item) => attemptKey(targetOf(id, work, item))),
     ),
   )
 
@@ -350,7 +248,8 @@ export function PendingRequest({
 }) {
   const { t } = useTranslation(['works', 'common'])
   const query = useQueryClient()
-  const attempt = useAttempts().get(attemptKey(id, work.work_id, item.permission_id))
+  const target = targetOf(id, work, item)
+  const attempt = useAttempts(id)[attemptKey(target)]
   const agent = agentName(work.delegation)
   // The original native event carries the full request (questions, decisions); its
   // permission ID is the event's cursor, so the page after the previous cursor starts with it.
@@ -395,7 +294,7 @@ export function PendingRequest({
               ? (extra) =>
                   answer(
                     query,
-                    { id, workId: work.work_id, permission: item.permission_id, agent },
+                    target,
                     extra.response
                       ? { response: extra.response }
                       : { optionId: String(extra.option_id) },
@@ -411,13 +310,7 @@ export function PendingRequest({
           <div>
             <Button
               disabled={!!attempt?.sending}
-              onClick={() =>
-                void answer(
-                  query,
-                  { id, workId: work.work_id, permission: item.permission_id, agent },
-                  { optionId: 'deny' },
-                )
-              }
+              onClick={() => void answer(query, target, { optionId: 'deny' })}
             >
               {t('works:delegation.deny')}
             </Button>
@@ -473,7 +366,12 @@ export function DelegationFacts({
         <Button onClick={() => open(work.parent_work_id!)}>{t('works:delegation.parent')}</Button>
       )}
       {delegation.pending.map((item) => (
-        <PendingRequest key={item.permission_id} id={id} work={work} item={item} />
+        <PendingRequest
+          key={attemptKey(targetOf(id, work, item))}
+          id={id}
+          work={work}
+          item={item}
+        />
       ))}
       <AnsweredRequests id={id} workId={work.work_id} pending={pendingKeys(id, [work])} />
     </section>

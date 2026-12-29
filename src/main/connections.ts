@@ -17,6 +17,7 @@ import type {
   Me,
   Meta,
   OutboxItem,
+  OutboxRange,
   WorkCommand,
   WorkDraftQuestion,
   NativeAnswer,
@@ -27,6 +28,7 @@ import type {
   SoulEdit,
   LogoutSummary,
 } from '../shared/api'
+import { receiptChanged } from '../shared/sync'
 import { REQUIRED_API_REVISION } from '../shared/api'
 import { PluginAdmin } from './api/plugins'
 import type { PlatformApplyInput, PlatformControlResult, PlatformsView } from '../shared/platforms'
@@ -81,6 +83,10 @@ const mediaSourceKey = (source: ArtifactSource | AttachmentSource) =>
     ? `artifact/${source.artifactId.toLowerCase()}/${source.version}`
     : `attachment/${source.conversationId.toLowerCase()}/${source.eventId}/${source.index}`
 
+class Subscription extends AbortController {
+  wake?: () => void
+}
+
 export class Connections {
   diagnosticCounts() {
     const messages: Record<string, number> = {}
@@ -99,7 +105,7 @@ export class Connections {
   readonly credentials: Credentials
   readonly tunnels: Tunnels
   private readonly outboxes = new Map<string, Outbox>()
-  private readonly streams = new Map<string, AbortController>()
+  private readonly streams = new Map<string, Subscription>()
   private readonly heard = new Map<string, number>()
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly checking = new Map<string, Promise<OutboxItem>>()
@@ -1096,6 +1102,9 @@ export class Connections {
           if (meta.character.id !== id) throw new ApiError('different_character')
           this.rememberName(id, meta.character.display_name)
           this.onIdentity?.(id, meta.character.display_name)
+          // A fresh identity check can succeed while SSE is backing off. Resume
+          // that same subscription. Only its sync establishes the online state.
+          this.streams.get(id)?.wake?.()
           return meta
         })
         .catch((error) => {
@@ -1178,7 +1187,17 @@ export class Connections {
       path = `computer/files?${params}`
     } else if (route.kind === 'home') path = 'home?works=active'
     else if (route.kind === 'request') path = `requests/${uuid(route.requestId)}`
-    else if (route.kind === 'work') path = `works/${uuid(route.workId)}`
+    else if (route.kind === 'event-request') {
+      if (!Number.isSafeInteger(route.eventId) || route.eventId < 1)
+        throw new ApiError('validation_error')
+      path = `events/${route.eventId}/request`
+    } else if (route.kind === 'answer-receipt') {
+      const base =
+        route.workId === undefined
+          ? 'agent-shares/requests'
+          : `works/${uuid(route.workId)}/native-requests`
+      path = `${base}/${encodeURIComponent(route.permissionId)}/answer?request_id=${uuid(route.requestId)}`
+    } else if (route.kind === 'work') path = `works/${uuid(route.workId)}`
     else if (route.kind === 'activity')
       path = `activity?conversation_id=${uuid(route.conversationId)}`
     else if (route.kind === 'works') {
@@ -1208,8 +1227,16 @@ export class Connections {
     // Yuki's own computer; access to a person's computers is not part of it.
     const yukiComputer = route.kind === 'computer' || route.kind === 'computer-files'
     const box = this.box(id)
+    // A cached permission list cannot establish current ownership or disposition.
+    const live = ['request', 'event-request', 'answer-receipt', 'agent-share-requests'].includes(
+      route.kind,
+    )
     try {
       const meta = await this.identify(id)
+      if (meta.api_revision < 22) {
+        if (route.kind === 'event-request') return { found: false } as T
+        if (route.kind === 'answer-receipt') return { settlement: 'unknown' } as T
+      }
       // Servers before Client API 14 keep no delegation or observation records.
       if (route.kind === 'delegations' && meta.api_revision < 14) return { delegations: [] } as T
       // Servers before Client API 19 cannot grant an instance to a person (18 shared it in a
@@ -1222,7 +1249,8 @@ export class Connections {
       if (route.kind === 'computer-access' && meta.api_revision < 20)
         return { published: [], received: [], computers: [], candidates: [] } as T
       const value = await this.client(id).get<T>(path)
-      if (!['me', 'request', 'proactive-route'].includes(route.kind)) box.cache(path, value)
+      if (live && box !== this.box(id)) throw new ApiError('outbox_owner_mismatch')
+      if (!live && !['me', 'proactive-route'].includes(route.kind)) box.cache(path, value)
       if (route.kind === 'character') {
         this.rememberName(id, (value as Profile).display_name)
         this.onProfile?.(id, value as Profile)
@@ -1230,7 +1258,18 @@ export class Connections {
       return value
     } catch (error) {
       if (error instanceof ApiError) {
-        if (error.code === 'forbidden' && route.kind === 'automations' && route.scope === 'self')
+        // A lost answer may never have reached the server. Missing that answer says
+        // nothing about the visibility of unrelated chat history.
+        if (route.kind === 'answer-receipt' && error.code === 'not_found')
+          return { settlement: 'unknown' } as T
+        if (route.kind === 'event-request' && error.code === 'not_found')
+          return { found: false } as T
+        if (
+          error.code === 'forbidden' &&
+          ((route.kind === 'automations' && route.scope === 'self') ||
+            route.kind === 'agent-shares' ||
+            route.kind === 'computer-access')
+        )
           box.db.prepare('DELETE FROM read_cache WHERE key=?').run(path)
         if (error.code === 'forbidden' && yukiComputer) {
           box.db
@@ -1246,7 +1285,7 @@ export class Connections {
           const code = this.lost(id, error.code)
           this.emit(id, 'connection', { state: 'offline', code })
           const cached =
-            offlineCache && !yukiComputer && route.kind !== 'proactive-route'
+            offlineCache && !live && !yukiComputer && route.kind !== 'proactive-route'
               ? box.cached<T>(path)
               : undefined
           if (cached !== undefined) {
@@ -1321,9 +1360,9 @@ export class Connections {
   ): Promise<OutboxItem> {
     return (await this.queue(id, text, uploadIds, agentTarget)).delivery
   }
-  outbox(id: string) {
+  outbox(id: string, range?: OutboxRange) {
     return this.box(id)
-      .list()
+      .list(range)
       .map((item) => ({
         ...item,
         // Still in this process's hands: a draft being checked, or a request on its way that
@@ -1358,7 +1397,7 @@ export class Connections {
     const transport = this.connection(id).transport
     if (transport?.kind === 'ssh') void this.tunnels.ensure(transport).catch(() => {})
     this.streams.get(id)?.abort()
-    const controller = new AbortController()
+    const controller = new Subscription()
     this.streams.set(id, controller)
     void this.stream(id, controller)
     clearTimeout(this.retries.get(id))
@@ -1381,24 +1420,16 @@ export class Connections {
           .list()
           .filter((item) => item.state !== 'ready' && item.state !== 'failed'))
           void this.retryUpload(id, item.requestId).catch(() => {})
-        const work = this.box(id)
-          .list()
-          .filter(
-            (item) =>
-              item.state !== 'result' &&
-              (!item.problem ||
-                ['transport_unknown', 'unavailable', 'unknown'].includes(item.problem)),
-          )
         void Promise.all([
           ...this.linkCodes(id)
-            .list()
-            .filter((item) => item.state !== 'result')
-            .map((item) => this.verifyLinkCode(id, item.requestId).catch(() => {})),
-          ...work.map((item) => this.verify(id, item.requestId).catch(() => {})),
+            .pendingIds()
+            .map((key) => this.verifyLinkCode(id, key).catch(() => {})),
+          ...this.box(id)
+            .pendingMessages('retry')
+            .map((key) => this.verify(id, key).catch(() => {})),
           ...this.commands(id)
-            .list()
-            .filter((item) => item.state !== 'result')
-            .map((item) => this.verifyWorkCommand(id, item.requestId).catch(() => {})),
+            .pendingIds()
+            .map((key) => this.verifyWorkCommand(id, key).catch(() => {})),
         ]).finally(() => this.retry(id, Math.min(delay * 2, 60000), controller))
       }, delay),
     )
@@ -1412,13 +1443,13 @@ export class Connections {
     for (const item of this.list())
       if (Date.now() - (this.heard.get(item.characterId) ?? 0) > 20000) this.start(item.characterId)
   }
-  private async stream(id: string, controller: AbortController) {
+  private async stream(id: string, controller: Subscription) {
     let delay = 1000
     while (!controller.signal.aborted) {
       try {
         const transport = this.connection(id).transport
         if (transport?.kind === 'ssh') await this.tunnels.ensure(transport)
-        await this.identify(id)
+        const meta = await this.identify(id)
         const client = this.client(id)
         await readStream(
           client,
@@ -1429,41 +1460,51 @@ export class Connections {
               delay = 1000
               this.emit(id, 'connection', { state: 'online' })
             }
-            if (['sync', 'conversation', 'work'].includes(kind)) {
-              for (const item of this.linkCodes(id)
-                .list()
-                .filter((item) => item.state !== 'result'))
-                void this.verifyLinkCode(id, item.requestId).catch(() => {})
-              for (const item of this.soul(id)
-                .list()
-                .filter((item) => item.state !== 'result'))
-                void this.verifySoulCommand(id, item.requestId).catch(() => {})
-              for (const item of this.characterCommands(id)
-                .list()
-                .filter((item) => item.state !== 'result'))
-                void this.verifyCharacterCommand(id, item.requestId).catch(() => {})
-              for (const item of this.computerCommands(id)
-                .list()
-                .filter((item) => item.state !== 'result'))
-                void this.verifyComputerCommand(id, item.requestId).catch(() => {})
-              for (const item of this.commands(id)
-                .list()
-                .filter((item) => item.state !== 'result'))
-                void this.verifyWorkCommand(id, item.requestId).catch(() => {})
-              for (const item of this.box(id)
-                .list()
-                .filter((item) => item.state !== 'result'))
-                void this.verify(id, item.requestId).catch(() => {})
+            // A chat update cannot settle a Soul edit, a link code or a grant.
+            // Only reconnect needs to resume every interrupted submission.
+            if (kind === 'sync') {
+              for (const key of this.linkCodes(id).pendingIds())
+                void this.verifyLinkCode(id, key).catch(() => {})
+              for (const key of this.soul(id).pendingIds())
+                void this.verifySoulCommand(id, key).catch(() => {})
+              for (const key of this.characterCommands(id).pendingIds())
+                void this.verifyCharacterCommand(id, key).catch(() => {})
+              for (const key of this.computerCommands(id).pendingIds())
+                void this.verifyComputerCommand(id, key).catch(() => {})
+              for (const key of this.commands(id).pendingIds())
+                void this.verifyWorkCommand(id, key).catch(() => {})
             }
-            this.emit(id, kind, data)
+            if (
+              kind === 'sync' ||
+              (kind === 'receipts' && receiptChanged(kind, data, 'delivery')) ||
+              (meta.api_revision < 22 &&
+                ((kind === 'conversation' &&
+                  (data as { conversation_id: string }).conversation_id ===
+                    this.connection(id).conversationId) ||
+                  kind === 'work'))
+            ) {
+              for (const key of this.box(id).pendingMessages(kind === 'sync' ? 'all' : 'accepted'))
+                void this.verify(id, key).catch(() => {})
+            }
+            // Keep generic refresh for management views. Newer servers also send
+            // targeted receipt scopes, even alongside unrelated conversation events.
+            this.emit(
+              id,
+              kind,
+              kind === 'refresh' && meta.api_revision >= 22
+                ? { ...(data as object), receiptScopes: true }
+                : data,
+            )
           },
           () => this.heard.set(id, Date.now()),
           'stream?works=active',
         )
-        if (!controller.signal.aborted) this.emit(id, 'connection', { state: 'offline' })
-      } catch (error) {
-        this.identified.delete(id)
         if (controller.signal.aborted) break
+        this.identified.delete(id)
+        this.emit(id, 'connection', { state: 'offline' })
+      } catch (error) {
+        if (controller.signal.aborted) break
+        this.identified.delete(id)
         const code = this.lost(id, error instanceof ApiError ? error.code : 'transport_unknown')
         if (code === 'unauthenticated') {
           await this.previews.close(id)
@@ -1485,11 +1526,13 @@ export class Connections {
       if (controller.signal.aborted) break
       await new Promise<void>((resolve) => {
         const done = () => {
+          controller.wake = undefined
           clearTimeout(timer)
           controller.signal.removeEventListener('abort', done)
           resolve()
         }
         const timer = setTimeout(done, delay)
+        controller.wake = done
         controller.signal.addEventListener('abort', done, { once: true })
       })
       delay = Math.min(delay * 2, 30000)

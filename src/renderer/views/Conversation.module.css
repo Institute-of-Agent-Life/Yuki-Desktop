@@ -490,3 +490,31 @@
   content: attr(data-render-error);
   color: var(--text-secondary);
 }
+
+.receipt,
+.receipt section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.receipt p {
+  margin: 0;
+}
+.receipt section {
+  margin-top: 8px;
+}
+.receipt button {
+  background: var(--fill-control);
+  border: 0;
+  border-radius: var(--r-container-s);
+  color: var(--accent);
+  padding: 8px 10px;
+  font: inherit;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.receipt button:hover {
+  text-decoration: underline;
+}

@@ -29,7 +29,7 @@ import {
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react'
-import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   Connection,
   EventsPage,
@@ -51,7 +51,8 @@ import { CharacterAvatar, CharacterVisuals } from '../components/CharacterAvatar
 import { characterPresence } from '../../shared/presence'
 import { SoulEditor } from './SoulEditor'
 import { useDisplayTime } from '../state/time'
-import { Copy, MessageCircle, Reply, X } from 'lucide-react'
+import { MessageReceipt } from './MessageReceipt'
+import { ReceiptText, Copy, MessageCircle, Reply, X } from 'lucide-react'
 import { Workspace } from '../components/Workspace'
 import { PresenceCard } from '../components/PresenceCard'
 import { unwrap, problemText, hidesPrivateData, ClientProblem, useMe } from '../queries/client'
@@ -148,7 +149,7 @@ const MessageRows = memo(function MessageRows({
   viewerPersonId: string
   messageActions: Pick<
     React.ComponentProps<typeof Message>,
-    'onSelect' | 'onReference' | 'onAttachment' | 'onArtifact' | 'onJump' | 'verify'
+    'onSelect' | 'onReceipt' | 'onReference' | 'onAttachment' | 'onArtifact' | 'onJump' | 'verify'
   >
   cardActions: Pick<React.ComponentProps<typeof ConversationWork>, 'open' | 'reply'>
 }) {
@@ -349,9 +350,18 @@ export function Conversation({
           )
     }, 'image/png')
   }, [id, profile.data, profile.error])
+  const events = useHistory(id, conversation, anchor)
+  const range = {
+    first:
+      events.data?.items[0]?.event_id ??
+      (events.data ? events.data.latest_event_id + 1 : Number.MAX_SAFE_INTEGER),
+    last: conversation === connection.conversationId ? (anchor ?? Number.MAX_SAFE_INTEGER) : 0,
+  }
   const outbox = useQuery({
-    queryKey: [id, 'outbox'],
-    queryFn: () => window.yuki.client.outbox(id).then(unwrap),
+    queryKey: [id, 'outbox', range],
+    queryFn: () => window.yuki.client.outbox(id, range).then(unwrap),
+    placeholderData: keepPreviousData,
+    gcTime: 0,
   })
   const uploads = useQuery({
     queryKey: [id, 'uploads'],
@@ -361,7 +371,6 @@ export function Conversation({
     queryKey: [id, 'activity', conversation],
     queryFn: () => read<Activity>(id, { kind: 'activity', conversationId: conversation }),
   })
-  const events = useHistory(id, conversation, anchor)
   useLayoutEffect(() => {
     const snapshot = prepend.current
     prepend.current = null
@@ -426,7 +435,7 @@ export function Conversation({
   const processing =
     online === 'online' && !activity.error && activity.data?.evidence === 'executing'
   const refreshSubmission = useCallback(() => {
-    refresh(['outbox'], ['uploads'], ['events', conversation, anchor])
+    refresh('outbox', ['uploads'], ['events', conversation, anchor])
   }, [refresh, conversation, anchor])
   const finishVoice = useCallback(() => {
     setRecording(false)
@@ -1057,8 +1066,10 @@ export function Conversation({
     }),
     [],
   )
+  const [detail, setDetail] = useState<{ requestId?: string; eventId?: number }>()
   const messageActions = useMemo(
     () => ({
+      onReceipt: setDetail,
       onSelect: (event: PublicEvent) => setSelection(event.event_id),
       onReference: (event: PublicEvent) => latest.current.addReference(event),
       onAttachment: (source: AttachmentSource) => latest.current.openAttachment(source),
@@ -1095,6 +1106,17 @@ export function Conversation({
     ]
     return { visible, messages }
   }, [outbox.data, isMain, anchor, eventData, search])
+  const selectedMessage =
+    detail &&
+    messages.find((message) =>
+      detail.requestId
+        ? message.receipt?.requestId === detail.requestId
+        : message.event?.event_id === detail.eventId,
+    )
+  useEffect(() => {
+    if (detail && (!active || !selectedMessage || !isMain || accessLost || view !== 'chat'))
+      setDetail(undefined)
+  }, [detail, active, selectedMessage, isMain, accessLost, view])
   const presence = characterPresence(
     t,
     online,
@@ -1729,6 +1751,17 @@ export function Conversation({
           </div>
         )}
       </Workspace>
+      {active && !accessLost && isMain && view === 'chat' && selectedMessage && (
+        <MessageReceipt
+          connection={connection}
+          receipt={selectedMessage.receipt}
+          eventId={selectedMessage.event?.event_id ?? selectedMessage.receipt?.eventId ?? undefined}
+          events={eventData?.items ?? []}
+          close={() => setDetail(undefined)}
+          jump={messageActions.onJump}
+          open={openWork}
+        />
+      )}
       {active && !accessLost && (
         <PaletteHost character={id} commands={paletteCommands} pick={pickLoaded} ref={palette} />
       )}
@@ -1846,6 +1879,7 @@ export const Message = memo(function Message({
   name,
   selected,
   onSelect,
+  onReceipt,
   onReference,
   onAttachment,
   onArtifact,
@@ -1858,6 +1892,7 @@ export const Message = memo(function Message({
   name: string
   selected: boolean
   onSelect(event: PublicEvent): void
+  onReceipt?(key: { requestId?: string; eventId?: number }): void
   onReference(event: PublicEvent): void
   onAttachment(source: AttachmentSource): void
   onArtifact(source: ArtifactSource): void
@@ -1876,6 +1911,9 @@ export const Message = memo(function Message({
   const time = event ? event.created_at : new Date(receipt.createdAt).toISOString()
   const { timeLabel } = useDisplayTime()
   const [error, setError] = useState('')
+  // The named buttons are always focusable. Mount their icons when the bar is first used.
+  const [icons, setIcons] = useState(false)
+  const showIcons = () => setIcons(true)
   const sticker = stickerName(t, event)
   const action = (work: Promise<unknown>) =>
     void work.catch((error) =>
@@ -1886,6 +1924,8 @@ export const Message = memo(function Message({
       data-event-id={event?.event_id}
       data-message-request={own ? receipt?.requestId : undefined}
       tabIndex={event ? 0 : undefined}
+      onPointerEnter={showIcons}
+      onFocus={showIcons}
       aria-label={
         !event
           ? t('conversation:pendingMessage')
@@ -1981,28 +2021,44 @@ export const Message = memo(function Message({
             )}
           </div>
         )}
-        {event && (
+        {(event || (own && onReceipt)) && (
           <div className={styles.messageActions} data-message-actions>
-            <IconButton
-              variant="borderless"
-              label={t('conversation:copyMessage')}
-              onClick={(click) => {
-                click.stopPropagation()
-                action(window.yuki.client.copy(event.content).then(unwrap))
-              }}
-            >
-              <Copy size={15} />
-            </IconButton>
-            <IconButton
-              variant="borderless"
-              label={t('conversation:quoteReply')}
-              onClick={(click) => {
-                click.stopPropagation()
-                onReference(event)
-              }}
-            >
-              <Reply size={15} />
-            </IconButton>
+            {onReceipt && own && (receipt || event?.platform === 'app') && (
+              <IconButton
+                variant="borderless"
+                label={t('conversation:receipt.title')}
+                onClick={(click) => {
+                  click.stopPropagation()
+                  onReceipt({ requestId: receipt?.requestId, eventId: event?.event_id })
+                }}
+              >
+                {icons && <ReceiptText size={15} />}
+              </IconButton>
+            )}
+            {event && (
+              <>
+                <IconButton
+                  variant="borderless"
+                  label={t('conversation:copyMessage')}
+                  onClick={(click) => {
+                    click.stopPropagation()
+                    action(window.yuki.client.copy(event.content).then(unwrap))
+                  }}
+                >
+                  {icons && <Copy size={15} />}
+                </IconButton>
+                <IconButton
+                  variant="borderless"
+                  label={t('conversation:quoteReply')}
+                  onClick={(click) => {
+                    click.stopPropagation()
+                    onReference(event)
+                  }}
+                >
+                  {icons && <Reply size={15} />}
+                </IconButton>
+              </>
+            )}
           </div>
         )}
       </div>

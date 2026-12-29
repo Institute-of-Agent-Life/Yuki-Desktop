@@ -97,6 +97,17 @@ export class CharacterCommands {
     box.db.exec(`CREATE TABLE IF NOT EXISTS character_commands(
       request_id TEXT PRIMARY KEY, command TEXT NOT NULL, hash TEXT NOT NULL,
       state TEXT NOT NULL, problem TEXT, result TEXT, details TEXT)`)
+    box.db.exec(
+      "CREATE INDEX IF NOT EXISTS pending_character_commands ON character_commands(request_id) WHERE state!='result'",
+    )
+  }
+  pendingIds() {
+    return this.box.db
+      .prepare(
+        "SELECT request_id FROM character_commands INDEXED BY pending_character_commands WHERE state!='result' ORDER BY rowid",
+      )
+      .pluck()
+      .all() as string[]
   }
   get(id: string): CharacterCommandItem {
     const row = this.box.db

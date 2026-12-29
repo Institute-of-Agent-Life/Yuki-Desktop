@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { ApiRead, ApiReply, AgentShares } from '../../shared/api'
+import { refreshExact } from '../queries/refresh'
+import { receiptChanged } from '../../shared/sync'
+import type { ApiReply, AgentShares } from '../../shared/api'
 import {
   Banner,
   Button,
@@ -31,7 +33,7 @@ type Feedback = { status: Status; text: string }
  */
 export function useGrantCommands<C extends { requestId: string }>(
   id: string,
-  kinds: readonly ApiRead['kind'][],
+  kinds: readonly ['agent-shares' | 'computer-access', ...string[]],
   post: (command: C) => Promise<ApiReply<unknown>>,
   problem: (code: string, command: Unsent<C>) => string | undefined,
 ) {
@@ -44,9 +46,9 @@ export function useGrantCommands<C extends { requestId: string }>(
   const [feedback, setFeedback] = useState<Feedback>()
   useEffect(
     () =>
-      window.yuki.client.onHint((character, kind) => {
-        if (character !== id || kind !== 'refresh') return
-        for (const key of kinds) void query.invalidateQueries({ queryKey: [id, key] })
+      window.yuki.client.onHint((character, kind, data) => {
+        if (character !== id || (kind !== 'sync' && !receiptChanged(kind, data, kinds[0]))) return
+        for (const key of kinds) refreshExact(query, [id, key])
       }),
     [id, query, kinds],
   )
@@ -74,7 +76,7 @@ export function useGrantCommands<C extends { requestId: string }>(
       return false
     } finally {
       setBusy(false)
-      for (const kind of kinds) void query.invalidateQueries({ queryKey: [id, kind] })
+      for (const kind of kinds) refreshExact(query, [id, kind])
     }
   }
   return { busy, feedback, setFeedback, send }

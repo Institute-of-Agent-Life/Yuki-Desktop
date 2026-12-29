@@ -69,7 +69,7 @@ const delegation = (
   delegation: { id: work.work_id, ...card },
 })
 const works: Record<string, Work> = {
-  'stopping': delegation(
+  stopping: delegation(
     { work_id: 'stopping', goal: '檢查終端回執', state: 'cancelled' },
     {
       executor: { device_id: 'dev-mac', agent: 'inst-codex', label: 'Local Codex' },
@@ -359,6 +359,20 @@ Object.assign(window, {
       },
       read: async (_id: string, route: ApiRead) => {
         calls.reads.push(route.kind === 'work' ? `work:${route.workId}` : route.kind)
+        if (route.kind === 'answer-receipt') {
+          const original = calls.answers.find(
+            (item) =>
+              item.answer.requestId === route.requestId &&
+              item.workId === route.workId &&
+              item.permissionId === route.permissionId,
+          )
+          if (answerMode === 'legacy') return { ok: true, value: { settlement: 'unknown' } }
+          if (!original || answerMode === 'already') return { ok: false, code: 'not_found' }
+          return {
+            ok: true,
+            value: { settlement: answerMode === 'unknown' ? 'submitted' : answerMode },
+          }
+        }
         if (route.kind === 'works') {
           const roots = Object.values(works).filter(
             (work) =>
@@ -431,27 +445,31 @@ Object.assign(window, {
           }
         }
         if (answerMode === 'unknown') {
-          // The first reply is lost after the server committed it; the same request ID
-          // then reads back the original receipt.
-          if (calls.answers.length === 1) {
+          settle()
+          return { ok: false, code: 'transport_unknown' }
+        }
+        if (answerMode) {
+          if (answerMode === 'already') {
             settle()
-            return { ok: false, code: 'unknown' }
+            return { ok: false, code: 'request_already_answered' }
           }
+          if (answerMode === 'resolved') settle()
           return {
             ok: true,
             value: {
               work_id: workId,
               permission_id: permissionId,
-              operation_id: 'op-claude',
-              status: 'accepted',
-              replay: true,
+              operation_id: 'respond-1',
+              status:
+                answerMode === 'in_flight'
+                  ? 'accepted'
+                  : answerMode === 'legacy'
+                    ? 'unknown'
+                    : answerMode,
+              settlement: answerMode === 'legacy' ? undefined : answerMode,
+              replay: false,
             },
           }
-        }
-        if (answerMode === 'already') {
-          // Yuki answered first: the native request is consumed once, by her answer.
-          settle()
-          return { ok: false, code: 'request_already_answered' }
         }
         await new Promise<void>((resolve) => (releaseAnswer = resolve))
         settle()
@@ -461,7 +479,7 @@ Object.assign(window, {
             work_id: workId,
             permission_id: permissionId,
             operation_id: 'op-claude',
-            status: 'accepted',
+            status: 'response_submitted',
             replay: false,
           },
         }

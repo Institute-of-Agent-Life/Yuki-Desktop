@@ -109,6 +109,24 @@
             "title": "Permission Id",
             "type": "string"
           },
+          "settlement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in_flight",
+                  "submitted",
+                  "resolved",
+                  "failed",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -285,6 +303,17 @@
               }
             ],
             "title": "Grantee"
+          },
+          "native_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Method"
           },
           "operation_id": {
             "title": "Operation Id",
@@ -643,6 +672,29 @@
           }
         },
         "title": "AgentTarget",
+        "type": "object"
+      },
+      "AnswerReceipt": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "settlement": {
+            "enum": [
+              "in_flight",
+              "submitted",
+              "resolved",
+              "failed",
+              "unknown"
+            ],
+            "title": "Settlement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "settlement"
+        ],
+        "title": "AnswerReceipt",
         "type": "object"
       },
       "Artifact": {
@@ -2555,6 +2607,85 @@
         "title": "DelegationPage",
         "type": "object"
       },
+      "DeliveryPart": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed",
+              "uncertain",
+              "not_sent"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "status"
+        ],
+        "title": "DeliveryPart",
+        "type": "object"
+      },
+      "DeliveryPlan": {
+        "additionalProperties": {
+          "$ref": "#/components/schemas/JsonValue"
+        },
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "title": "DeliveryPlan",
+        "type": "object"
+      },
       "Device": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -2697,6 +2828,18 @@
           "data"
         ],
         "title": "Envelope[AgentShareStop]",
+        "type": "object"
+      },
+      "Envelope_AnswerReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AnswerReceipt"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AnswerReceipt]",
         "type": "object"
       },
       "Envelope_ArtifactPage_": {
@@ -4191,6 +4334,24 @@
             "title": "Replay",
             "type": "boolean"
           },
+          "settlement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in_flight",
+                  "submitted",
+                  "resolved",
+                  "failed",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settlement"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -5442,6 +5603,20 @@
               }
             ],
             "title": "Conversation Id"
+          },
+          "deliveries": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DeliveryPlan"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveries"
           },
           "event_id": {
             "anyOf": [
@@ -7289,7 +7464,7 @@
   "info": {
     "title": "Yuki personal API",
     "version": "4.2.1",
-    "x-yuki-api-revision": 21
+    "x-yuki-api-revision": 22
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8549,6 +8724,101 @@
       }
     },
     "/client/v1/agent-shares/requests/{permission_id}/answer": {
+      "get": {
+        "operationId": "share_answer_receipt_client_v1_agent_shares_requests__permission_id__answer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "permission_id",
+            "required": true,
+            "schema": {
+              "title": "Permission Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid4",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AnswerReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Share Answer Receipt"
+      },
       "post": {
         "operationId": "share_answer_client_v1_agent_shares_requests__permission_id__answer_post",
         "parameters": [
@@ -11797,6 +12067,93 @@
         "summary": "Delete Device"
       }
     },
+    "/client/v1/events/{event_id}/request": {
+      "get": {
+        "operationId": "event_request_client_v1_events__event_id__request_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "title": "Event Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RequestReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Event Request"
+      }
+    },
     "/client/v1/home": {
       "get": {
         "operationId": "home_client_v1_home_get",
@@ -13716,6 +14073,111 @@
       }
     },
     "/client/v1/works/{identity}/native-requests/{permission_id}/answer": {
+      "get": {
+        "operationId": "native_answer_receipt_client_v1_works__identity__native_requests__permission_id__answer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "format": "uuid4",
+              "title": "Identity",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "permission_id",
+            "required": true,
+            "schema": {
+              "title": "Permission Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid4",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-entry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Entry"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-yuki-conversation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Yuki-Conversation"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AnswerReceipt_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Native Answer Receipt"
+      },
       "post": {
         "operationId": "native_answer_client_v1_works__identity__native_requests__permission_id__answer_post",
         "parameters": [

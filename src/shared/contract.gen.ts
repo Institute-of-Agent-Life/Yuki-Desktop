@@ -284,7 +284,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Share Answer Receipt */
+        get: operations["share_answer_receipt_client_v1_agent_shares_requests__permission_id__answer_get"];
         put?: never;
         /** Share Answer */
         post: operations["share_answer_client_v1_agent_shares_requests__permission_id__answer_post"];
@@ -808,6 +809,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client/v1/events/{event_id}/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Event Request */
+        get: operations["event_request_client_v1_events__event_id__request_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client/v1/home": {
         parameters: {
             query?: never;
@@ -1173,7 +1191,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Native Answer Receipt */
+        get: operations["native_answer_receipt_client_v1_works__identity__native_requests__permission_id__answer_get"];
         put?: never;
         /** Native Answer */
         post: operations["native_answer_client_v1_works__identity__native_requests__permission_id__answer_post"];
@@ -1244,6 +1263,8 @@ export interface components {
             operation_id: string;
             /** Permission Id */
             permission_id: string;
+            /** Settlement */
+            settlement?: ("in_flight" | "submitted" | "resolved" | "failed" | "unknown") | null;
             /** Status */
             status: string;
         } & {
@@ -1304,6 +1325,8 @@ export interface components {
             grant_label: string;
             /** Grantee */
             grantee: string | null;
+            /** Native Method */
+            native_method?: string | null;
             /** Operation Id */
             operation_id: string;
             options: components["schemas"]["JsonValue"];
@@ -1403,6 +1426,16 @@ export interface components {
             } | null;
             /** Session Id */
             session_id?: string | null;
+        };
+        /** AnswerReceipt */
+        AnswerReceipt: {
+            /**
+             * Settlement
+             * @enum {string}
+             */
+            settlement: "in_flight" | "submitted" | "resolved" | "failed" | "unknown";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
         };
         /** Artifact */
         Artifact: {
@@ -2039,6 +2072,31 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** DeliveryPart */
+        DeliveryPart: {
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /** Event Id */
+            event_id?: number | null;
+            /** Index */
+            index: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "succeeded" | "failed" | "uncertain" | "not_sent";
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** DeliveryPlan */
+        DeliveryPlan: {
+            /** Parts */
+            parts: components["schemas"]["DeliveryPart"][];
+            /** Total */
+            total?: number | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
         /** Device */
         Device: {
             /**
@@ -2092,6 +2150,10 @@ export interface components {
         /** Envelope[AgentShareStop] */
         Envelope_AgentShareStop_: {
             data: components["schemas"]["AgentShareStop"];
+        };
+        /** Envelope[AnswerReceipt] */
+        Envelope_AnswerReceipt_: {
+            data: components["schemas"]["AnswerReceipt"];
         };
         /** Envelope[ArtifactPage] */
         Envelope_ArtifactPage_: {
@@ -2625,6 +2687,8 @@ export interface components {
              * @default false
              */
             replay: boolean;
+            /** Settlement */
+            settlement?: ("in_flight" | "submitted" | "resolved" | "failed" | "unknown") | null;
             /** Status */
             status: string;
             /** Work Id */
@@ -3031,6 +3095,8 @@ export interface components {
         RequestReceipt: {
             /** Conversation Id */
             conversation_id?: string | null;
+            /** Deliveries */
+            deliveries?: components["schemas"]["DeliveryPlan"][] | null;
             /** Event Id */
             event_id?: number | null;
             /** Found */
@@ -4185,6 +4251,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_AgentShareRequests_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_answer_receipt_client_v1_agent_shares_requests__permission_id__answer_get: {
+        parameters: {
+            query: {
+                request_id: string;
+            };
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                permission_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AnswerReceipt_"];
                 };
             };
             /** @description Validation Error */
@@ -5479,6 +5582,41 @@ export interface operations {
             };
         };
     };
+    event_request_client_v1_events__event_id__request_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RequestReceipt_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     home_client_v1_home_get: {
         parameters: {
             query?: {
@@ -6249,6 +6387,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_WorkMove_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    native_answer_receipt_client_v1_works__identity__native_requests__permission_id__answer_get: {
+        parameters: {
+            query: {
+                request_id: string;
+            };
+            header?: {
+                authorization?: string | null;
+                "x-yuki-entry"?: string | null;
+                "x-yuki-conversation"?: string | null;
+            };
+            path: {
+                identity: string;
+                permission_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_AnswerReceipt_"];
                 };
             };
             /** @description Validation Error */

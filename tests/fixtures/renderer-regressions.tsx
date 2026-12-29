@@ -1,3 +1,4 @@
+import { applyLanguage } from '../../src/renderer/i18n'
 import { Fragment, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -212,6 +213,7 @@ const computerView: Computer = {
   ],
 }
 const activeWorkPage: WorkPage = { works: [work], next_before: null }
+let confirmed = false
 const historicalEvents: EventsPage = {
   generation: 1,
   revision: 3,
@@ -446,6 +448,32 @@ Object.assign(window, {
         reads.push(route.kind)
         if (historyCards && route.kind === 'work') historyReads.push(route.workId)
         if (readDelay) await held()
+        if (route.kind === 'event-request' && route.eventId === 31)
+          return {
+            ok: true,
+            value: {
+              found: true,
+              event_id: 31,
+              conversation_id: 'conversation',
+              operation_kind: 'message',
+              target: 'conversation',
+              turn: { state: confirmed ? 'ended' : 'unknown', outcome: null },
+              result_event_ids: [32],
+              deliveries: [
+                {
+                  parts: [
+                    { index: 0, status: 'succeeded', event_id: 32 },
+                    { index: 1, status: confirmed ? 'succeeded' : 'uncertain' },
+                  ],
+                  total: 2,
+                },
+              ],
+              works: [
+                { work_id: 'historical-work', active: false, state: 'completed' },
+                { work_id: 'root', active: false, state: 'waiting_external' },
+              ],
+            },
+          }
         if (route.kind === 'me') return { ok: true, value: { is_superuser: true, bindings: [] } }
         if (route.kind === 'proactive-route')
           return {
@@ -849,6 +877,10 @@ Object.assign(window, {
     }),
   },
   regression: {
+    language: applyLanguage,
+    delivery: (settled: boolean) => {
+      confirmed = settled
+    },
     snapshot: () => ({
       draft,
       attempts,
