@@ -28,6 +28,7 @@ const CARDS = {
   'DESK-001': { case: 'build-tools/v41/DESK-001.py' },
   'DESK-002': { case: 'build-tools/v41/DESK-002.py' },
   'DESK-003': { case: 'build-tools/v41/DESK-003.py' },
+  'DESK-004': { case: 'build-tools/v41/DESK-004.py' },
 }
 // Variables that would point git or Python at something other than what this run names.
 const DROPPED = new Set([
