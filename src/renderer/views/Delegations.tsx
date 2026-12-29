@@ -52,6 +52,9 @@ export function delegationStatus(t: T, work: Runs) {
     state = delegation.state
   if (delegation.relationship === 'observe' && live[state])
     return t('works:delegation.status.observe', { agent })
+  // Only the server sees the device receipt and any progress after cancellation.
+  if (state === 'cancelled' && delegation.relationship !== 'observe' && delegation.status_line)
+    return delegation.status_line
   if (state === 'unknown') {
     const reason = reasons.find((item) => item === work.reason)
     return reason
@@ -67,7 +70,7 @@ export function delegationStatus(t: T, work: Runs) {
   if (named) return t(`works:delegation.status.${named}`, { agent })
   return t('works:delegation.status.other', { agent, state })
 }
-/** Cancelling a delegation cancels its native turn; cancelling an observation only stops it. */
+/** Cancelling a delegation requests a stop; cancelling an observation only stops it. */
 export const observes = (work: Work) => work.delegation?.relationship === 'observe'
 export const isDelegation = (work: Work): work is Runs => !!work.delegation
 

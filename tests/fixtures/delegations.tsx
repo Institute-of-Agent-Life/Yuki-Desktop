@@ -69,6 +69,17 @@ const delegation = (
   delegation: { id: work.work_id, ...card },
 })
 const works: Record<string, Work> = {
+  'stopping': delegation(
+    { work_id: 'stopping', goal: '檢查終端回執', state: 'cancelled' },
+    {
+      executor: { device_id: 'dev-mac', agent: 'inst-codex', label: 'Local Codex' },
+      relationship: 'delegate',
+      state: 'cancelled',
+      status_line: 'Local Codex 已要求停止，那台电脑还没确认停下',
+      pending: [],
+      last_event_at: null,
+    },
+  ),
   'parent-work': { ...base, parent_work_id: null, delegation: null },
   'deleg-claude': delegation(
     { work_id: 'deleg-claude', goal: '修登入頁的表單驗證', state: 'waiting_user' },

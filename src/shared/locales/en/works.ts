@@ -165,7 +165,7 @@ export default {
       unknownReason: '{{agent}} state unknown: {{reason}}',
       completed: '{{agent}} finished',
       failed: '{{agent}} failed',
-      cancelled: '{{agent}} ended',
+      cancelled: 'Delegation to {{agent}} cancelled',
       observe: 'Watching {{agent}}’s session',
       other: '{{agent}} · {{state}}',
     },
@@ -190,7 +190,7 @@ export default {
     stop: 'Stop Watching',
     cancelTitle: 'Cancel This Delegation?',
     cancelNote:
-      'This cancels the native turn {{agent}} is running and ends the delegation; completed steps won’t be undone.',
+      'This ends the delegation and asks {{agent}} to stop. The device must confirm that the turn has stopped.',
     stopTitle: 'Stop Watching This Session?',
     stopNote:
       'Only Yuki stops watching. Nothing is sent to the session, no input and no control; the session keeps running.',
