@@ -24,7 +24,10 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const LOADER = 'build-tools/v41/core_tools.py'
 const MARKER = '.yuki-source.json'
-const CARDS = { 'DESK-001': { case: 'build-tools/v41/DESK-001.py' } }
+const CARDS = {
+  'DESK-001': { case: 'build-tools/v41/DESK-001.py' },
+  'DESK-002': { case: 'build-tools/v41/DESK-002.py' },
+}
 // Variables that would point git or Python at something other than what this run names.
 const DROPPED = new Set([
   'PYTHONPATH',

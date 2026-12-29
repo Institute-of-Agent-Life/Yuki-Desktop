@@ -239,7 +239,7 @@ test('cancelling an observation only stops observing, and a delegation says it c
   const cancel = page.getByRole('dialog', { name: '取消這項委派？', exact: true })
   await expect(
     cancel.getByText(
-      '這會取消 Claude Code 正在執行的原生回合並結束委派；已完成的步驟不會被撤銷。',
+      '這會結束委派並要求 Claude Code 停止本回合。是否已停止，請以機主電腦的回執為準。',
       { exact: true },
     ),
   ).toBeVisible()
@@ -434,4 +434,33 @@ test('「這台電腦」 on a server before Client API 14 keeps the previous wat
   await expect(watched.getByRole('button', { name: '取消執行', exact: true })).toBeVisible()
   await expect(watched.getByText(/在終端處理/)).toHaveCount(0)
   await evidence(page, 'connector-legacy')
+})
+
+test('T0787 cancelling a delegation does not confirm that its device stopped', async ({ page }) => {
+  await open(page, '?work=stopping&revision=21')
+  const detail = page.locator('[data-work-detail]')
+  await expect(detail.getByText('已取消', { exact: true })).toBeVisible()
+  await expect(
+    detail.getByText('Local Codex 已要求停止，那台电脑还没确认停下', { exact: true }),
+  ).toBeVisible()
+  await expect(detail.getByText('Local Codex 已結束', { exact: true })).toHaveCount(0)
+  await expect(detail.getByRole('button', { name: '取消委派' })).toHaveCount(0)
+  await evidence(page, 'cancelled-awaiting-device')
+})
+
+test('T4530 a kept command can be pending and uncertain without being running', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4178/components.html?connector=terminal-detail&kept=1')
+  await page.getByRole('switch', { name: '本機連接', exact: true }).click()
+  await page.getByRole('button', { name: '新增 Agent', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '新增本機 Agent', exact: true })
+  await editor.getByRole('button', { name: '尋找已安裝的 Codex', exact: true }).click()
+  await editor.getByRole('button', { name: '儲存', exact: true }).click()
+  await expect(editor).toBeHidden()
+  await page.getByRole('button', { name: '顯示本機活動', exact: true }).click()
+  await page.getByRole('tab', { name: '終端執行', exact: true }).click()
+  await page.getByRole('button', { name: '查看終端回執', exact: true }).click()
+  const receipt = page.getByRole('tabpanel', { name: '終端執行', exact: true })
+  await expect(receipt).toContainText('狀態：unknown（等待後續回執）（尚未確認）')
+  await expect(receipt).not.toContainText('running')
+  await receipt.screenshot({ path: test.info().outputPath('unconfirmed-kept-terminal.png') })
 })

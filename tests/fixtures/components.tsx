@@ -26,6 +26,7 @@ import { Workspace } from '../../src/renderer/components/Workspace'
 import '../../src/renderer/tokens.css'
 import '../../src/renderer/materials/materials.css'
 
+const keptTerminal = new URLSearchParams(location.search).has('kept')
 const connectorMode = new URLSearchParams(location.search).get('connector')
 const connectorConnection: Connection = {
   characterId: '00000000-0000-4000-8000-000000000001',
@@ -575,7 +576,8 @@ window.yuki = {
                   pending: true,
                   device_id: device,
                   command: 'Write-Output hello',
-                  status: 'running',
+                  status: keptTerminal ? 'unknown' : 'running',
+                  uncertain: keptTerminal,
                 },
               ]
             : [],
@@ -590,7 +592,8 @@ window.yuki = {
         device_id: 'fixture-connector-device',
         command: 'Write-Output hello',
         cwd: 'C:\\Users\\fixture',
-        status: cursor === 0 ? 'running' : 'exited',
+        status: keptTerminal ? 'unknown' : cursor === 0 ? 'running' : 'exited',
+        uncertain: keptTerminal,
         output: cursor === 0 ? 'hello\n' : 'done\n',
         next_cursor: cursor === 0 ? 6 : 11,
         ...(cursor > 0

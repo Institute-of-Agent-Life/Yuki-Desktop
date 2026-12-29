@@ -1,4 +1,4 @@
-"""DESK-001 verifies #124 against main and preserves its two predecessors without replacing checkout contracts."""
+"""Verify the #124 acceptance baseline and the separate #129 contract increment without editing the checkout."""
 import hashlib
 import json
 from pathlib import Path
@@ -63,6 +63,42 @@ def read_sources():
     return json.loads(LOCK.read_bytes())
 
 
+PR129 = "51599b251178ab931931628d134930e98c7b73f1"
+MANIFEST = "contracts/source.json"
+CLIENT = "contracts/client-api.openapi.json"
+DTO = "src/shared/contract.gen.ts"
+PR129_HASHES = {
+    MANIFEST: "39aca48421d060e52846a37dcc11d1b1704714c03fffde8afa72de84f3fc61c3",
+    CLIENT: "212503d4e9e1cf93b95dabb19800992cede466406d0c17bdaae196391478fda1",
+    DTO: "b00072c1012ea6febf7eeee1516028bd6ce4f06e9f61316c2f64f8111c737f9b",
+}
+
+
+def baseline_inputs(current):
+    """Reverse exactly the three 61132ee..51599b2 contract edits in memory, never a general schema filter."""
+    for name, digest in PR129_HASHES.items():
+        if sha(current[name]) != digest:
+            raise ValueError("contract differs from Desktop #129: " + name)
+    files = current.copy()
+    files[CLIENT] = current[CLIENT].replace(b"""          "work_card_revisions": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Work Card Revisions",
+            "type": "object"
+          },
+""", b"", 1)
+    files[DTO] = current[DTO].replace(b"""            /** Work Card Revisions */
+            work_card_revisions?: {
+                [key: string]: number;
+            };
+""", b"", 1)
+    files[MANIFEST] = current[MANIFEST].replace(
+        b"ccf270fd9d3332fd0c651fdba9f37261dfc63356", b"704dd0bb48d25cd2997aa7cb1deb61aa456221d8"
+    ).replace(PR129_HASHES[CLIENT].encode(), sha(files[CLIENT]).encode())
+    return files
+
+
 def verify(sources, current, tools):
     """The snapshot carries only the reviewed reference metadata. Rehash the active bytes separately."""
     if sha(json.dumps(sources, sort_keys=True).encode()) != REVIEWED:
@@ -72,18 +108,19 @@ def verify(sources, current, tools):
             reference["ssh"]["revision"], reference["ssh"]["schema"], reference["ssh"]["connectorProtocol"]) != (
                 UPSTREAM, 19, "0.10.11", UPSTREAM, "0181", 5):
         raise ValueError("wrong #121 API, Connector or SSH schema")
-    live = describe(CHECKOUT, current)
+    baseline = describe(CHECKOUT, baseline_inputs(current))
+    candidate = describe(PR129, current)
     pin = "704dd0bb48d25cd2997aa7cb1deb61aa456221d8"
-    if (live["api_source"], live["client_revision"], live["connector"]["commit"],
-            live["connector"]["version"]) != (pin, 21, pin, "0.10.14"):
+    if (baseline["api_source"], baseline["client_revision"], baseline["connector"]["commit"],
+            baseline["connector"]["version"]) != (pin, 21, pin, "0.10.14"):
         raise ValueError("wrong main API or connector")
     # #124 supplies the dependencies and contracts. This branch adds prebuild checks.
     reviewed = {**sources["checkout"], "files": {**sources["checkout"]["files"], "package.json": BUILD_PACKAGE}}
-    if reviewed != live:
+    if reviewed != baseline:
         raise ValueError("working contracts or build inputs have changed since #124")
     if tools != dict(sources["tools"][-1], repo="yuki-core"):
         raise ValueError("different core tools, policy or roots")
-    return dict(reference=reference, base=base, checkout=live, candidate=None)
+    return dict(reference=reference, base=base, checkout=baseline, candidate=candidate)
 
 
 def evidence(root, tools, record, platform):
