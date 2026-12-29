@@ -1153,6 +1153,8 @@ export interface components {
             protocol: components["schemas"]["ModelProtocol"];
             /** Provider */
             provider: string;
+            /** Read Backend */
+            read_backend?: ("direct" | "tavily" | "deepseek") | null;
             /** @default medium */
             reasoning_effort: components["schemas"]["ReasoningEffort"] | null;
             /** Search Backend */
@@ -1496,6 +1498,8 @@ export interface components {
             protocol?: components["schemas"]["ModelProtocol"];
             /** Provider */
             provider?: string;
+            /** Read Backend */
+            read_backend?: ("direct" | "tavily" | "deepseek") | null;
             reasoning_effort?: components["schemas"]["ReasoningEffort"] | null;
             /** Reasoning Effort Env */
             reasoning_effort_env?: string;
