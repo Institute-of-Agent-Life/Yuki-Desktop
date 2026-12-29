@@ -67,16 +67,16 @@ export class ClientNotifications {
       works: {},
     }
     const notices: ClientNotice[] = []
-    const works = [...home.works]
+    const works = new Map(home.works.map((work) => [work.work_id, work]))
     for (const workId of Object.keys(previous?.works ?? {}))
-      if (!works.some((work) => work.work_id === workId)) {
+      if (!works.has(workId)) {
         try {
-          works.push(await this.connections.read<Work>(id, { kind: 'work', workId }, false))
+          works.set(workId, await this.connections.read<Work>(id, { kind: 'work', workId }, false))
         } catch (error) {
           if (!(error instanceof ApiError) || error.code !== 'not_found') throw error
         }
       }
-    for (const work of works) {
+    for (const work of works.values()) {
       const old = previous?.works[work.work_id],
         target = { characterId: id, view: 'works' as const, workId: work.work_id }
       if (!['completed', 'failed', 'cancelled'].includes(work.state))

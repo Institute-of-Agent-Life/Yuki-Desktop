@@ -2301,6 +2301,10 @@ export interface components {
             sender_display_name?: string | null;
             /** Text */
             text: string;
+            /** Work Card Revisions */
+            work_card_revisions?: {
+                [key: string]: number;
+            };
             /** Work Ids */
             work_ids?: string[];
         } & {

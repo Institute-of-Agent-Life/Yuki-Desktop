@@ -118,7 +118,7 @@ export function ConnectorTasks({
       window.yuki.client.onHint((character, kind) => {
         if (
           character === connection.characterId &&
-          ['sync', 'refresh', 'work', 'conversation'].includes(kind)
+          ['sync', 'refresh', 'connector', 'work', 'conversation'].includes(kind)
         ) {
           for (const filter of [
             { queryKey: ['connector-operations', character] },

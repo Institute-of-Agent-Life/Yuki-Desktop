@@ -1,3 +1,4 @@
+import { refreshExact } from '../queries/refresh'
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection } from '../../shared/api'
@@ -35,13 +36,9 @@ export function LocalComputer({
       window.yuki.client.onHint((character, kind) => {
         if (
           character === connection.characterId &&
-          ['sync', 'refresh', 'work', 'conversation'].includes(kind)
+          ['sync', 'refresh', 'connector', 'work', 'conversation'].includes(kind)
         ) {
-          const filter = { queryKey: ['desktop', 'agent-connector', character], exact: true }
-          const refresh = () => query.invalidateQueries(filter, { cancelRefetch: false })
-          const pending = query.getQueryCache().find(filter)?.promise
-          if (pending) void pending.then(refresh, () => {})
-          else void refresh()
+          refreshExact(query, ['desktop', 'agent-connector', character])
         }
       }),
     [connection.characterId, query],

@@ -2,7 +2,7 @@ import type { components } from './contract.gen'
 
 export interface SyncHint {
   conversations: components['schemas']['Conversation'][]
-  works: { work_id: string; revision: number }[]
+  works: { work_id: string; revision: number; steps_token?: string }[]
   activity: components['schemas']['Activity'][]
   character?: {
     id: string
