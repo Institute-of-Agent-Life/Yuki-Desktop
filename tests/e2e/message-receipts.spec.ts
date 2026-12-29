@@ -484,7 +484,7 @@ test('D5 reopening the previous queue through upgrade and rollback preserves its
     await expect.poll(async () => (await row())?.state).toBe('submitted')
     const before = await row()
     await desktop.close()
-    desktop = await launch()
+    desktop = await launch(process.env.YUKI_DESKTOP_CURRENT_ROOT)
     page = await desktop.firstWindow()
     const own = page.locator('article[data-message-request="' + before!.requestId + '"]')
     await own.getByRole('button', { name: '訊息回執' }).click()

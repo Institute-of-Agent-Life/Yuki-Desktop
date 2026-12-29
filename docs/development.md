@@ -57,6 +57,8 @@ npm run test:e2e -- tests/e2e/backend.spec.ts tests/e2e/connection-recovery.spec
 
 [message-receipts.spec.ts](../tests/e2e/message-receipts.spec.ts) 使用上述變數和隔離後端的測試入口，執行 `npm run test:e2e -- tests/e2e/message-receipts.spec.ts`。設有代理時，讓 `NO_PROXY` 與 `no_proxy` 包含 `127.0.0.1,localhost,::1`。D1 在 Electron 中核對離線草稿、接收、處理中和結束，另用渲染夾具記錄三語畫面，D2 用兩個 Electron 設定檔演練原回覆中斷和讀取期間撤權，D3 比較不同歷史長度下的查詢計畫與跨程序資料量。舊後端對照可加 `--grep 'D2 D5'`。D5 的佇列冷啟動預設用同一份建置，設 `YUKI_DESKTOP_PREVIOUS_ROOT` 為已建置的舊版 checkout 則由舊版留下一筆失去回覆的提交，再用新版恢復並退回舊版核對。X1 需要提供 `/__test/delivery-scenario` 的測試後端，模擬平台收到第三段後遺失回執，兩次重啟原庫並檢查兩端畫面、`delivery-timeline.json` 的實際呼叫與 `http.json` 的查詢紀錄。聯合案例同時驗證排隊的子工作、原生回答、外掛撤權和原工作接續。
 
+D5 的 `reopening the previous queue` 也能直接驗證兩個安裝包的程式碼。把 `YUKI_DESKTOP_PREVIOUS_ROOT` 和 `YUKI_DESKTOP_CURRENT_ROOT` 分別指向舊包與候選包的 `app.asar` 絕對路徑。測試用同一個隔離的 Electron 設定檔依序載入舊包、新包、舊包。從 `queue.json` 核對原請求號、事件號、回退結果與實際提交次數。簽章、原生啟動和系統授權需另外驗證。
+
 D4 的 [native-answer-recovery.spec.ts](../tests/e2e/native-answer-recovery.spec.ts) 同樣透過兩個 Electron 設定檔連接隔離後端。分別讓同一人的兩台裝置及共享 Agent 的兩台機主裝置回答同一個原生請求，一台暫停接收變化，另一台遺失提交回應。用 `answers.json` 和兩端截圖比對實際的 HTTP 請求、原生協議測試端收到的唯一選擇以及重新連線後的狀態。
 
 原裝置使用 `GET /requests/{request_id}`，新裝置從自己的 App 訊息使用 `GET /events/{event_id}/request`。伺服器核對當前權限，回傳可見的 `result_event_ids` 和 `deliveries[].parts`。跳轉依原訊息或該段的 `conversation_id`，只有事件編號時不猜入口。結束的提交留在本機歷史，顯示一頁只載入該範圍、未結項和待處理的錯誤。讀取回執不會觸發重新提交。
