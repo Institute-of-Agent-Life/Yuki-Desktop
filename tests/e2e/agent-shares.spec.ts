@@ -292,7 +292,7 @@ test('F10 an owner approval offers one-time options and reports an answer made e
     (window as unknown as { __answeredElsewhere(): void }).__answeredElsewhere(),
   )
   await request.getByRole('button', { name: 'Allow once' }).click()
-  await expect(page.getByText('這項審批已經回覆過。')).toBeVisible()
+  await expect(page.getByText('這個請求已有處理中的回答，無法確認最後的選擇。')).toBeVisible()
   await expect(request).toHaveCount(0)
   expect((await calls(page)).commands).toEqual([
     expect.objectContaining({ action: 'answer', permissionId: '41', optionId: 'once' }),
@@ -361,3 +361,50 @@ test('F13 a new approval appears on the server’s refresh hint, never by pollin
   expect((await calls(page)).reads.slice(before)).toEqual(['agent-shares', 'agent-share-requests'])
   await evidence(page, 'approval-pushed')
 })
+
+for (const [mode, text] of [
+  ['unknown', '結果尚未確認'],
+  ['failed', '裝置未接受這次回答。'],
+  ['lost', '已回覆。'],
+] as const) {
+  test('D4 owner answer distinguishes ' + mode, async ({ page }) => {
+    await open(page, '?answer=' + mode)
+    const request = page.locator('[data-share-request]')
+    const button = request.getByRole('button', { name: 'Allow once' })
+    await button.click()
+    await expect(page.getByText(text, { exact: false })).toBeVisible({ timeout: 4000 })
+    if (mode === 'lost') {
+      await expect(request).toHaveCount(0)
+      expect((await calls(page)).commands).toHaveLength(1)
+      expect((await calls(page)).reads).toContain('answer-receipt')
+    } else {
+      await expect(page.getByText('已回覆。', { exact: true })).toHaveCount(0)
+      await button.click()
+      await expect.poll(async () => (await calls(page)).commands.length).toBe(2)
+      const [first, second] = (await calls(page)).commands
+      expect(first!.requestId === second!.requestId).toBe(mode === 'unknown')
+    }
+    await evidence(page, 'owner-' + mode)
+  })
+}
+
+for (const hint of ['sync', 'receipts', 'conversation']) {
+  test('D3 refresh owner requests on ' + hint, async ({ page }) => {
+    await open(page)
+    await expect(page.locator('[data-share-request]')).toHaveCount(1)
+    const before = (await calls(page)).reads.length
+    await page.evaluate(
+      (kind) =>
+        (window as unknown as { __newApproval(kind: string, data: unknown): void }).__newApproval(
+          kind,
+          { areas: ['agent-shares'] },
+        ),
+      hint,
+    )
+    if (hint === 'conversation') {
+      await page.evaluate(() => new Promise(requestAnimationFrame))
+      expect((await calls(page)).reads.slice(before)).toEqual([])
+    } else await expect(page.locator('[data-share-request]')).toHaveCount(2, { timeout: 4000 })
+    await evidence(page, 'grant-' + hint)
+  })
+}

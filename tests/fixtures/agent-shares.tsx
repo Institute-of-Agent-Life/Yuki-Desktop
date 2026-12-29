@@ -213,7 +213,7 @@ const hints = new Set<(character: string, kind: string, data: unknown) => void>(
 Object.assign(window, {
   __calls: calls,
   // The grantee's run raises another approval; the server's stream says `refresh`.
-  __newApproval: () => {
+  __newApproval: (kind = 'refresh', data: unknown = {}) => {
     requests = [
       ...requests,
       {
@@ -228,7 +228,7 @@ Object.assign(window, {
         received_at: '2026-12-17T01:07:00Z',
       },
     ]
-    for (const listener of hints) listener('role', 'refresh', {})
+    for (const listener of hints) listener('role', kind, data)
   },
   // Someone else answered the approval first (another device, or the request ended).
   __answeredElsewhere: () => {
@@ -243,6 +243,18 @@ Object.assign(window, {
       read: async (_id: string, route: ApiRead) => {
         calls.reads.push(route.kind)
         // As the main process answers for a server before Client API 19 (unit-tested there).
+        if (route.kind === 'answer-receipt') {
+          const original = calls.commands.find(
+            (item) =>
+              item.requestId === route.requestId &&
+              item.action === 'answer' &&
+              !route.workId &&
+              item.permissionId === route.permissionId,
+          )
+          return original && params.get('answer') === 'lost'
+            ? { ok: true, value: { settlement: 'submitted' } }
+            : { ok: false, code: 'not_found' }
+        }
         if (route.kind === 'agent-shares')
           return { ok: true, value: revision < 19 ? empty : structuredClone(overview) }
         if (route.kind === 'agent-share-requests')
@@ -251,8 +263,21 @@ Object.assign(window, {
       },
       agentShare: async (_id: string, command: AgentShareCommand) => {
         calls.commands.push(command)
+        const state = params.get('answer')
+        if (command.action === 'answer' && state && state !== 'lost')
+          return {
+            ok: true,
+            value: {
+              operation_id: 'answer-1',
+              permission_id: command.permissionId,
+              status: state,
+              error: state === 'failed' ? { code: 'denied' } : null,
+            },
+          }
         const failure = apply(command)
         if (failure) return failure
+        if (command.action === 'answer' && state === 'lost')
+          return { ok: false, code: 'transport_unknown' }
         if (lost && !lostOnce.has(command.action)) {
           lostOnce.add(command.action)
           return { ok: false, code: 'transport_unknown' }
