@@ -3,9 +3,10 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from candidate import ROOT, main, save
+from candidate import main, save
 from source_roles import sha
 
 SPECS = ["agent-shares.spec.ts", "computer-access.spec.ts", "delegations.spec.ts",
@@ -37,13 +38,14 @@ def run(case):
                verified("contract-bundle.sha256").decode().strip() == sha(raw) + "  contract-bundle.json")
     case.check("same upstream and desktop commits",
                (bundle["commit"], bundle["desktop"]) == (case.source["api_source"], case.source["commit"]))
+    baseline = case.baseline
     lock = json.loads(verified("desktop-consumer-lock.json"))
-    case.check("same consumer lock", lock == json.loads((ROOT / "contracts/source.json").read_bytes()))
+    case.check("same consumer lock", lock == json.loads(baseline["contracts/source.json"]))
     routes = []
     for api in ("admin", "client"):
         filename = api + "-api.openapi.json"
         exported = verified(filename)
-        current = (ROOT / "contracts" / filename).read_bytes()
+        current = baseline["contracts/" + filename]
         witness = bundle["files"][api]
         case.check(api + " raw SHA pair matches export and pin",
                    sha(exported) == witness["export_sha256"] and sha(current) == witness["desktop_sha256"])
@@ -65,11 +67,24 @@ def run(case):
     routes.sort(key=lambda r: (r["api"], r["path"], r["method"]))
     case.check("rev21 routes match by method, path and operation ID", routes == inventory and len(routes) == 131)
     dto = json.loads(verified("generated-dto-diff.json"))
-    types = {name: sha((ROOT / "src/shared" / name).read_bytes())
+    types = {name: sha(baseline["src/shared/" + name])
              for name in ("contract.gen.ts", "admin-contract.gen.ts")}
     case.check("both generated type hashes match", dto["matched"] == types)
     case.check("upstream rejected drift", dto["rejected"] == ["source", "revision", "route", "reference", "array"])
+    # Regenerate the locked client independently. The admin schema and DTO are byte-identical
+    # across both pins, and the regular contract check regenerates both files from the live tree.
+    with tempfile.TemporaryDirectory(prefix="desktop-rev21-") as temporary:
+        schema = Path(temporary) / "client-api.openapi.json"
+        target = Path(temporary) / "contract.gen.ts"
+        schema.write_bytes(baseline["contracts/client-api.openapi.json"])
+        case.node("node_modules/openapi-typescript/bin/cli.js", str(schema), "-o", str(target))
+        case.check("704dd0b client types regenerate exactly",
+                   target.read_bytes() == baseline["src/shared/contract.gen.ts"])
     case.node("build-tools/check-contract.mjs")
+    save(case.out, "desktop-contract-increment.json", {
+        "baseline": case.source, "candidate": case.candidate,
+        "added_optional_property": "Event.work_card_revisions",
+    })
     save(case.out, "contract-bundle-consumer-lock.json",
          dict(bundle_sha256=sha(raw), source_snapshot=manifest["source_snapshot_sha256"], consumer=lock))
     save(case.out, "contract-source-parity.json", bundle)

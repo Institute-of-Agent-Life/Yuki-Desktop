@@ -25,9 +25,11 @@ class Case:
         self.policy = tools.budget.load_policy()
         self.cfg = tools.budget.host(tools.budget.load_roots())
         self.held()
-        self.source = source_roles.verify(
-            source_roles.read_sources(), {p: (ROOT / p).read_bytes() for p in source_roles.INPUTS}, tools.lock
-        )["checkout"]
+        current = {p: (ROOT / p).read_bytes() for p in source_roles.INPUTS}
+        roles = source_roles.verify(source_roles.read_sources(), current, tools.lock)
+        self.source = roles["checkout"]
+        self.candidate = roles["candidate"]
+        self.baseline = source_roles.baseline_inputs(current)
 
     def held(self):
         self.tools.budget.held_by(self.cfg["lock"], self.lease, self.policy)
