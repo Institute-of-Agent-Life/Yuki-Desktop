@@ -11,6 +11,8 @@ for (const role of ['work', 'owner'])
   test(
     'D4 two desktops racing on a native request settle only the original choice · ' + role,
     async () => {
+      // Two fresh Electron profiles and a live connector precede the timed reconnect.
+      test.slow()
       const owner = role === 'owner'
       const rig = await yukiFixture({ native: true })
       const first = await forwardProxy(rig.base, '/first')
@@ -67,7 +69,8 @@ for (const role of ['work', 'owner'])
         if (owner)
           for (const page of [pa, pb])
             await expect(page.getByText('核對原生請求', { exact: false })).toHaveCount(0)
-        first.pauseActive('/client/v1/stream?works=active')
+        const stream = '/client/v1/stream?works=active'
+        expect(first.pauseActive(stream)).toBe(1)
         second.faults.loseNextSuffix = path
         await decline.click()
         if (owner) {
@@ -89,10 +92,11 @@ for (const role of ['work', 'owner'])
         await allow.click({ timeout: 5000 })
         await expect(pending[0]!).toHaveCount(0)
         await expect(pa.getByText(submitted, { exact: true })).toHaveCount(0)
+        const beforeDisconnect = first.calls.length
         first.disconnectStreams()
-        await expect
-          .poll(() => first.calls.filter((x) => x.path.includes('/stream')).length)
-          .toBeGreaterThan(1)
+        const reopened = () =>
+          first.calls.slice(beforeDisconnect).find((x) => x.method === 'GET' && x.path === stream)
+        await expect.poll(reopened).toBeDefined()
         const posts = [first, second].map((proxy) =>
           proxy.calls.filter((x) => x.method === 'POST' && x.path === path),
         )
@@ -117,7 +121,12 @@ for (const role of ['work', 'owner'])
         await writeFile(
           test.info().outputPath('answers.json'),
           JSON.stringify(
-            { posts, responses: facts.native_responses, lost: second.lostStatuses },
+            {
+              posts,
+              responses: facts.native_responses,
+              lost: second.lostStatuses,
+              reopened: reopened(),
+            },
             null,
             2,
           ),

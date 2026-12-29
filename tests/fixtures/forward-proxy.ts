@@ -150,7 +150,9 @@ export async function forwardProxy(target: string, prefix: string) {
           for (const response of active) response.destroy(Error('interrupted test stream'))
     },
     pauseActive(path: string) {
-      for (const response of responses.get(path) ?? []) response.pause()
+      const active = responses.get(path)
+      for (const response of active ?? []) response.pause()
+      return active?.size ?? 0
     },
     resumeActive(path: string) {
       for (const response of responses.get(path) ?? []) response.resume()
