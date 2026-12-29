@@ -1,4 +1,6 @@
 import { test } from 'node:test'
+import { Arch } from 'builder-util'
+import { checkConnectorTarget } from '../../build-tools/connector-signing.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync, rmSync } from 'node:fs'
@@ -160,6 +162,67 @@ test('packaging refuses a Connector runtime other than the pinned one', () => {
     assert.throws(() => checkConnectorPin(root), /0\.8\.0/)
     pin('0.7.0')
     assert.deepEqual(checkConnectorPin(root), { commit: pinned, version: '0.7.0' })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// Reject an old protocol, mismatched runtime machine, or file that is not the claimed executable.
+test('Connector runtime targets the actual desktop package', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'connector-platform-'))
+  try {
+    const runtime = join(root, '.cache/connector-runtime')
+    fixture(runtime)
+    const context = { packager: { projectDir: root }, electronPlatformName: 'linux', arch: Arch.x64 }
+    const manifest = { executable: 'python/python.exe', platform: 'linux', arch: 'x64', protocol: 5 }
+    await assert.rejects(checkConnectorTarget(context, manifest), /architecture mismatch/)
+    const bytes = Buffer.alloc(64)
+    bytes.write('\x7fELF', 0, 'binary')
+    bytes[4] = 2
+    bytes[5] = 1
+    bytes.writeUInt16LE(62, 18)
+    writeFileSync(join(runtime, manifest.executable), bytes)
+    await checkConnectorTarget(context, manifest)
+    for (const row of [{ arch: 'arm64' }, { platform: 'win32' }, { protocol: 4 }])
+      await assert.rejects(checkConnectorTarget(context, { ...manifest, ...row }), /target mismatch/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// Keep the backend and extension source roles distinct, and reject a different runtime
+// paired with a copied receipt, even when its advertised version is unchanged.
+test('an extension source record binds both pins and the prepared runtime', () => {
+  const root = mkdtempSync(join(tmpdir(), 'connector-producer-'))
+  const runtime = join(root, '.cache/connector-runtime')
+  try {
+    fixture(runtime)
+    const pin = JSON.parse(readFileSync(new URL('../../contracts/connector.json', import.meta.url)))
+    mkdirSync(join(root, 'contracts'))
+    writeFileSync(join(root, 'contracts/connector.json'), JSON.stringify(pin))
+    const manifestFile = join(runtime, 'manifest.json')
+    const manifest = { ...JSON.parse(readFileSync(manifestFile)), version: pin.version }
+    writeFileSync(manifestFile, JSON.stringify(manifest))
+    const record = {
+      commit: pin.commit,
+      version: pin.version,
+      extensions: {
+        source: '154792af20993f9053d9bd3c6b5f1672173f398b95f9ba886d38208282bb744d',
+        scripts: '4e35f4b79305a14770e7dd127e4719f7ac6ee59ea297fe7792ca8121bfc6afa7',
+        runtime: createHash('sha256').update(readFileSync(manifestFile)).digest('hex'),
+      },
+    }
+    const receipt = (e) =>
+      writeFileSync(runtime + '.source.json', JSON.stringify({ ...record, extensions: e }))
+    receipt(record.extensions)
+    assert.deepEqual(checkConnectorPin(root), record)
+    for (const key of ['source', 'scripts', 'runtime']) {
+      receipt({ ...record.extensions, [key]: 'f'.repeat(64) })
+      assert.throws(() => checkConnectorPin(root), /Extension source/)
+    }
+    receipt(record.extensions)
+    writeFileSync(manifestFile, JSON.stringify({ ...manifest, protocol: 4 }))
+    assert.throws(() => checkConnectorPin(root), /Extension source/)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

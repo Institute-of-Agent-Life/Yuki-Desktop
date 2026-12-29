@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { cp, mkdir, readFile, readlink, rename, stat } from 'node:fs/promises'
+import { cp, lstat, mkdir, readdir, readFile, readlink, rename } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { ApiError } from './api/client'
@@ -66,12 +66,12 @@ export class ConnectorInstallations {
       build: createHash('sha256').update(JSON.stringify(manifest)).digest('hex'),
     }
   }
-  private async validate(manifest: RuntimeManifest) {
+  private async validate(manifest: RuntimeManifest, source: string) {
     if (manifest.platform !== process.platform || manifest.arch !== process.arch)
       throw new ApiError('connector_runtime_platform')
-    const source = this.bundledRuntime
     const executable = resolve(source, manifest.executable)
     if (
+      !manifest.files.some((file) => file.path === manifest.executable) ||
       isAbsolute(manifest.executable) ||
       relative(source, executable) === '..' ||
       relative(source, executable).startsWith('..' + sep)
@@ -109,11 +109,23 @@ export class ConnectorInstallations {
     if (!manifest) throw new ApiError('connector_runtime_unavailable')
     const source = this.bundledRuntime
     // The manifest is part of the signed Desktop payload. Validate bytes before executing them.
-    await this.validate(manifest)
+    await this.validate(manifest, source)
     const build = createHash('sha256').update(JSON.stringify(manifest)).digest('hex')
     const runtimeDirectory = join(this.root, 'runtimes', `${manifest.version}-${build}`)
     try {
-      await stat(runtimeDirectory)
+      const cached = await lstat(runtimeDirectory)
+      if (!cached.isDirectory()) throw new ApiError('connector_runtime_invalid')
+      // The build name identifies the signed source, not the contents of an earlier copy.
+      const members = new Map(manifest.files.map((entry) => [entry.path, entry]))
+      for (const entry of await readdir(runtimeDirectory, { recursive: true, withFileTypes: true })) {
+        if (entry.isDirectory()) continue
+        const name = relative(runtimeDirectory, join(entry.parentPath, entry.name)).split(sep).join('/')
+        if (name === 'manifest.json' && entry.isFile()) continue
+        const file = members.get(name)
+        if (!file || (file.link !== undefined ? !entry.isSymbolicLink() : !entry.isFile()))
+          throw new ApiError('connector_runtime_invalid')
+      }
+      await this.validate(manifest, runtimeDirectory)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       await mkdir(dirname(runtimeDirectory), { recursive: true })
@@ -122,11 +134,6 @@ export class ConnectorInstallations {
       await rename(staging, runtimeDirectory)
     }
     const executable = resolve(runtimeDirectory, manifest.executable)
-    if (
-      isAbsolute(manifest.executable) ||
-      relative(runtimeDirectory, executable).startsWith('..' + sep)
-    )
-      throw new ApiError('connector_runtime_invalid')
     const installation: ConnectorInstallation = {
       managed: true,
       dataDirectory: previous?.dataDirectory ?? join(this.root, 'installations', randomUUID()),
