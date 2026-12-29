@@ -6,7 +6,12 @@ import { pathToFileURL } from 'node:url'
 /** Real source app, isolated profile and OS-boundary adapters; no backend responses are mocked. */
 export async function isolatedDesktop(
   root: string,
-  options: { managedUpdates?: boolean; nativeShell?: boolean; appRoot?: string } = {},
+  options: {
+    managedUpdates?: boolean
+    nativeShell?: boolean
+    appRoot?: string
+    holdTransparency?: boolean
+  } = {},
 ) {
   const appRoot = resolve(options.appRoot ?? '.'),
     entry = join(root, options.nativeShell ? 'native-shell-entry.cjs' : 'desktop-entry.cjs')
@@ -59,6 +64,19 @@ const row = db.prepare("SELECT value FROM preferences WHERE key='appearance'").g
 if (!row) db.prepare('INSERT INTO preferences VALUES(?,?)').run('appearance', JSON.stringify({keepInTray:false}));
 db.close();
 `
+}
+${
+  options.holdTransparency
+    ? `// Pause the original slider save at its IPC boundary, without changing other settings.
+const { ipcMain } = electron;
+const handle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (channel, listener) => channel !== 'yuki:preferences' ? handle(channel, listener) :
+  handle(channel, async (event, patch) => {
+    if ('transparency' in patch && !await new Promise(resolve => ipcMain.once('test:save', resolve)))
+      throw new Error('preferences write failed');
+    return listener(event, patch);
+  });`
+    : ''
 }
 import(${JSON.stringify(pathToFileURL(join(appRoot, 'out/main/app.js')).href)});
 `,

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type DragEvent } from 'react'
+import { Fragment, useLayoutEffect, useReducer, useRef, useState, type DragEvent } from 'react'
 import { Sidebar, SidebarGroup, SidebarItem } from 'meniscus-glass/react'
 import { backdropUrl, blurBackdrop, importBackdrop, keepBackdrop } from '../materials/backdrop'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -156,6 +156,7 @@ export function Settings({
     (group) => group.heading !== null || (connection && !connection.needsPairing),
   )
   const [error, setError] = useState<{ section: string; message: string }>()
+  const [sliderKey, resetSlider] = useReducer((key: number) => key + 1, 0)
   const [edge, scrolled] = useScrolledUnder<HTMLElement>()
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -180,6 +181,8 @@ export function Settings({
     try {
       await save(patch)
     } catch {
+      // The slider ignores echoes of earlier keys. A failed save must restore that earlier choice.
+      if (typeof patch !== 'function' && patch.transparency !== undefined) resetSlider()
       setError({ section, message: t('settings:saveFailed') })
     }
   }
@@ -446,6 +449,7 @@ export function Settings({
                 description={t('settings:transparencyDescription')}
               >
                 <TransparencySlider
+                  key={sliderKey}
                   value={preferences.transparency}
                   onChange={(transparency) => void change({ transparency }, 'look')}
                 />
@@ -690,6 +694,13 @@ function TransparencySlider({ value, onChange }: { value: number; onChange(value
   // What the thumb last showed, and a value saved as it crossed 0, not to be saved twice.
   const shown = useRef(value),
     crossed = useRef<number | undefined>(undefined)
+  const preview = (next: number) =>
+    document.documentElement.style.setProperty('--window-transparency', String(next / 100))
+  // Leaving Appearance also discards a preview whose save has not come back yet.
+  useLayoutEffect(() => {
+    preview(value)
+    return () => preview(value)
+  }, [value])
   return (
     <div className={styles.transparency}>
       <svg role="img" aria-label={t('settings:transparencyMin')} viewBox="0 0 16 16">
@@ -706,7 +717,7 @@ function TransparencySlider({ value, onChange }: { value: number; onChange(value
             : t('settings:transparencyValue', { value })
         }
         onChange={(next) => {
-          document.documentElement.style.setProperty('--window-transparency', String(next / 100))
+          preview(next)
           if ((next === 0) !== (shown.current === 0)) {
             crossed.current = next
             onChange(next)

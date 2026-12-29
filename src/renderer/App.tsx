@@ -182,8 +182,12 @@ export function App({ boot }: { boot: BootInfo }) {
     const next = previous.then((current) =>
       window.yuki.preferences(typeof change === 'function' ? change(current) : change),
     )
-    saved.current = next.catch(() => previous)
-    setPreferences(await next)
+    // The last save includes all earlier changes, even when it falls back to the last success.
+    const settled = next.catch(() => previous)
+    saved.current = settled
+    const latest = await settled
+    if (saved.current === settled) setPreferences(latest)
+    await next
   }
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -211,10 +215,16 @@ export function App({ boot }: { boot: BootInfo }) {
     root.dataset.glassTint = String(appearance.glassTint)
     root.dataset.displayColorSpace = appearance.displayColorSpace
     root.style.setProperty('--bubble-material', dockToneLayer(theme, appearance.glassTint))
-    root.style.setProperty('--window-transparency', String(preferences.transparency / 100))
     root.dataset.material = opaque ? 'none' : boot.nativeMaterial
     root.dataset.platform = boot.platform
   }, [preferences, appearance, cssAccessibility, boot.platform, boot.nativeMaterial])
+  // A theme or other preference change must leave an uncommitted drag alone.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty(
+      '--window-transparency',
+      String(preferences.transparency / 100),
+    )
+  }, [preferences.transparency])
   useEffect(
     () => window.yuki.onTheme((theme) => setAppearance((previous) => ({ ...previous, ...theme }))),
     [],
