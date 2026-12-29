@@ -77,19 +77,6 @@ async function windowSize(app: ElectronApplication, page: Page) {
   await contentSize(app, page, Math.min(1100, area.width), Math.min(760, area.height - 40))
 }
 
-// The page reads its preferences when it starts: written from outside, it is reloaded to show them,
-// at the size it had.
-async function themed(app: ElectronApplication, page: Page, theme: 'light' | 'dark') {
-  if ((await page.locator(`html[data-theme="${theme}"]`).count()) === 0) {
-    await page.evaluate((theme) => window.yuki.preferences({ theme }), theme)
-    await page.reload()
-    await expect(page.locator(`html[data-theme="${theme}"]`)).toBeAttached()
-    await windowSize(app, page)
-    await page.addStyleTag({ content: ':root { background: var(--bg-window) !important }' })
-  }
-  await page.waitForTimeout(800)
-}
-
 async function shoot(page: Page, element: Locator, name: string) {
   // Absent, or (as a sidebar folded away on a small screen) not wholly in the window.
   const shown = await element
@@ -448,9 +435,25 @@ test('glass edges in the real app', async () => {
     await windowSize(app, page)
     const opaque = await systemOpaque(page)
     await page.addStyleTag({ content: ':root { background: var(--bg-window) !important }' })
+    // Theme changes are live in Appearance, both before and after pairing.
+    await expect(page.getByRole('button', { name: '連接已有 Yuki', exact: true })).toBeVisible()
+    const appearance = async (theme: 'light' | 'dark') => {
+      await category(page, '外觀').click()
+      await page
+        .getByRole('radiogroup', { name: '主題', exact: true })
+        .getByRole('radio', { name: theme === 'dark' ? '深色' : '淺色', exact: true })
+        .click()
+      await expect(page.locator(`html[data-theme="${theme}"]`)).toBeAttached()
+    }
+    const themed = async (theme: 'light' | 'dark') => {
+      await page.keyboard.press('ControlOrMeta+,')
+      await appearance(theme)
+      await page.getByRole('button', { name: '返回', exact: true }).click()
+      await page.waitForTimeout(800)
+    }
     // The largest glass in the window: the sidebar's pane (macOS; elsewhere it lies flush).
     for (const theme of ['light', 'dark'] as const) {
-      await themed(app, page, theme)
+      await themed(theme)
       await shoot(page, page.locator('[data-region="sidebar"]'), `sidebar-${theme}`)
     }
     await pairUI(page, rig.base, await rig.code())
@@ -466,25 +469,9 @@ test('glass edges in the real app', async () => {
       await expect(page.getByText(text, { exact: true })).toBeVisible()
     }
     await windowSize(app, page)
-    // The theme is chosen in Appearance, as a person would: the page does not hear a preference
-    // written behind its back once it has saved its own.
-    const appearance = async (theme: 'light' | 'dark') => {
-      await category(page, '外觀').click()
-      await page
-        .getByRole('radiogroup', { name: '主題', exact: true })
-        .getByRole('radio', { name: theme === 'dark' ? '深色' : '淺色', exact: true })
-        .click()
-      await expect(page.locator(`html[data-theme="${theme}"]`)).toBeAttached()
-    }
     const chat = async (background: string) => {
       for (const theme of ['light', 'dark'] as const) {
-        if (background === 'builtin') await themed(app, page, theme)
-        else {
-          await page.keyboard.press('ControlOrMeta+,')
-          await appearance(theme)
-          await page.getByRole('button', { name: '返回', exact: true }).click()
-          await page.waitForTimeout(800)
-        }
+        await themed(theme)
         await shoot(
           page,
           page.locator('[data-region="composer"] > [data-glass="field"]'),
