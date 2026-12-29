@@ -1911,6 +1911,9 @@ export const Message = memo(function Message({
   const time = event ? event.created_at : new Date(receipt.createdAt).toISOString()
   const { timeLabel } = useDisplayTime()
   const [error, setError] = useState('')
+  // The named buttons are always focusable. Mount their icons when the bar is first used.
+  const [icons, setIcons] = useState(false)
+  const showIcons = () => setIcons(true)
   const sticker = stickerName(t, event)
   const action = (work: Promise<unknown>) =>
     void work.catch((error) =>
@@ -1921,6 +1924,8 @@ export const Message = memo(function Message({
       data-event-id={event?.event_id}
       data-message-request={own ? receipt?.requestId : undefined}
       tabIndex={event ? 0 : undefined}
+      onPointerEnter={showIcons}
+      onFocus={showIcons}
       aria-label={
         !event
           ? t('conversation:pendingMessage')
@@ -2027,7 +2032,7 @@ export const Message = memo(function Message({
                   onReceipt({ requestId: receipt?.requestId, eventId: event?.event_id })
                 }}
               >
-                <ReceiptText size={15} />
+                {icons && <ReceiptText size={15} />}
               </IconButton>
             )}
             {event && (
@@ -2040,7 +2045,7 @@ export const Message = memo(function Message({
                     action(window.yuki.client.copy(event.content).then(unwrap))
                   }}
                 >
-                  <Copy size={15} />
+                  {icons && <Copy size={15} />}
                 </IconButton>
                 <IconButton
                   variant="borderless"
@@ -2050,7 +2055,7 @@ export const Message = memo(function Message({
                     onReference(event)
                   }}
                 >
-                  <Reply size={15} />
+                  {icons && <Reply size={15} />}
                 </IconButton>
               </>
             )}
