@@ -167,8 +167,14 @@ test('continues the original work through an actual reply and confirms cancellat
   }
 })
 
-// An external question must not look like a run result or a request to the viewer.
-test('an external question is visible on the card and in details without an answer prompt', async () => {
+// A waiting card, its detail and its steps must agree after reload. Neither the
+// event summary nor the legacy detail read may invite the viewer to answer.
+test('an external question is visible on the card and in details without an answer prompt', () =>
+  externalQuestion('summary'))
+test('an external question on a server without event summaries uses the original work', () =>
+  externalQuestion('legacy'))
+
+async function externalQuestion(source: 'summary' | 'legacy') {
   test.setTimeout(90000)
   const rig = await yukiFixture(),
     app = await rig.launch('work-external-question')
@@ -176,7 +182,7 @@ test('an external question is visible on the card and in details without an answ
   try {
     const page = await app.firstWindow()
     await pairUI(page, rig.base, await rig.code())
-    const { characterId, name } = await currentConnection(page)
+    const { characterId, conversationId, name } = await currentConnection(page)
     await fetch(`${rig.base}/__test/work-scenario`, { method: 'POST' })
     await page
       .getByRole('textbox', { name: `和 ${name} 說點什麼`, exact: true })
@@ -192,34 +198,61 @@ test('an external question is visible on the card and in details without an answ
       return home.value.works[0].work_id
     }, characterId)
 
-    // The fixture waits for this viewer's message. Project the API 21 wait for
-    // someone else's answer in both reads of this same work, then reopen it.
-    await app.evaluate(
-      (_electron, work) => {
+    // The test server waits for this viewer. Project one external question
+    // into the same Work everywhere it can be read, including the event page.
+    const reads = await app.evaluateHandle(
+      (_electron, { events, work, workId, source }) => {
         const original = globalThis.fetch
+        const seen = { summary: false, legacy: false, detail: false, steps: false }
+        const conditions = [{ kind: 'question' }]
         globalThis.fetch = async (input, init) => {
           const response = await original(input, init)
-          const path = new URL(String(input)).pathname
-          if (!response.ok || (path !== work && path !== `${work}/steps`)) return response
+          const path = new URL(input instanceof Request ? input.url : input).pathname
+          if (!response.ok || ![events, work, `${work}/steps`].includes(path)) return response
           const body = await response.json()
-          if (path === work)
-            Object.assign(body.data, {
-              state: 'waiting_external',
-              waiting_kind: 'external',
-              waiting_question: null,
-              results: [],
-            })
-          body.data.wait.conditions = [{ kind: 'question' }]
+          const { data } = body
+          if (path === events) {
+            if (source === 'legacy') {
+              delete data.work_cards
+              seen.legacy = true
+            } else if (data.work_cards[workId]) {
+              const card = data.work_cards[workId]
+              seen.summary = true
+              card.state = 'waiting_external'
+              card.question = null
+              card.wait.conditions = conditions
+            }
+          } else {
+            if (path === work) {
+              seen.detail = true
+              Object.assign(data, {
+                state: 'waiting_external',
+                waiting_kind: 'external',
+                waiting_question: null,
+                results: [],
+              })
+            } else seen.steps = true
+            data.wait.conditions = conditions
+          }
           return Response.json(body)
         }
+        return seen
       },
-      new URL(`${rig.base}/client/v1/works/${workId}`).pathname,
+      {
+        events: new URL(`${rig.base}/client/v1/conversations/${conversationId}/events`).pathname,
+        work: new URL(`${rig.base}/client/v1/works/${workId}`).pathname,
+        workId,
+        source,
+      },
     )
     await page.reload()
     await expect(card.getByText('等待中', { exact: true })).toBeVisible()
     await expect(card).toContainText('等對方回答')
     await expect(card).not.toContainText('需要你提供城市')
     await expect(card.getByRole('button', { name: '回覆', exact: true })).toHaveCount(0)
+    const cardReads = await reads.jsonValue()
+    expect(cardReads[source]).toBe(true)
+    if (source === 'legacy') expect(cardReads.detail).toBe(true)
     await card.screenshot({
       path: test.info().outputPath('question-wait-card.png'),
       animations: 'disabled',
@@ -230,6 +263,12 @@ test('an external question is visible on the card and in details without an answ
     await expect(detail.locator('[data-step-detail]', { hasText: '已送出' }).first()).toBeVisible()
     await expect(detail).not.toContainText('需要你提供城市')
     await expect(detail.getByRole('button', { name: '在對話中回答', exact: true })).toHaveCount(0)
+    const detailReads = await reads.jsonValue()
+    expect(detailReads).toMatchObject({ detail: true, steps: true })
+    await writeFile(
+      test.info().outputPath('question-reads.json'),
+      JSON.stringify({ source, cardReads, detailReads }, null, 2),
+    )
     const conditions = await page.evaluate(
       async ({ characterId, workId }) => {
         const work = await window.yuki.client.read<Work>(characterId, { kind: 'work', workId })
@@ -256,7 +295,7 @@ test('an external question is visible on the card and in details without an answ
     await app.close()
     await rig.close(success)
   }
-})
+}
 
 test('rejects the original stale cancellation after another device completes the same work', async () => {
   test.setTimeout(120000)
