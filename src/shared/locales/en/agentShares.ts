@@ -76,6 +76,5 @@ export default {
   requestTool: '{{grantee}} asks through “{{name}}” to use {{tool}}',
   request: '{{grantee}} asks for approval through “{{name}}”',
   answered: 'Answered.',
-  answeredElsewhere: 'This approval was already answered.',
   unconfirmed: 'Not confirmed yet; trying again reuses the same request.',
 } satisfies English<'agentShares'>

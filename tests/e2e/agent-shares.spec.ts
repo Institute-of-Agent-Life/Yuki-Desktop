@@ -388,7 +388,7 @@ for (const [mode, text] of [
   })
 }
 
-for (const hint of ['sync', 'receipts', 'conversation']) {
+for (const hint of ['sync', 'receipts', 'conversation', 'refresh']) {
   test('D3 refresh owner requests on ' + hint, async ({ page }) => {
     await open(page)
     await expect(page.locator('[data-share-request]')).toHaveCount(1)
@@ -397,11 +397,11 @@ for (const hint of ['sync', 'receipts', 'conversation']) {
       (kind) =>
         (window as unknown as { __newApproval(kind: string, data: unknown): void }).__newApproval(
           kind,
-          { areas: ['agent-shares'] },
+          kind === 'refresh' ? { receiptScopes: true } : { areas: ['agent-shares'] },
         ),
       hint,
     )
-    if (hint === 'conversation') {
+    if (hint === 'conversation' || hint === 'refresh') {
       await page.evaluate(() => new Promise(requestAnimationFrame))
       expect((await calls(page)).reads.slice(before)).toEqual([])
     } else await expect(page.locator('[data-share-request]')).toHaveCount(2, { timeout: 4000 })

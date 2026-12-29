@@ -76,6 +76,17 @@ export class ComputerCommands {
     }[]
     if (!columns.some((column) => column.name === 'details'))
       box.db.exec('ALTER TABLE computer_commands ADD COLUMN details TEXT')
+    box.db.exec(
+      "CREATE INDEX IF NOT EXISTS pending_computer_commands ON computer_commands(request_id) WHERE state!='result'",
+    )
+  }
+  pendingIds() {
+    return this.box.db
+      .prepare(
+        "SELECT request_id FROM computer_commands INDEXED BY pending_computer_commands WHERE state!='result' ORDER BY rowid",
+      )
+      .pluck()
+      .all() as string[]
   }
   list(): ComputerCommandItem[] {
     return (

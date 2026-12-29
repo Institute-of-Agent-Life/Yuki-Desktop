@@ -470,7 +470,7 @@ Object.assign(window, {
               ],
               works: [
                 { work_id: 'historical-work', active: false, state: 'completed' },
-                { work_id: 'root', active: true, state: 'running' },
+                { work_id: 'root', active: false, state: 'waiting_external' },
               ],
             },
           }

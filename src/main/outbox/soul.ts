@@ -41,6 +41,17 @@ export class Soul {
       .exec(`CREATE TABLE IF NOT EXISTS soul_draft(id INTEGER PRIMARY KEY CHECK(id=1),value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS soul_commands(request_id TEXT PRIMARY KEY,command TEXT NOT NULL,
       hash TEXT NOT NULL,state TEXT NOT NULL,problem TEXT,result TEXT,details TEXT)`)
+    box.db.exec(
+      "CREATE INDEX IF NOT EXISTS pending_soul_commands ON soul_commands(request_id) WHERE state!='result'",
+    )
+  }
+  pendingIds() {
+    return this.box.db
+      .prepare(
+        "SELECT request_id FROM soul_commands INDEXED BY pending_soul_commands WHERE state!='result' ORDER BY rowid",
+      )
+      .pluck()
+      .all() as string[]
   }
   draft(): SoulDraft | null {
     const row = this.box.db.prepare('SELECT value FROM soul_draft WHERE id=1').get() as

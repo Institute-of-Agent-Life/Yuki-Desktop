@@ -10,6 +10,7 @@ import type {
   WorkPage,
   WorkSteps,
 } from '../../shared/api'
+import { states } from './work-state'
 import { normalizeMessageText } from '../../shared/message'
 import { Composer } from '../components/Composer'
 import { WorkCard, StepRow, middleTruncate } from '../components/Content'
@@ -26,6 +27,7 @@ import {
   type Status,
 } from '../components/Controls'
 import { hidesPrivateData, problemText, unwrap } from '../queries/client'
+import { receiptChanged } from '../../shared/sync'
 import { refreshExact } from '../queries/refresh'
 import { useWorkspace } from '../state/workspace'
 import styles from './Works.module.css'
@@ -60,18 +62,6 @@ type T = TFunction<['works', 'common']>
 const terminal = (work: Work) => ['completed', 'failed', 'cancelled'].includes(work.state)
 const read = <T,>(id: string, route: Parameters<typeof window.yuki.client.read>[1]) =>
   window.yuki.client.read<T>(id, route).then(unwrap)
-type StateKey =
-  'running' | 'waiting' | 'waitingUser' | 'paused' | 'completed' | 'failed' | 'cancelled'
-const states: Record<Work['state'], [Status, StateKey]> = {
-  queued: ['running', 'running'],
-  running: ['running', 'running'],
-  waiting_external: ['waiting', 'waiting'],
-  waiting_user: ['waiting', 'waitingUser'],
-  suspended: ['waiting', 'paused'],
-  completed: ['done', 'completed'],
-  failed: ['failed', 'failed'],
-  cancelled: ['offline', 'cancelled'],
-}
 const stateLabel = (t: T, state: Work['state']) => t(`works:state.${states[state]![1]}`)
 const workState = (t: T, work: Work): [Status, string] =>
   work.delegation
@@ -224,7 +214,9 @@ export function WorkList({
   })
   useEffect(
     () =>
-      window.yuki.client.onHint((character, kind) => {
+      window.yuki.client.onHint((character, kind, data) => {
+        if (character === id && kind === 'receipts' && receiptChanged(kind, data, 'approvals'))
+          refreshExact(query, [id, 'delegations', 'active'])
         // Delegations are child Works: the stream announces their changes as `refresh`.
         if (
           character === id &&
@@ -330,7 +322,7 @@ export function WorkList({
           {asking.map((work) =>
             work.delegation.pending.map((item) => (
               <PendingRequest
-                key={`${work.work_id}/${item.permission_id}`}
+                key={`${work.work_id}/${item.operation_id}/${item.permission_id}`}
                 id={id}
                 work={work}
                 item={item}
@@ -454,6 +446,7 @@ export function WorkDetail({
           allSteps.some((step) => ['recorded', 'running'].includes(step.status))
         if (
           (kind === 'sync' && needsSync) ||
+          (work.data?.delegation && receiptChanged(kind, data, 'approvals')) ||
           (['work', 'work_steps'].includes(kind) && original.work_id === workId) ||
           kind === 'commands' ||
           kind === 'computer' ||

@@ -69,6 +69,5 @@ export default {
   requestTool: '{{grantee}} 經「{{name}}」請求使用 {{tool}}',
   request: '{{grantee}} 經「{{name}}」請求審批',
   answered: '已回覆。',
-  answeredElsewhere: '這項審批已經回覆過。',
   unconfirmed: '結果尚未確認，再試一次會沿用同一個請求。',
 } as const

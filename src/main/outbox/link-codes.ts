@@ -39,6 +39,17 @@ export class LinkCodes {
     }[]
     if (!columns.some((column) => column.name === 'purpose'))
       box.db.exec("ALTER TABLE link_code_commands ADD COLUMN purpose TEXT NOT NULL DEFAULT 'chat'")
+    box.db.exec(
+      "CREATE INDEX IF NOT EXISTS pending_link_code_commands ON link_code_commands(request_id) WHERE state!='result'",
+    )
+  }
+  pendingIds() {
+    return this.box.db
+      .prepare(
+        "SELECT request_id FROM link_code_commands INDEXED BY pending_link_code_commands WHERE state!='result' ORDER BY rowid",
+      )
+      .pluck()
+      .all() as string[]
   }
   get(id: string): LinkCodeRequest {
     const row = this.box.db

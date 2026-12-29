@@ -366,6 +366,7 @@ Object.assign(window, {
               item.workId === route.workId &&
               item.permissionId === route.permissionId,
           )
+          if (answerMode === 'legacy') return { ok: true, value: { settlement: 'unknown' } }
           if (!original || answerMode === 'already') return { ok: false, code: 'not_found' }
           return {
             ok: true,
@@ -459,7 +460,12 @@ Object.assign(window, {
               work_id: workId,
               permission_id: permissionId,
               operation_id: 'respond-1',
-              status: answerMode === 'in_flight' ? 'accepted' : answerMode,
+              status:
+                answerMode === 'in_flight'
+                  ? 'accepted'
+                  : answerMode === 'legacy'
+                    ? 'unknown'
+                    : answerMode,
               settlement: answerMode === 'legacy' ? undefined : answerMode,
               replay: false,
             },
