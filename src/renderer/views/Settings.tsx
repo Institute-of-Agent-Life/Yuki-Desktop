@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useReducer, useRef, useState, type DragEvent } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { Sidebar, SidebarGroup, SidebarItem } from 'meniscus-glass/react'
 import { backdropUrl, blurBackdrop, importBackdrop, keepBackdrop } from '../materials/backdrop'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -152,11 +152,12 @@ export function Settings({
   )
   const modEnter = boot.platform === 'darwin' ? '⌘ Enter' : 'Ctrl Enter'
   const shown = connection?.logout ? 'connection' : category
+  const appearance = shown === 'look'
+  useWindowTransparency(appearance ? undefined : preferences.transparency)
   const visibleGroups = groups.filter(
     (group) => group.heading !== null || (connection && !connection.needsPairing),
   )
   const [error, setError] = useState<{ section: string; message: string }>()
-  const [sliderKey, resetSlider] = useReducer((key: number) => key + 1, 0)
   const [edge, scrolled] = useScrolledUnder<HTMLElement>()
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -181,8 +182,6 @@ export function Settings({
     try {
       await save(patch)
     } catch {
-      // The slider ignores echoes of earlier keys. A failed save must restore that earlier choice.
-      if (typeof patch !== 'function' && patch.transparency !== undefined) resetSlider()
       setError({ section, message: t('settings:saveFailed') })
     }
   }
@@ -428,7 +427,7 @@ export function Settings({
                 </SettingsRow>
               </SettingsGroup>
             </>
-          ) : shown === 'look' ? (
+          ) : appearance ? (
             <SettingsGroup data-frost-children>
               {feedback('look')}
               <SettingsRow label={t('settings:theme')}>
@@ -449,9 +448,8 @@ export function Settings({
                 description={t('settings:transparencyDescription')}
               >
                 <TransparencySlider
-                  key={sliderKey}
                   value={preferences.transparency}
-                  onChange={(transparency) => void change({ transparency }, 'look')}
+                  onChange={(transparency) => change({ transparency }, 'look')}
                 />
               </SettingsRow>
               <SettingsRow
@@ -684,23 +682,41 @@ export function Settings({
   )
 }
 
+const previewTransparency = (value: number) =>
+  document.documentElement.style.setProperty('--window-transparency', String(value / 100))
+
+// Only the visible owner applies the window value. The slider keeps its preview until it leaves.
+export function useWindowTransparency(value: number | undefined) {
+  useLayoutEffect(() => {
+    if (value !== undefined) previewTransparency(value)
+  }, [value])
+}
+
 /*
  * The window's transparency (docs/reports/2026-11-23-liquid-glass/slider-v2.md): the page follows
  * the thumb at once through `--window-transparency`, and the preference is saved when it is let
  * go, or at once when it reaches or leaves 0, which turns the window's native material off or on.
  */
-function TransparencySlider({ value, onChange }: { value: number; onChange(value: number): void }) {
+function TransparencySlider({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange(value: number): Promise<void>
+}) {
   const { t } = useTranslation(['settings'])
-  // What the thumb last showed, and a value saved as it crossed 0, not to be saved twice.
-  const shown = useRef(value),
-    crossed = useRef<number | undefined>(undefined)
-  const preview = (next: number) =>
-    document.documentElement.style.setProperty('--window-transparency', String(next / 100))
-  // Leaving Appearance also discards a preview whose save has not come back yet.
-  useLayoutEffect(() => {
-    preview(value)
-    return () => preview(value)
-  }, [value])
+  // Echo each choice to the thumb immediately. Only its own save can clear it, even
+  // when a later key chose the same number. On failure the saved value takes over.
+  const [pending, setPending] = useState<{ value: number }>()
+  const shown = pending?.value ?? value
+  const crossed = useRef<number | undefined>(undefined)
+  const commit = async (next: number) => {
+    const choice = { value: next }
+    setPending(choice)
+    await onChange(next)
+    setPending((current) => (current === choice ? undefined : current))
+  }
+  useWindowTransparency(shown)
   return (
     <div className={styles.transparency}>
       <svg role="img" aria-label={t('settings:transparencyMin')} viewBox="0 0 16 16">
@@ -708,7 +724,7 @@ function TransparencySlider({ value, onChange }: { value: number; onChange(value
       </svg>
       <Slider
         label={t('settings:transparency')}
-        value={value}
+        value={shown}
         min={0}
         max={100}
         valueText={(value) =>
@@ -717,17 +733,16 @@ function TransparencySlider({ value, onChange }: { value: number; onChange(value
             : t('settings:transparencyValue', { value })
         }
         onChange={(next) => {
-          preview(next)
-          if ((next === 0) !== (shown.current === 0)) {
+          previewTransparency(next)
+          if ((next === 0) !== (shown === 0)) {
             crossed.current = next
-            onChange(next)
+            void commit(next)
           }
-          shown.current = next
         }}
         onCommit={(next) => {
           const saved = crossed.current === next
           crossed.current = undefined
-          if (!saved) onChange(next)
+          if (!saved) void commit(next)
         }}
       />
       <svg role="img" aria-label={t('settings:transparencyMax')} viewBox="0 0 16 16">

@@ -18,7 +18,7 @@ import { WorkspaceSession, workspaceFor, workspaceScope, forgetWorkspace } from 
 import { problemText, unwrap } from './queries/client'
 import { requestNavigation } from './state/navigation'
 import { TimeZoneContext } from './state/time'
-import { Settings, type SettingsCategory } from './views/Settings'
+import { Settings, useWindowTransparency, type SettingsCategory } from './views/Settings'
 import type { ModelPage } from './views/ModelSettings'
 import { UpdatePending } from './components/Updates'
 import { UpdateProvider } from './state/updates'
@@ -182,12 +182,8 @@ export function App({ boot }: { boot: BootInfo }) {
     const next = previous.then((current) =>
       window.yuki.preferences(typeof change === 'function' ? change(current) : change),
     )
-    // The last save includes all earlier changes, even when it falls back to the last success.
-    const settled = next.catch(() => previous)
-    saved.current = settled
-    const latest = await settled
-    if (saved.current === settled) setPreferences(latest)
-    await next
+    saved.current = next.catch(() => previous)
+    setPreferences(await next)
   }
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -218,13 +214,6 @@ export function App({ boot }: { boot: BootInfo }) {
     root.dataset.material = opaque ? 'none' : boot.nativeMaterial
     root.dataset.platform = boot.platform
   }, [preferences, appearance, cssAccessibility, boot.platform, boot.nativeMaterial])
-  // A theme or other preference change must leave an uncommitted drag alone.
-  useLayoutEffect(() => {
-    document.documentElement.style.setProperty(
-      '--window-transparency',
-      String(preferences.transparency / 100),
-    )
-  }, [preferences.transparency])
   useEffect(
     () => window.yuki.onTheme((theme) => setAppearance((previous) => ({ ...previous, ...theme }))),
     [],
@@ -313,6 +302,7 @@ export function App({ boot }: { boot: BootInfo }) {
   }
   const pairing = step === 'adding' || !!pairingTarget
   const showingSettings = settingsOpen || (step === 'welcome' && !!connection?.logout)
+  useWindowTransparency(showingSettings ? undefined : preferences.transparency)
   const settings = (
     <Settings
       category={settingsCategory}
