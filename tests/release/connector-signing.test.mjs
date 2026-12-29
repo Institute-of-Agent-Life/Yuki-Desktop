@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, cpSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
+import { URL } from 'node:url'
 import { signConnectorApp } from '../../build-tools/sign-mac.mjs'
 import { checkConnectorRuntime } from '../../build-tools/product-resources.mjs'
 import {
