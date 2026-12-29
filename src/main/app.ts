@@ -1,3 +1,4 @@
+import type { SyncHint } from '../shared/sync'
 import type { ComputerScreen } from '../shared/api'
 import electronUpdater from 'electron-updater'
 import { AppUpdates, verifyPublisher } from './updates'
@@ -191,15 +192,28 @@ else {
       )
         throw new Error('untrusted_ipc')
     }
+    const hint = (id: string, kind: string, data?: unknown) => {
+      if (win) win.webContents.send('yuki:hint', id, kind, data, windowShown(win))
+    }
     const connections = new Connections(
       store,
       app.getPath('userData'),
       app.getVersion(),
       (id, kind, data) => {
-        win?.webContents.send('yuki:hint', id, kind, data)
+        hint(id, kind, data)
         if (kind === 'address') managed.addressChanged(id)
-        if (['sync', 'conversation', 'work', 'character', 'work_steps', 'computer'].includes(kind))
-          void notifications.wake(id).catch(() => {})
+        if (kind === 'connection' && (data as { code?: string }).code === 'unauthenticated')
+          void notifications.pause(id)
+        if (kind === 'sync') void notifications.sync(id, data as SyncHint).catch(() => {})
+        else if (kind === 'retry-reads') void notifications.wake(id).catch(() => {})
+        else if (
+          kind === 'conversation' &&
+          (data as { conversation_id: string }).conversation_id ===
+            connections.connection(id).conversationId
+        )
+          void notifications.wake(id, 'messages').catch(() => {})
+        else if (kind === 'work' || kind === 'work-projection' || kind === 'computer')
+          void notifications.wake(id, 'work').catch(() => {})
       },
     )
     const native = new NativeShell(
@@ -439,8 +453,7 @@ else {
       verifyServer: (id, server, device) => connections.verifyConnectorServer(id, server, device),
       connected: () => pollUpdates('connector'),
       changed: () => {
-        for (const connection of connections.list())
-          win?.webContents.send('yuki:hint', connection.characterId, 'connector')
+        for (const connection of connections.list()) hint(connection.characterId, 'connector')
         const current = connector.current()
         native.connectorOperation(current, (holder) => connector.control(holder))
         // macOS lists an app under a privacy pane only after it asks; ask once per launch.
@@ -927,8 +940,9 @@ else {
     action('acknowledge-target', (target: NavigationTarget) => {
       if (JSON.stringify(openTarget) === JSON.stringify(target)) openTarget = null
     })
-    action('subscribe', () => connections.publishStates())
-    action('reconnect', () => connections.reconnect())
+    action('subscribe', (id: string) => connections.state(id))
+    action('online', () => connections.revive())
+    action('reconnect', (id?: string) => connections.reconnect(id))
     powerMonitor.on('resume', () => connections.revive())
     action('external', openExternal)
     action('meta', (server: string) => connections.meta(server))
@@ -1322,6 +1336,7 @@ else {
         ? await backgrounds.accept(patch.customBackdrops)
         : undefined
       const current = store.preferences()
+      const before = { ...current }
       const previousPictures = current.customBackdrops
       for (const key of [
         'reducedMotion',
@@ -1363,6 +1378,7 @@ else {
       if (typeof patch.inspectorWidth === 'number' && Number.isFinite(patch.inspectorWidth))
         current.inspectorWidth = Math.max(320, Math.min(560, patch.inspectorWidth))
       store.set('appearance', current)
+      notifications.preferencesChanged(before, current, connections)
       if (accepted) await backgrounds.removeUnused(previousPictures, accepted)
       native.update(current)
       nativeTheme.themeSource = current.theme
@@ -1454,6 +1470,8 @@ else {
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
+      // Like the first show, a tray reveal need not produce an occlusion event.
+      win.webContents.send('yuki:window-shown', windowShown(win))
     }
     app.on('activate', () => {
       reveal?.()

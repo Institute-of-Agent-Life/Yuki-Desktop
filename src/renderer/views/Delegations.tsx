@@ -1,3 +1,4 @@
+import { useSessionReads } from '../state/workspace'
 // Delegations and observations (Client API 14): Works a native agent executes on one of the
 // person's devices, with no Yuki loop. They are read, cancelled and answered as Works.
 import { useEffect } from 'react'
@@ -79,12 +80,12 @@ export const isDelegation = (work: Work): work is Runs => !!work.delegation
 /** Delegation records and the device directory have their own cache keys: the palette
  * reads every `[id, 'works', …]` entry as a page of root Works. */
 export function refreshDelegations(query: QueryClient, id: string) {
-  for (const key of ['delegations', 'agent-devices'])
-    void query.invalidateQueries({ queryKey: [id, key] }, { cancelRefetch: false })
+  refreshExact(query, [id, 'delegations', 'active'], [id, 'agent-devices'])
 }
 /** Every delegation and observation of this person, on all their devices. */
 export function useDelegations(id: string) {
   return useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'delegations', 'active'],
     queryFn: () =>
       window.yuki.client
@@ -95,6 +96,7 @@ export function useDelegations(id: string) {
 }
 export function useAgentDevices(id: string) {
   return useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'agent-devices'],
     queryFn: () => window.yuki.connector.devices(id).then(unwrap),
   })
@@ -267,9 +269,11 @@ export function PendingRequest({
       )
       return operation.events?.find((event) => event.permission_id === item.permission_id) ?? null
     },
-    enabled: !!item.operation_id,
+    enabled: useSessionReads().enabled && !!item.operation_id,
   })
-  const event: NonNullable<ConnectorOperation['events']>[number] = original.data ?? {
+  const event: NonNullable<ConnectorOperation['events']>[number] = (original.isError
+    ? undefined
+    : original.data) ?? {
     cursor: Number(item.permission_id),
     kind: item.kind,
     permission_id: item.permission_id,
@@ -396,20 +400,23 @@ export function OperationReceipt({
   useEffect(() => {
     if (!operationId) return
     return window.yuki.client.onHint((character, kind) => {
-      if (character === id && ['agent-progress', 'refresh', 'sync', 'work'].includes(kind))
-        refreshExact(query, ['connector-operation', id, operationId])
+      if (
+        character === id &&
+        ['agent-progress', 'work-projection', 'refresh', 'sync', 'work'].includes(kind)
+      )
+        refreshExact(query, [id, 'connector-operation', operationId])
     })
   }, [id, operationId, query])
   const detail = useInfiniteQuery({
-    queryKey: ['connector-operation', id, operationId],
+    queryKey: [id, 'connector-operation', operationId],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       window.yuki.connector.operation(id, operationId!, pageParam).then(unwrap),
     getNextPageParam: (page, _pages, cursor) =>
       page.next_cursor !== cursor ? page.next_cursor : undefined,
-    enabled: !!operationId,
+    enabled: useSessionReads().enabled && !!operationId,
   })
-  const pages = detail.data?.pages
+  const pages = detail.isError ? undefined : detail.data?.pages
   const latest = pages?.at(-1)
   return (
     <Sheet

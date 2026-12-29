@@ -56,7 +56,7 @@ import { ReceiptText, Copy, MessageCircle, Reply, X } from 'lucide-react'
 import { Workspace } from '../components/Workspace'
 import { PresenceCard } from '../components/PresenceCard'
 import { unwrap, problemText, hidesPrivateData, ClientProblem, useMe } from '../queries/client'
-import { useWorkspace, useSessionActive } from '../state/workspace'
+import { useWorkspace, useSessionActive, useSessionReads } from '../state/workspace'
 import { useCommands } from '../state/commands'
 import styles from './Conversation.module.css'
 import { parseMessage, referencedMessage, type MessageReference } from '../../shared/message'
@@ -307,14 +307,21 @@ export function Conversation({
   const sentMessages = useRef(new Map<string, DOMRect | undefined>())
   const readonlyGlass = useGlass<HTMLDivElement>({ role: 'field' })
   const liveMessage = useRef<Home['main']>(undefined)
-  const home = useQuery({ queryKey: [id, 'home'], queryFn: () => read<Home>(id, { kind: 'home' }) })
+  const evidence = useRef(new Map<string, Activity['evidence']>())
+  const home = useQuery({
+    ...useSessionReads(),
+    queryKey: [id, 'home'],
+    queryFn: () => read<Home>(id, { kind: 'home' }),
+  })
   const me = useMe(id)
   const administrator = me.data?.is_superuser === true && !hidesPrivateData(me.error)
   const profile = useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'character'],
     queryFn: () => read<Profile>(id, { kind: 'character' }),
   })
   const characterStatus = useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'character-status'],
     queryFn: () => read<CharacterStatus>(id, { kind: 'character-status' }),
   })
@@ -372,6 +379,7 @@ export function Conversation({
     queryFn: () => window.yuki.client.uploads(id).then(unwrap),
   })
   const activity = useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'activity', conversation],
     queryFn: () => read<Activity>(id, { kind: 'activity', conversationId: conversation }),
   })
@@ -468,17 +476,12 @@ export function Conversation({
     setReconnectError('')
     try {
       reconnecting.current = true
-      unwrap(await window.yuki.client.reconnect())
+      unwrap(await window.yuki.client.reconnect(id))
       refreshSubmission()
     } catch (error) {
       setReconnectError(error instanceof Error ? error.message : t('conversation:reconnectFailed'))
     }
-  }, [refreshSubmission])
-  useEffect(() => {
-    const wake = () => void reconnect()
-    window.addEventListener('online', wake)
-    return () => window.removeEventListener('online', wake)
-  }, [reconnect])
+  }, [refreshSubmission, id])
   useEffect(() => {
     let active = true
     void window.yuki.client.draft(id).then((result) => {
@@ -510,9 +513,13 @@ export function Conversation({
           setOnline('online')
           setReconnectError('')
         }
+        if (kind === 'retry-reads') return refresh()
         if (kind === 'sync') {
           const previous = query.getQueryData<SyncHint>([id, 'sync'])
           const snapshot = data as SyncHint
+          evidence.current = new Map(
+            snapshot.activity.map((item) => [item.conversation_id, item.evidence]),
+          )
           query.setQueryData([id, 'sync'], snapshot)
           if (reconnecting.current || !previous) {
             refresh('work', 'steps')
@@ -595,7 +602,8 @@ export function Conversation({
               ...snapshot,
               works: [...snapshot.works.filter((item) => item.work_id !== work.work_id), work],
             })
-          refresh(['work', work.work_id], ['steps', work.work_id], ['character-status'])
+          refresh(['work', work.work_id], ['steps', work.work_id])
+          if (kind === 'work') refresh(['character-status'])
           // A new Work can be linked to an event that is already on screen.
           if (kind === 'work' && !known) refresh(['events', conversation, anchor], ['home'])
           else if (
@@ -603,19 +611,19 @@ export function Conversation({
             query.getQueryState([id, 'events', conversation, anchor])?.fetchStatus === 'fetching'
           )
             refresh(['events', conversation, anchor])
+        } else if (kind === 'work-projection') {
+          refresh('home', 'events', 'reference')
         } else if (kind === 'activity') {
           const fact = data as Activity
           const key = [id, 'activity', fact.conversation_id]
-          const previous = query.getQueryData<Activity>(key)
-          if (fact.conversation_id === conversation) {
-            // The event contains the entire activity projection. An older
-            // in-flight HTTP reply still needs a fresh read after it settles.
-            if (query.getQueryState(key)?.fetchStatus === 'fetching')
-              refresh(['activity', conversation])
-            else query.setQueryData(key, fact)
-          }
-          if (fact.conversation_id !== conversation || previous?.evidence !== fact.evidence)
-            refresh(['character-status'])
+          const previous = evidence.current.get(fact.conversation_id)
+          evidence.current.set(fact.conversation_id, fact.evidence)
+          // Keep the evidence per entry. A step change in another entry
+          // cannot change the overall running state on its own.
+          if (query.getQueryState(key)?.fetchStatus === 'fetching')
+            refresh(['activity', fact.conversation_id])
+          else if (query.getQueryState(key)) query.setQueryData(key, fact)
+          if (previous !== fact.evidence) refresh(['character-status'])
         } else if (kind === 'outbox' || kind === 'uploads') {
           refreshSubmission()
         } else if (kind === 'character' || kind === 'character-command') {
@@ -637,7 +645,7 @@ export function Conversation({
             'capabilities',
           )
         }
-      }),
+      }, id),
     [id, refresh, refreshSubmission, query, conversation, anchor],
   )
   useEffect(() => {
@@ -1823,6 +1831,7 @@ function MessageStage({
 }) {
   const { t } = useTranslation(['conversation'])
   const event = useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'reference', reference.conversationId, reference.eventId],
     staleTime: Infinity,
     queryFn: async () => {
@@ -2142,8 +2151,13 @@ function Reference({
 }) {
   const { t } = useTranslation(['conversation'])
   const { dayLabel, timeLabel } = useDisplayTime()
-  const home = useQuery({ queryKey: [id, 'home'], queryFn: () => read<Home>(id, { kind: 'home' }) })
+  const home = useQuery({
+    ...useSessionReads(),
+    queryKey: [id, 'home'],
+    queryFn: () => read<Home>(id, { kind: 'home' }),
+  })
   const event = useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'reference', conversation, eventId],
     queryFn: async () => {
       const page = await read<EventsPage>(id, {

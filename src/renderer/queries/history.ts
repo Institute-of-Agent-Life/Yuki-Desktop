@@ -1,10 +1,11 @@
 import { useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { EventsPage } from '../../shared/api'
+import { useSessionReads } from '../state/workspace'
 import { unwrap } from './client'
 
 export function useHistory(characterId: string, conversationId: string, before: number | null) {
-  const floors = useRef(new Map<string, number>())
+  const ranges = useRef(new Map<string, { floor: number; size: number }>())
   const range = `${conversationId}/${before ?? 'latest'}`
   const key = [characterId, 'events', conversationId, before] as const
   const read = (cursor: number, limit = 50) =>
@@ -12,17 +13,18 @@ export function useHistory(characterId: string, conversationId: string, before: 
       .read<EventsPage>(characterId, { kind: 'events', conversationId, before: cursor, limit })
       .then(unwrap)
   const events = useQuery({
+    ...useSessionReads(),
     queryKey: key,
     queryFn: async ({ client }) => {
-      const floor = floors.current.get(range)
+      const expanded = ranges.current.get(range)
       // A previous visit may have loaded hundreds of events. Revalidate that
       // window in one read snapshot, including old associations and deletions.
-      const loaded = floor !== undefined && client.getQueryData<EventsPage>(key)
+      const current = expanded && client.getQueryData<EventsPage>(key)
       return readHistoryRange(
         read,
         before ?? Number.MAX_SAFE_INTEGER,
-        floor,
-        loaded ? loaded.items.length : undefined,
+        expanded?.floor,
+        expanded && Math.max(expanded.size, current?.items.length ?? 0),
       )
     },
   })
@@ -33,9 +35,12 @@ export function useHistory(characterId: string, conversationId: string, before: 
       if (!page.has_more || page.next_before === null) return page
       const next = await read(page.next_before)
       const floor = next.items[0]?.event_id ?? page.items[0]?.event_id
-      if (floor !== undefined) floors.current.set(range, floor)
+      // If an old latest-page read is being cancelled, the expanded window
+      // already owns both pages even before the renderer publishes them.
+      const size = page.items.length + next.items.length
+      if (floor !== undefined) ranges.current.set(range, { floor, size })
       if (!sameRange(next, page))
-        return readHistoryRange(read, before ?? Number.MAX_SAFE_INTEGER, floor)
+        return readHistoryRange(read, before ?? Number.MAX_SAFE_INTEGER, floor, size)
       return mergePages([page, next])
     },
   }

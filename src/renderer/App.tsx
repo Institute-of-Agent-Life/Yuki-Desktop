@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   chosenBackdrop,
   type BootInfo,
@@ -32,6 +32,7 @@ import { dockToneLayer } from 'meniscus-glass'
 export function App({ boot }: { boot: BootInfo }) {
   const { t } = useTranslation(['workspace'])
   const query = useQueryClient()
+  const shown = useSyncExternalStore(window.yuki.onWindowShown, window.yuki.windowShown)
   const selection = useRef<string | undefined>(undefined)
   const [step, setStep] = useState<'welcome' | 'adding' | 'local' | 'remote'>(
     boot.pairLink ? 'adding' : 'welcome',
@@ -374,7 +375,7 @@ export function App({ boot }: { boot: BootInfo }) {
                 !showingSettings
               const scope = workspaceScope(item)
               return (
-                <WorkspaceSession key={scope} scope={scope} active={active}>
+                <WorkspaceSession key={scope} scope={scope} active={active} shown={shown}>
                   <div
                     className={styles.roleSession}
                     hidden={!active}

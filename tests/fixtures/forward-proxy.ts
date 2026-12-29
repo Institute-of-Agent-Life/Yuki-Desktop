@@ -20,7 +20,7 @@ export async function forwardProxy(target: string, prefix: string) {
     minDesktop: null as string | null,
   }
   const lostStatuses: number[] = []
-  const held = new Map<string, (() => void)[]>()
+  const held = new Map<string, ((fail?: boolean) => void)[]>()
   const responses = new Map<string, Set<IncomingMessage>>()
   const server = createServer((req, res) => {
     const path = (req.url ?? '/').slice(prefix.length)
@@ -104,17 +104,25 @@ export async function forwardProxy(target: string, prefix: string) {
             res.end(JSON.stringify({ problem: { code: 'unknown' } }))
           })
         } else {
-          res.writeHead(response.statusCode!, response.headers)
+          const relay = () => {
+            res.writeHead(response.statusCode!, response.headers)
+            response.pipe(res)
+          }
           if (
             faults.holdResponses.has(path) ||
             [...faults.holdResponseSuffixes].some((suffix) => path.endsWith(suffix))
           ) {
             response.pause()
             const pending = held.get(path) ?? []
-            pending.push(() => response.pipe(res))
+            pending.push((fail) => {
+              if (!fail) return relay()
+              response.resume()
+              res.writeHead(503, { 'Content-Type': 'application/json' })
+              res.end(JSON.stringify({ problem: { code: 'unavailable' } }))
+            })
             held.set(path, pending)
             server.emit('held-response', path)
-          } else response.pipe(res)
+          } else relay()
         }
       },
     )
@@ -146,6 +154,12 @@ export async function forwardProxy(target: string, prefix: string) {
         if (held.has(path)) observed(path)
       })
     },
+    replay(kind: string, data: unknown) {
+      const frame = Buffer.from(`event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`)
+      for (const [path, active] of responses)
+        if (path.startsWith('/client/v1/stream'))
+          for (const response of active) response.emit('data', frame)
+    },
     disconnectStreams() {
       for (const [path, active] of responses)
         if (path.startsWith('/client/v1/stream'))
@@ -159,9 +173,9 @@ export async function forwardProxy(target: string, prefix: string) {
     resumeActive(path: string) {
       for (const response of responses.get(path) ?? []) response.resume()
     },
-    releaseResponses(path: string) {
+    releaseResponses(path: string, fail = false) {
       faults.holdResponses.delete(path)
-      held.get(path)?.forEach((resume) => resume())
+      held.get(path)?.forEach((resume) => resume(fail))
       held.delete(path)
     },
     faults,

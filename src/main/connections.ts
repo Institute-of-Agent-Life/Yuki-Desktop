@@ -83,8 +83,16 @@ const mediaSourceKey = (source: ArtifactSource | AttachmentSource) =>
     ? `artifact/${source.artifactId.toLowerCase()}/${source.version}`
     : `attachment/${source.conversationId.toLowerCase()}/${source.eventId}/${source.index}`
 
+type Projection<T> = { value: T; cache: boolean }
+interface Reading {
+  revision: number
+  pages: Map<string, { revision: number; task: Promise<Projection<unknown>> }>
+}
+
 class Subscription extends AbortController {
   wake?: () => void
+  heard = Date.now()
+  failedRead = false
 }
 
 export class Connections {
@@ -106,7 +114,8 @@ export class Connections {
   readonly tunnels: Tunnels
   private readonly outboxes = new Map<string, Outbox>()
   private readonly streams = new Map<string, Subscription>()
-  private readonly heard = new Map<string, number>()
+  private readonly connections = new Map<string, Connection>()
+  private readonly reads = new Map<string, Reading>()
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly checking = new Map<string, Promise<OutboxItem>>()
   private readonly identified = new Map<string, Promise<Meta>>()
@@ -133,6 +142,8 @@ export class Connections {
     readonly version: string,
     readonly hint: (id: string, kind: string, data: unknown) => void,
   ) {
+    for (const item of store.get<Connection[]>('connections') ?? [])
+      this.connections.set(item.characterId, item)
     this.credentials = new Credentials(store)
     this.tunnels = new Tunnels((transport) =>
       open(
@@ -153,6 +164,9 @@ export class Connections {
     this.store.set('ssh-known-hosts', known)
   }
   private emit(id: string, kind: string, data: unknown) {
+    // New facts cannot be answered by an HTTP read that started before them.
+    const reading = this.reads.get(id)
+    if (reading) reading.revision++
     if (kind === 'connection') this.states.set(id, data)
     this.hint(id, kind, data)
   }
@@ -163,11 +177,16 @@ export class Connections {
       ? (this.tunnels.problem(transport.localPort) ?? code)
       : code
   }
-  publishStates() {
-    for (const [id, state] of this.states) this.hint(id, 'connection', state)
+  state(id: string) {
+    return this.states.get(id)
   }
   list() {
-    return this.store.get<Connection[]>('connections') ?? []
+    return [...this.connections.values()]
+  }
+  private saveConnections(items: Connection[]) {
+    this.store.set('connections', items)
+    this.connections.clear()
+    for (const item of items) this.connections.set(item.characterId, item)
   }
   activity<T>(id: string, run: () => T | Promise<T>): Promise<T> {
     if (this.frozen.has(id) || this.connection(id).logout)
@@ -190,6 +209,8 @@ export class Connections {
     this.previews.close(id)
     this.epochs.set(id, (this.epochs.get(id) ?? 0) + 1)
     this.frozen.add(id)
+    this.reads.delete(id)
+    this.identified.delete(id)
     this.streams.get(id)?.abort()
     this.streams.delete(id)
     clearTimeout(this.retries.get(id))
@@ -261,8 +282,7 @@ export class Connections {
             if (!invalid) throw new ApiError(result.problem ?? 'unknown')
           }
         }
-        this.store.set(
-          'connections',
+        this.saveConnections(
           this.list().map((item) =>
             item.characterId === id ? { ...item, logout: localSummary(box) } : item,
           ),
@@ -300,8 +320,7 @@ export class Connections {
     await this.drain(id)
     if (connection.logout.choice && connection.logout.choice !== choice)
       throw new ApiError('precondition_failed')
-    this.store.set(
-      'connections',
+    this.saveConnections(
       this.list().map((item) =>
         item.characterId === id ? { ...item, logout: { ...connection.logout!, choice } } : item,
       ),
@@ -352,10 +371,7 @@ export class Connections {
     this.activities.delete(id)
     this.identified.delete(id)
     this.states.delete(id)
-    this.store.set(
-      'connections',
-      this.list().filter((item) => item.characterId !== id),
-    )
+    this.saveConnections(this.list().filter((item) => item.characterId !== id))
     if (this.store.get<string>('selectedCharacterId') === id)
       this.store.set('selectedCharacterId', null)
     this.frozen.delete(id)
@@ -378,7 +394,7 @@ export class Connections {
       })
   }
   connection(id: string) {
-    const connection = this.list().find((item) => item.characterId === id)
+    const connection = this.connections.get(id)
     if (!connection) throw new ApiError('not_found')
     return connection
   }
@@ -413,16 +429,13 @@ export class Connections {
     }
     const previous = this.connection(id).transport,
       updated = { ...this.connection(id), baseUrl: client.base, transport }
-    this.store.set(
-      'connections',
-      this.list().map((item) => (item.characterId === id ? updated : item)),
-    )
+    this.saveConnections(this.list().map((item) => (item.characterId === id ? updated : item)))
+    this.start(id)
     if (
       previous?.kind === 'ssh' &&
       (transport.kind !== 'ssh' || transport.localPort !== previous.localPort)
     )
       await this.tunnels.close(previous.localPort)
-    this.start(id)
     this.emit(id, 'address', { baseUrl: client.base })
     return updated
   }
@@ -1088,8 +1101,7 @@ export class Connections {
   }
   private rememberName(id: string, name: string) {
     if (this.connection(id).name === name) return
-    this.store.set(
-      'connections',
+    this.saveConnections(
       this.list().map((item) => (item.characterId === id ? { ...item, name } : item)),
     )
     this.emit(id, 'connection-name', { name })
@@ -1099,6 +1111,7 @@ export class Connections {
     if (!pending) {
       pending = this.meta(this.connection(id).baseUrl)
         .then((meta) => {
+          if (this.identified.get(id) !== pending) throw new ApiError('precondition_failed')
           if (meta.character.id !== id) throw new ApiError('different_character')
           this.rememberName(id, meta.character.display_name)
           this.onIdentity?.(id, meta.character.display_name)
@@ -1108,7 +1121,7 @@ export class Connections {
           return meta
         })
         .catch((error) => {
-          this.identified.delete(id)
+          if (this.identified.get(id) === pending) this.identified.delete(id)
           throw error
         })
       this.identified.set(id, pending)
@@ -1128,7 +1141,7 @@ export class Connections {
     if (
       (epochs.get(meta.character.id) ?? 0) !== (this.epochs.get(meta.character.id) ?? 0) ||
       this.frozen.has(meta.character.id) ||
-      this.list().some((item) => item.characterId === meta.character.id && item.logout)
+      this.connections.get(meta.character.id)?.logout
     )
       throw new ApiError('logout_pending')
     return this.trackActivity(meta.character.id, () =>
@@ -1161,6 +1174,29 @@ export class Connections {
     }
     this.store.set('pending-pairings', [...this.pendingPairings(), pending])
     return this.completePairing(pending, meta, epoch)
+  }
+  // Only the network response is shared. Once a hint, reconnection, address
+  // change or new pairing intervenes, a later reader starts its own request.
+  private projection<T>(id: string, path: string) {
+    let reading = this.reads.get(id)
+    if (!reading) this.reads.set(id, (reading = { revision: 0, pages: new Map() }))
+    const { revision, pages } = reading
+    const pending = pages.get(path)
+    if (pending?.revision === revision) return pending.task as Promise<Projection<T>>
+    // A hint stops reuse, but only a newer read of this very page takes
+    // ownership of the offline copy. A simultaneous unrelated page still lands.
+    const task: Promise<Projection<T>> = this.client(id)
+      .get<T>(path)
+      .then((value) => ({
+        value,
+        cache: this.reads.get(id) === reading && pages.get(path)?.task === task,
+      }))
+      .finally(() => {
+        if (pages.get(path)?.task === task) pages.delete(path)
+        if (!pages.size && this.reads.get(id) === reading) this.reads.delete(id)
+      })
+    pages.set(path, { revision, task })
+    return task
   }
   async read<T>(id: string, route: ApiRead, offlineCache = true): Promise<T> {
     let path: string
@@ -1227,6 +1263,13 @@ export class Connections {
     // Yuki's own computer; access to a person's computers is not part of it.
     const yukiComputer = route.kind === 'computer' || route.kind === 'computer-files'
     const box = this.box(id)
+    const generation = box.cacheGeneration
+    const connection = this.connection(id)
+    const current = () =>
+      box === this.box(id) &&
+      connection.deviceId === this.connection(id).deviceId &&
+      connection.baseUrl === this.connection(id).baseUrl &&
+      generation === box.cacheGeneration
     // A cached permission list cannot establish current ownership or disposition.
     const live = ['request', 'event-request', 'answer-receipt', 'agent-share-requests'].includes(
       route.kind,
@@ -1248,16 +1291,21 @@ export class Connections {
       // Servers before Client API 20 cannot open a computer to a person.
       if (route.kind === 'computer-access' && meta.api_revision < 20)
         return { published: [], received: [], computers: [], candidates: [] } as T
-      const value = await this.client(id).get<T>(path)
-      if (live && box !== this.box(id)) throw new ApiError('outbox_owner_mismatch')
-      if (!live && !['me', 'proactive-route'].includes(route.kind)) box.cache(path, value)
-      if (route.kind === 'character') {
+      const { value, cache } =
+        live || yukiComputer || route.kind === 'me' || route.kind === 'proactive-route'
+          ? { value: await this.client(id).get<T>(path), cache: yukiComputer }
+          : await this.projection<T>(id, path)
+      // An old success or failure cannot restore or purge a newer device's data.
+      if (!current()) throw new ApiError('precondition_failed')
+      if (cache) box.cache(path, value)
+      if (cache && route.kind === 'character') {
         this.rememberName(id, (value as Profile).display_name)
         this.onProfile?.(id, value as Profile)
       }
       return value
     } catch (error) {
       if (error instanceof ApiError) {
+        if (!current()) throw new ApiError('precondition_failed')
         // A lost answer may never have reached the server. Missing that answer says
         // nothing about the visibility of unrelated chat history.
         if (route.kind === 'answer-receipt' && error.code === 'not_found')
@@ -1278,10 +1326,13 @@ export class Connections {
           await new ContentCache(join(this.contentCache(id).root, 'computer')).clear()
         }
         if (['unauthenticated', 'not_found', 'outbox_owner_mismatch'].includes(error.code)) {
+          this.reads.delete(id)
           box.clearCache()
           await this.contentCache(id).clear()
         }
         if (['transport_unknown', 'unavailable'].includes(error.code)) {
+          const stream = this.streams.get(id)
+          if (stream) stream.failedRead = true
           const code = this.lost(id, error.code)
           this.emit(id, 'connection', { state: 'offline', code })
           const cached =
@@ -1326,29 +1377,9 @@ export class Connections {
       () => uploadIds.forEach((item) => uploads.remove(item)),
       agentTarget,
     )
-    const key = `${id}/${item.requestId}`
     const delivery = offline
       ? Promise.resolve(item)
-      : box
-          .verifyOwner(client)
-          .then(
-            () => box.send(client, item.requestId),
-            (error) =>
-              error instanceof ApiError && ['transport_unknown', 'unavailable'].includes(error.code)
-                ? box.get(item.requestId)
-                : box.update(
-                    item.requestId,
-                    'draft',
-                    null,
-                    error instanceof ApiError ? error.code : 'transport_unknown',
-                  ),
-          )
-          .finally(() => this.checking.delete(key))
-          .then((result) => {
-            if (!this.closed) this.emit(id, 'outbox', {})
-            return result
-          })
-    if (!offline) this.checking.set(key, delivery)
+      : this.check(id, item.requestId, () => box.send(client, item.requestId))
     this.emit(id, 'outbox', {})
     return { item, delivery }
   }
@@ -1371,23 +1402,45 @@ export class Connections {
           this.checking.has(`${id}/${item.requestId}`) && (item.state === 'draft' || !item.problem),
       }))
   }
-  async verify(id: string, requestId: string) {
+  private check(id: string, requestId: string, begin: () => Promise<OutboxItem>) {
     const key = `${id}/${uuid(requestId)}`
     const previous = this.checking.get(key)
     if (previous) return previous
-    const pending = this.identify(id)
-      .then(() => this.box(id).verify(this.client(id), requestId))
-      .then((result) => {
-        if (!this.closed) this.emit(id, 'outbox', {})
+    const box = this.box(id)
+    let revision = box.deliveryRevision
+    const pending = begin()
+      .then(async (result) => {
+        // A delivery or reconnect can arrive before either the POST acknowledgement
+        // or the last receipt GET. Only check accepted items, never resubmit here.
+        while (
+          revision !== box.deliveryRevision &&
+          result.state === 'accepted' &&
+          !this.closed &&
+          !this.frozen.has(id) &&
+          this.box(id) === box
+        ) {
+          revision = box.deliveryRevision
+          result = await box.verify(this.client(id), requestId)
+        }
         return result
       })
-      .finally(() => this.checking.delete(key))
+      .finally(() => {
+        this.checking.delete(key)
+        if (!this.closed) this.emit(id, 'outbox', {})
+      })
     this.checking.set(key, pending)
     return pending
+  }
+  async verify(id: string, requestId: string) {
+    return this.check(id, requestId, async () => {
+      await this.identify(id)
+      return this.box(id).verify(this.client(id), requestId)
+    })
   }
   start(id: string) {
     if (this.frozen.has(id) || this.connection(id).logout) return
     this.identified.delete(id)
+    this.reads.delete(id)
     try {
       if (!this.credentials.get(`device/${id}/${this.connection(id).personId}`)) return
     } catch {
@@ -1409,7 +1462,8 @@ export class Connections {
       controller.signal.aborted ||
       this.streams.get(id) !== controller ||
       this.frozen.has(id) ||
-      !this.list().some((item) => item.characterId === id && !item.logout)
+      !this.connections.has(id) ||
+      this.connection(id).logout
     )
       return
     this.retries.set(
@@ -1434,14 +1488,20 @@ export class Connections {
       }, delay),
     )
   }
-  reconnect() {
-    for (const item of this.list()) this.start(item.characterId)
+  reconnect(id = this.store.get<string>('selectedCharacterId') ?? this.list()[0]?.characterId) {
+    if (id) this.start(id)
   }
   // Coming back to the app (focus, waking) reconnects only streams that have gone quiet: the
   // server sends a keepalive every 15 seconds, so a live one has been heard from since.
   revive() {
-    for (const item of this.list())
-      if (Date.now() - (this.heard.get(item.characterId) ?? 0) > 20000) this.start(item.characterId)
+    for (const [id, stream] of this.streams) {
+      if (stream.wake) stream.wake()
+      else if (Date.now() - stream.heard > 20000) this.start(id)
+      else if (stream.failedRead) {
+        stream.failedRead = false
+        this.emit(id, 'retry-reads', {})
+      }
+    }
   }
   private async stream(id: string, controller: Subscription) {
     let delay = 1000
@@ -1449,7 +1509,9 @@ export class Connections {
       try {
         const transport = this.connection(id).transport
         if (transport?.kind === 'ssh') await this.tunnels.ensure(transport)
+        if (controller.signal.aborted) break
         const meta = await this.identify(id)
+        if (controller.signal.aborted) break
         const client = this.client(id)
         await readStream(
           client,
@@ -1459,6 +1521,7 @@ export class Connections {
             const reconnect = kind === 'sync' && !(data as { replacement?: boolean }).replacement
             if (reconnect) {
               delay = 1000
+              controller.failedRead = false
               this.emit(id, 'connection', { state: 'online' })
             }
             // A chat update cannot settle a Soul edit, a link code or a grant.
@@ -1484,7 +1547,9 @@ export class Connections {
                     this.connection(id).conversationId) ||
                   kind === 'work'))
             ) {
-              for (const key of this.box(id).pendingMessages(reconnect ? 'all' : 'accepted'))
+              const box = this.box(id)
+              box.deliveryRevision++
+              for (const key of box.pendingMessages(reconnect ? 'all' : 'accepted'))
                 void this.verify(id, key).catch(() => {})
             }
             // Keep generic refresh for management views. Newer servers also send
@@ -1498,7 +1563,9 @@ export class Connections {
                   : data,
               )
           },
-          () => this.heard.set(id, Date.now()),
+          () => {
+            controller.heard = Date.now()
+          },
           'stream?works=active',
         )
         if (controller.signal.aborted) break
@@ -1528,6 +1595,7 @@ export class Connections {
       if (controller.signal.aborted) break
       await new Promise<void>((resolve) => {
         const done = () => {
+          controller.heard = Date.now()
           controller.wake = undefined
           clearTimeout(timer)
           controller.signal.removeEventListener('abort', done)
@@ -1550,8 +1618,7 @@ export class Connections {
   resumeAfterUpdate(ids: string[]) {
     for (const id of ids) {
       this.frozen.delete(id)
-      if (!this.closed && this.list().some((item) => item.characterId === id && !item.logout))
-        this.start(id)
+      if (!this.closed && this.connections.has(id) && !this.connection(id).logout) this.start(id)
     }
   }
   close() {
@@ -1641,7 +1708,7 @@ export class Connections {
     if (!token) throw new ApiError('credentials_unavailable')
     let me = await new ApiClient(baseUrl, token, undefined, this.version).get<Me>('me')
     const characterId = uuid(meta.character.id)
-    const existing = this.list().find((item) => item.characterId === characterId)
+    const existing = this.connections.get(characterId)
     if (existing) {
       try {
         // A merged Person's new token may default to another App binding. Prove
@@ -1702,7 +1769,7 @@ export class Connections {
       transport: pending.transport ?? { kind: 'direct' },
       deviceId: pending.deviceId,
     }
-    this.store.set('connections', [
+    this.saveConnections([
       ...this.list().filter((item) => item.characterId !== characterId),
       connection,
     ])
@@ -1725,10 +1792,7 @@ export class Connections {
       (item) => item.characterId === characterId && item.deviceId === deviceId,
     )
     if (!pending) throw new ApiError('not_found')
-    if (
-      this.frozen.has(characterId) ||
-      this.list().some((item) => item.characterId === characterId && item.logout)
-    )
+    if (this.frozen.has(characterId) || this.connections.get(characterId)?.logout)
       throw new ApiError('logout_pending')
     if (pending.transport?.kind === 'ssh') await this.tunnels.ensure(pending.transport)
     const epoch = this.epochs.get(characterId) ?? 0,
@@ -1737,7 +1801,7 @@ export class Connections {
     if (
       (this.epochs.get(characterId) ?? 0) !== epoch ||
       this.frozen.has(characterId) ||
-      this.list().some((item) => item.characterId === characterId && item.logout)
+      this.connections.get(characterId)?.logout
     )
       throw new ApiError('logout_pending')
     return this.trackActivity(characterId, () => this.completePairing(pending, meta, epoch))

@@ -299,3 +299,40 @@ for (const [view, expected] of [
     }
   })
 }
+
+test('a work projection reloads associated cards without rereading account or status', async ({
+  page,
+}) => {
+  await page.goto(
+    'http://127.0.0.1:4178/renderer-regressions.html?case=historical-work&child&summaries&cards=2',
+  )
+  const child = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: 'history-0' }) })
+  await expect(child).toBeVisible()
+  const result = await page.evaluate(async () => {
+    const fixture = (window as unknown as Fixture).regression
+    const settle = () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const changes = async (kind: string, data: unknown) => {
+      const count = fixture.snapshot().reads.length
+      fixture.hint(kind, data)
+      await settle()
+      return fixture.snapshot().reads.slice(count)
+    }
+    const activity = { conversation_id: 'another', sources: [], evidence: 'executing' }
+    await changes('activity', { ...activity, revision: 1, step_kind: 'model' })
+    const step = await changes('activity', { ...activity, revision: 2, step_kind: 'tool' })
+    const mixed = await changes('refresh', { scope: 'work', areas: ['me'] })
+    fixture.advanceChild()
+    const projected = await changes('refresh', { scope: 'work' })
+    return { step, mixed, projected }
+  })
+  await writeFile(test.info().outputPath('scoped-work.json'), JSON.stringify(result))
+  await expect(child.getByText('已完成', { exact: true })).toBeVisible()
+  expect.soft(result.step).not.toContain('character-status')
+  expect(result.mixed).toEqual(expect.arrayContaining(['me', 'events', 'character-status']))
+  expect(result.projected).toEqual(expect.arrayContaining(['home', 'events']))
+  expect(result.projected).not.toContain('me')
+  expect(result.projected).not.toContain('character-status')
+})
