@@ -599,7 +599,9 @@ test('D3 a verified server read wakes the disconnected subscription', async () =
     proxy.disconnectStreams()
     // Fail only the stream. Unrelated offline hints do not prove a stream attempt.
     await expect
-      .poll(() => proxy.outcomes.filter((r) => r.path.startsWith(stream) && r.status === 503).length)
+      .poll(
+        () => proxy.outcomes.filter((r) => r.path.startsWith(stream) && r.status === 503).length,
+      )
       .toBeGreaterThanOrEqual(3)
     const before = proxy.calls.length
     proxy.faults.unavailable.delete(stream)

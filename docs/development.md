@@ -63,7 +63,7 @@ D4 的 [native-answer-recovery.spec.ts](../tests/e2e/native-answer-recovery.spec
 
 原裝置使用 `GET /requests/{request_id}`，新裝置從自己的 App 訊息使用 `GET /events/{event_id}/request`。伺服器核對當前權限，回傳可見的 `result_event_ids` 和 `deliveries[].parts`。跳轉依原訊息或該段的 `conversation_id`，只有事件編號時不猜入口。結束的提交留在本機歷史，顯示一頁只載入該範圍、未結項和待處理的錯誤。讀取回執不會觸發重新提交。
 
-Revision 22 的 `receipts` 串流提示只帶 `areas`，按 `delivery`、`approvals`、`agent-shares`、`computer-access` 刷新有關的已開啟視圖。重連時透過 `sync` 重新讀取，管理視圖與舊後端保留 `refresh`。工作與機主的回答各自在原 `/answer` 路徑用 `GET ?request_id=原選擇的請求編號` 查證。只有 `settlement=submitted` 確認該次回答提交。舊後端沿用原生端明確的 `response_submitted` 回執，缺少證據保持未確認。
+Revision 22 的 `receipts` 串流提示只帶 `areas`，按 `delivery`、`approvals`、`agent-shares`、`computer-access` 刷新有關的已開啟視圖。斷線退避期間，其他請求重新核實同一個 Yuki 的身分後，原訂閱可立即重試。收到串流的 `sync` 才標為連線並重新讀取，管理視圖與舊後端保留 `refresh`。工作與機主的回答各自在原 `/answer` 路徑用 `GET ?request_id=原選擇的請求編號` 查證。只有 `settlement=submitted` 確認該次回答提交。舊後端沿用原生端明確的 `response_submitted` 回執，缺少證據保持未確認。
 
 只驗證兩個裝置的回執和原生回答時，可在同一組環境變數下執行以下命令。升級與退回測試只在隔離設定檔上交替執行不同 checkout 的 Electron 建置，不會安裝或更新使用者的 Desktop。
 

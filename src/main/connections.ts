@@ -83,6 +83,10 @@ const mediaSourceKey = (source: ArtifactSource | AttachmentSource) =>
     ? `artifact/${source.artifactId.toLowerCase()}/${source.version}`
     : `attachment/${source.conversationId.toLowerCase()}/${source.eventId}/${source.index}`
 
+class Subscription extends AbortController {
+  wake?: () => void
+}
+
 export class Connections {
   diagnosticCounts() {
     const messages: Record<string, number> = {}
@@ -101,7 +105,7 @@ export class Connections {
   readonly credentials: Credentials
   readonly tunnels: Tunnels
   private readonly outboxes = new Map<string, Outbox>()
-  private readonly streams = new Map<string, AbortController>()
+  private readonly streams = new Map<string, Subscription>()
   private readonly heard = new Map<string, number>()
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly checking = new Map<string, Promise<OutboxItem>>()
@@ -1098,6 +1102,9 @@ export class Connections {
           if (meta.character.id !== id) throw new ApiError('different_character')
           this.rememberName(id, meta.character.display_name)
           this.onIdentity?.(id, meta.character.display_name)
+          // A fresh identity check can succeed while SSE is backing off. Resume
+          // that same subscription. Only its sync establishes the online state.
+          this.streams.get(id)?.wake?.()
           return meta
         })
         .catch((error) => {
@@ -1390,7 +1397,7 @@ export class Connections {
     const transport = this.connection(id).transport
     if (transport?.kind === 'ssh') void this.tunnels.ensure(transport).catch(() => {})
     this.streams.get(id)?.abort()
-    const controller = new AbortController()
+    const controller = new Subscription()
     this.streams.set(id, controller)
     void this.stream(id, controller)
     clearTimeout(this.retries.get(id))
@@ -1436,7 +1443,7 @@ export class Connections {
     for (const item of this.list())
       if (Date.now() - (this.heard.get(item.characterId) ?? 0) > 20000) this.start(item.characterId)
   }
-  private async stream(id: string, controller: AbortController) {
+  private async stream(id: string, controller: Subscription) {
     let delay = 1000
     while (!controller.signal.aborted) {
       try {
@@ -1519,11 +1526,13 @@ export class Connections {
       if (controller.signal.aborted) break
       await new Promise<void>((resolve) => {
         const done = () => {
+          controller.wake = undefined
           clearTimeout(timer)
           controller.signal.removeEventListener('abort', done)
           resolve()
         }
         const timer = setTimeout(done, delay)
+        controller.wake = done
         controller.signal.addEventListener('abort', done, { once: true })
       })
       delay = Math.min(delay * 2, 30000)
