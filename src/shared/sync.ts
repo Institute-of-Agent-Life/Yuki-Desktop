@@ -28,7 +28,8 @@ export function receiptChanged(
 // Preserve the original broadcast for legacy servers and unknown projections.
 export function refreshTargets(kind: string, data: unknown) {
   if (kind !== 'refresh') return [kind]
-  const areas = (data as { areas?: string[] })?.areas
+  const { scope, areas } = (data ?? {}) as { scope?: string; areas?: string[] }
+  if (scope !== undefined) return scope === 'agent-progress' && !areas ? [scope] : [kind]
   if (!areas?.length || !areas.every((area) => area === 'me' || area === 'catalog')) return [kind]
   return areas.map((area) => (area === 'me' ? 'link-code' : 'connector'))
 }

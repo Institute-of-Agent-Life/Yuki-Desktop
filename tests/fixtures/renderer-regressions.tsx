@@ -447,6 +447,10 @@ Object.assign(window, {
         reads.push('device-directory')
         return { ok: true, value: [] }
       },
+      terminals: async () => {
+        reads.push('terminals')
+        return { ok: true, value: { terminals: [] } }
+      },
       operations: async () => {
         reads.push('operations')
         return { ok: true, value: { operations: [] } }

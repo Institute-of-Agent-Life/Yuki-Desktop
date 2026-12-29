@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { refreshExact } from '../queries/refresh'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection, Work } from '../../shared/api'
 import type {
@@ -116,10 +117,15 @@ export function ConnectorTasks({
   useEffect(
     () =>
       window.yuki.client.onHint((character, kind) => {
-        if (
-          character === connection.characterId &&
-          ['sync', 'refresh', 'connector', 'work', 'conversation'].includes(kind)
-        ) {
+        if (character !== connection.characterId) return
+        if (kind === 'agent-progress') {
+          refreshExact(
+            query,
+            ['connector-operations', character, state.deviceId],
+            ['connector-operation', character, selectedId],
+            [character, 'delegations', 'active'],
+          )
+        } else if (['sync', 'refresh', 'connector', 'work', 'conversation'].includes(kind)) {
           for (const filter of [
             { queryKey: ['connector-operations', character] },
             { queryKey: ['connector-operation', character] },
@@ -133,7 +139,7 @@ export function ConnectorTasks({
           }
         }
       }),
-    [connection.characterId, query],
+    [connection.characterId, query, state.deviceId, selectedId],
   )
   const perform = async (action: () => Promise<void>) => {
     setBusy(true)

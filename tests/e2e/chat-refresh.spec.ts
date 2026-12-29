@@ -288,6 +288,7 @@ for (const [view, expected] of [
       JSON.stringify({ view, progress, legacy, unknown, mixed }, null, 2),
     )
     expect(progress.sort()).toEqual([...expected].sort())
+    if (view === 'progress-connector') expect(legacy).toContain('terminals')
     if (view === 'historical-work') {
       for (const calls of [legacy, unknown, mixed])
         expect(calls).toEqual(expect.arrayContaining(['me', 'events', 'character-status']))

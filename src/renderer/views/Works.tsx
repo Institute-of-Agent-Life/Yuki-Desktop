@@ -217,9 +217,13 @@ export function WorkList({
   useEffect(
     () =>
       window.yuki.client.onHint((character, kind, data) => {
-        if (character === id && kind === 'receipts' && receiptChanged(kind, data, 'approvals'))
+        if (
+          character === id &&
+          (kind === 'agent-progress' ||
+            (kind === 'receipts' && receiptChanged(kind, data, 'approvals')))
+        )
           refreshExact(query, [id, 'delegations', 'active'])
-        // Delegations are child Works: the stream announces their changes as `refresh`.
+        // A general change can also affect the root lists and the device directory.
         if (
           character === id &&
           ['sync', 'refresh', 'work', 'commands', 'computer'].includes(kind)
@@ -452,6 +456,7 @@ export function WorkDetail({
           (['work', 'work_steps'].includes(kind) && original.work_id === workId) ||
           kind === 'commands' ||
           kind === 'computer' ||
+          kind === 'agent-progress' ||
           kind === 'refresh'
         ) {
           refreshExact(query, [id, 'work', workId], [id, 'steps', workId])
@@ -685,8 +690,9 @@ function SubtaskState({
       window.yuki.client.onHint((character, kind, data) => {
         if (
           character === id &&
-          // A delegation is a child Work, which the stream announces only as `refresh`.
+          // A delegated child can move without a change to the root.
           (kind === 'sync' ||
+            kind === 'agent-progress' ||
             kind === 'refresh' ||
             (kind === 'work' && (data as { work_id?: string }).work_id === workId))
         )
