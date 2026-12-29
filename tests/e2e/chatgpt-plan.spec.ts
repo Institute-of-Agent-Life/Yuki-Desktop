@@ -191,10 +191,10 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
       await search
         .locator('option')
         .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value)),
-    ).toEqual(['native', `bridge:${searcher}`])
+    ).toEqual(['self', `bridge:${searcher}`])
     await expect(effort).toHaveValue('medium')
     await effort.selectOption({ label: '低' })
-    await expect(search).toHaveValue('native')
+    await expect(search).toHaveValue('self')
     await sheet.getByLabel('每週上限（credits）', { exact: true }).fill('1500')
     await page.screenshot({ path: test.info().outputPath('3-set-up.png') })
     await sheet.getByRole('button', { name: '儲存', exact: true }).click()
@@ -244,7 +244,7 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
     expect(retained.search_connection).toBe(searcher)
     expect(retained.search_mode).toBeUndefined()
 
-    // D14: a setup from before searched inside the chat request; saving it again moves it off.
+    // An unrelated save must preserve the actual inline route including the absence of an override.
     await page.evaluate(
       async ([character, profile]) => {
         const models = window.yuki.client.models,
@@ -270,16 +270,15 @@ test('a subscription is signed in, set up, watched and left from Settings', asyn
     await expect(search).toHaveValue('native')
     await sheet.getByRole('button', { name: '儲存', exact: true }).click()
     await expect(sheet).toBeHidden()
-    expect((await read()).profiles[id]).toMatchObject({
-      search_mode: 'bridge',
-      search_connection: id,
-    })
+    expect((await read()).profiles[id]!.search_mode).toBe('native')
+    expect((await read()).profiles[id]!.search_connection).toBeUndefined()
     saved.profiles[id] = (await read()).profiles[id]!
 
     // D13, D14: the sheet opens with what is saved; another model may search, and back.
     for (const [from, to, mode, connection] of [
       ['native', `bridge:${searcher}`, 'bridge', searcher],
-      [`bridge:${searcher}`, 'native', 'bridge', id],
+      [`bridge:${searcher}`, 'self', 'bridge', id],
+      ['self', 'native', 'native', undefined],
     ] as const) {
       await plan.getByRole('button', { name: '設定對話', exact: true }).click()
       await expect(effort).toHaveValue('low')

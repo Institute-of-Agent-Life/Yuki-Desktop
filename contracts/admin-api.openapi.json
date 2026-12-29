@@ -747,6 +747,21 @@
             ],
             "default": "medium"
           },
+          "search_backend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tavily",
+                  "deepseek"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Backend"
+          },
           "search_connection": {
             "anyOf": [
               {
@@ -1569,8 +1584,9 @@
             "anyOf": [
               {
                 "enum": [
+                  "model",
                   "tavily",
-                  "model"
+                  "deepseek"
                 ],
                 "type": "string"
               },
@@ -1780,6 +1796,21 @@
           "reasoning_effort_env": {
             "title": "Reasoning Effort Env",
             "type": "string"
+          },
+          "search_backend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "tavily",
+                  "deepseek"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Backend"
           },
           "search_connection": {
             "anyOf": [
@@ -3266,6 +3297,17 @@
       "SearchConnection": {
         "additionalProperties": false,
         "properties": {
+          "deepseek_api_key_env": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deepseek Api Key Env"
+          },
           "mode": {
             "anyOf": [
               {
@@ -3755,7 +3797,8 @@
           "search_backend": {
             "enum": [
               "model",
-              "tavily"
+              "tavily",
+              "deepseek"
             ],
             "title": "Search Backend",
             "type": "string"

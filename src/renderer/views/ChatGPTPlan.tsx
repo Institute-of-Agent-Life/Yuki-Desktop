@@ -129,7 +129,7 @@ function PlanSetup({
     made = profile && planProfile(document, account, profile.model!),
     tuned = made ? document.profiles[made]! : undefined,
     thinks = effort ?? (tuned ?? profile)?.reasoning_effort ?? 'medium',
-    searches = search ?? (tuned ? planSearch(tuned, made!) : 'native'),
+    searches = search ?? (tuned ? planSearch(tuned, made!) : 'self'),
     locked = busy || pending
   return (
     <Sheet
@@ -213,7 +213,10 @@ function PlanSetup({
               value={searches}
               onChange={(event) => setSearch(event.target.value)}
             >
-              <option value="native">{t('models:plan.searchNative')}</option>
+              <option value="self">{t('models:plan.searchSelf')}</option>
+              {(tuned ?? profile)?.capabilities?.includes('native_web_search') && (
+                <option value="native">{t('models:plan.searchNative')}</option>
+              )}
               {searchers.map(([id]) => {
                 const label = modelProfileLabel(t, i18n.language, data, id)
                 return (

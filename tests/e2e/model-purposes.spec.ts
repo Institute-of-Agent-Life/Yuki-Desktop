@@ -280,6 +280,30 @@ test('model purposes save original routes embedding confirmation and auxiliary e
     expect(searchBoth.ok && searchBoth.value.valid && searchBoth.value.document.search?.mode).toBe(
       'both',
     )
+    // A draft belongs to its own service. Switching must not submit or even show it
+    // as a different provider's credential. Real Admin round-trip must preserve both.
+    await tavilyKey.fill('draft-for-tavily')
+    await page.getByRole('radio', { name: 'DeepSeek', exact: true }).click()
+    const deepseekKey = page
+      .getByRole('group', { name: 'DeepSeek 金鑰', exact: true })
+      .getByLabel('DeepSeek 金鑰', { exact: true })
+    await expect(deepseekKey).toHaveValue('')
+    await deepseekKey.fill('fixture-for-deepseek')
+    await page.getByRole('button', { name: '儲存 DeepSeek 金鑰', exact: true }).click()
+    await expect(deepseekKey).toHaveValue('')
+    const independent = await read()
+    if (!independent.ok || !independent.value.valid) throw Error('Expected saved independent key')
+    const external = independent.value.document.search
+    expect(independent.value.document.search_backend).toBe('deepseek')
+    expect(external?.deepseek_api_key_env).toBeTruthy()
+    expect(external?.deepseek_api_key_env).not.toBe(external?.tavily_api_key_env)
+    expect(independent.value.saved_connection_keys).toEqual(
+      expect.arrayContaining(['search', 'search.deepseek']),
+    )
+    expect(JSON.stringify(independent)).not.toContain('fixture-for-deepseek')
+    await page.screenshot({ path: test.info().outputPath('model-search-deepseek.png') })
+    await page.getByRole('radio', { name: 'Tavily', exact: true }).click()
+    await expect(tavilyKey).toBeVisible()
     await searchMode.selectOption('tavily')
     await expect
       .poll(async () => {
@@ -325,6 +349,7 @@ test('model purposes save original routes embedding confirmation and auxiliary e
           disabledEmbedding,
           vector,
           searchBoth,
+          independent,
           searchTavily,
           after,
           mainLogContainsKey: false,

@@ -1155,6 +1155,8 @@ export interface components {
             provider: string;
             /** @default medium */
             reasoning_effort: components["schemas"]["ReasoningEffort"] | null;
+            /** Search Backend */
+            search_backend?: ("tavily" | "deepseek") | null;
             /** Search Connection */
             search_connection?: string | null;
             search_mode?: components["schemas"]["ModelSearchMode"] | null;
@@ -1446,7 +1448,7 @@ export interface components {
             schema_version: number;
             search?: components["schemas"]["SearchConnection"] | null;
             /** Search Backend */
-            search_backend?: ("tavily" | "model") | null;
+            search_backend?: ("model" | "tavily" | "deepseek") | null;
             /** Search Connection */
             search_connection?: string | null;
             semantic_observation?: components["schemas"]["SemanticObservation"] | null;
@@ -1497,6 +1499,8 @@ export interface components {
             reasoning_effort?: components["schemas"]["ReasoningEffort"] | null;
             /** Reasoning Effort Env */
             reasoning_effort_env?: string;
+            /** Search Backend */
+            search_backend?: ("tavily" | "deepseek") | null;
             /** Search Connection */
             search_connection?: string | null;
             search_mode?: components["schemas"]["ModelSearchMode"] | null;
@@ -2098,6 +2102,8 @@ export interface components {
         };
         /** SearchConnection */
         SearchConnection: {
+            /** Deepseek Api Key Env */
+            deepseek_api_key_env?: string | null;
             mode?: components["schemas"]["WebMode"] | null;
             /**
              * Tavily Api Key Env
@@ -2299,7 +2305,7 @@ export interface components {
              * Search Backend
              * @enum {string}
              */
-            search_backend: "model" | "tavily";
+            search_backend: "model" | "tavily" | "deepseek";
             /** Semantic Matches Loaded */
             semantic_matches_loaded: boolean | null;
             /** Semantic Providers */
