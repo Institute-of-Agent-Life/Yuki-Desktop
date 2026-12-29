@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ConnectorInstallations } from '../../src/main/connector-installation'
 import { AgentConnector } from '../../src/main/agent-connector'
 
 const temporary: string[] = []
@@ -74,4 +75,47 @@ it('reports a malformed bundled manifest as a local runtime error', async () => 
   )
   await expect(connector.state()).rejects.toMatchObject({ code: 'connector_runtime_invalid' })
   expect(run).not.toHaveBeenCalled()
+})
+
+// A second install finds the same build directory by its manifest hash.
+// Mutating that copy must neither publish it nor overwrite the active journal.
+it.each(['changed', 'missing', 'extra'])('refuses a %s file in a reused Connector', async (kind) => {
+  const directory = await mkdtemp(join(tmpdir(), 'connector-reuse-'))
+  temporary.push(directory)
+  const bundle = join(directory, 'bundle')
+  await mkdir(bundle)
+  const contents = 'original interpreter'
+  await writeFile(join(bundle, 'python'), contents)
+  await writeFile(
+    join(bundle, 'manifest.json'),
+    JSON.stringify({
+      version: '0.10.14',
+      protocol: 5,
+      platform: process.platform,
+      arch: process.arch,
+      executable: 'python',
+      arguments: [],
+      files: [{ path: 'python', sha256: createHash('sha256').update(contents).digest('hex') }],
+    }),
+  )
+  const set = vi.fn()
+  const installs = new ConnectorInstallations(join(directory, 'managed'), bundle, {
+    get: () => undefined,
+    set,
+  })
+  const original = await installs.install()
+  expect((await installs.install()).runtime).toEqual(original.runtime)
+  await mkdir(original.dataDirectory, { recursive: true })
+  const journal = join(original.dataDirectory, 'journal')
+  await writeFile(journal, 'original receipt')
+  set.mockClear()
+  if (kind === 'missing') await rm(original.runtime.executable)
+  else if (kind === 'changed') await writeFile(original.runtime.executable, 'different bytes')
+  else await writeFile(join(original.runtime.directory, 'extra.py'), 'unexpected')
+  await expect(installs.install(false, original)).rejects.toHaveProperty(
+    'code',
+    'connector_runtime_invalid',
+  )
+  expect(set).not.toHaveBeenCalled()
+  expect(await readFile(journal, 'utf8')).toBe('original receipt')
 })

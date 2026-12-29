@@ -1,3 +1,6 @@
+import { extensionReceipt } from './connector-extension.mjs'
+import { Arch } from 'builder-util'
+import { inspectExecutable } from './native-prebuild.mjs'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkConnectorRuntime, refreshSignedConnectorFiles } from './product-resources.mjs'
@@ -12,7 +15,13 @@ export function checkConnectorPin(projectDir) {
   const pinned = JSON.parse(readFileSync(join(projectDir, 'contracts', 'connector.json'), 'utf8'))
   const record = runtime + '.source.json'
   const built = existsSync(record) ? JSON.parse(readFileSync(record, 'utf8')) : undefined
-  const { version } = JSON.parse(readFileSync(join(runtime, 'manifest.json'), 'utf8'))
+  const manifest = readFileSync(join(runtime, 'manifest.json'))
+  const { version } = JSON.parse(manifest)
+  if (built?.extensions) {
+    const expected = extensionReceipt(manifest)
+    for (const [name, hash] of Object.entries(expected))
+      if (built.extensions[name] !== hash) throw Error('Extension source mismatch: ' + name)
+  }
   if (built?.commit !== pinned.commit || built.version !== version || version !== pinned.version)
     throw Error(
       `The Connector in .cache/connector-runtime (${version}, Yuki ${built?.commit ?? 'unknown'}) ` +
@@ -23,6 +32,18 @@ export function checkConnectorPin(projectDir) {
 }
 export function checkConnectorSource(context) {
   return checkConnectorRuntime(join(context.packager.projectDir, '.cache', 'connector-runtime'))
+}
+
+export async function checkConnectorTarget(context, manifest) {
+  const platform = context.electronPlatformName
+  const arch = Arch[context.arch]
+  if (manifest.platform !== platform || manifest.arch !== arch || manifest.protocol !== 5)
+    throw Error('Connector target mismatch')
+  await inspectExecutable(
+    join(context.packager.projectDir, '.cache/connector-runtime', manifest.executable),
+    platform,
+    arch,
+  )
 }
 
 /** Windows signs extra-resource executables while copying, before afterPack. */

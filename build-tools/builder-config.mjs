@@ -10,6 +10,7 @@ import { installLinuxLauncher } from './linux-launcher.mjs'
 import {
   checkConnectorPin,
   checkConnectorSource,
+  checkConnectorTarget,
   finalizeWindowsConnector,
 } from './connector-signing.mjs'
 
@@ -32,7 +33,7 @@ export default {
   ...base,
   async beforePack(context) {
     checkConnectorPin(context.packager.projectDir)
-    checkConnectorSource(context)
+    await checkConnectorTarget(context, checkConnectorSource(context))
     await checkNativePrebuild(context)
   },
   async afterPack(context) {
