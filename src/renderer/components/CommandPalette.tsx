@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState, type Ref } from 'react'
+import { useSyncExternalStore, useImperativeHandle, useMemo, useState, type Ref } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { File, MessageCircle, BriefcaseBusiness, Command } from 'lucide-react'
 import { Palette } from 'meniscus-glass/react'
@@ -13,6 +13,10 @@ export interface PaletteCommand {
   run(stage: boolean): Promise<void> | void
 }
 type Item = LoadedItem | ({ kind: 'command'; at: number; detail: string } & PaletteCommand)
+const option = (item: Item) => ({
+  item,
+  text: `${item.title}\n${item.detail}`.toLocaleLowerCase(),
+})
 const kinds = ['message', 'work', 'file', 'command'] as const
 const icons = {
   message: <MessageCircle size={14} />,
@@ -45,23 +49,27 @@ export function CommandPalette({
   const { t } = useTranslation(['workspace'])
   const { t: itemText } = useTranslation(['conversation'])
   const query = useQueryClient(),
-    [cached, setCached] = useState(() => loadedItems(query, character, itemText))
+    store = useMemo(() => loadedItems(query, character, itemText), [query, character, itemText]),
+    cached = useSyncExternalStore(store.subscribe, store.snapshot)
   const [text, setText] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
-  const items: Item[] = [
-    ...cached,
-    ...commands.map((command) => ({
-      ...command,
-      kind: 'command' as const,
-      detail: command.detail ?? '',
-      at: 0,
-    })),
+  const options = useMemo(() => cached.map(option), [cached])
+  const items = [
+    ...options,
+    ...commands.map((command) =>
+      option({
+        ...command,
+        kind: 'command' as const,
+        detail: command.detail ?? '',
+        at: 0,
+      }),
+    ),
   ]
   const needle = text.trim().toLocaleLowerCase()
-  const visible = needle
-    ? items.filter((item) => `${item.title}\n${item.detail}`.toLocaleLowerCase().includes(needle))
-    : items
+  const visible = items
+    .filter((option) => !needle || option.text.includes(needle))
+    .map((option) => option.item)
   const results = kinds.flatMap((kind) => {
     const group = t(`workspace:palette.group.${kind}`)
     return visible
@@ -74,17 +82,6 @@ export function CommandPalette({
         group,
       }))
   })
-  useEffect(
-    () =>
-      query.getQueryCache().subscribe((event) => {
-        if (
-          ['updated', 'removed', 'added'].includes(event.type) &&
-          event.query.queryKey[0] === character
-        )
-          setCached(loadedItems(query, character, itemText))
-      }),
-    [query, character, itemText],
-  )
   const execute = async (item: Item, stage: boolean) => {
     if (busy) return
     setBusy(true)

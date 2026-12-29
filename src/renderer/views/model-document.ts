@@ -17,8 +17,8 @@ export const modelSlug = (value: string) =>
     )
     .replace(/^-+|-+$/g, '')
 
-export function newKeyAlias(document: ModelDocument, name: string) {
-  const aliases = new Set([
+export function keyAliases(document: ModelDocument) {
+  return [
     ...Object.values(document.profiles).map((profile) => profile.api_key_env),
     ...Object.values(document.semantic_observation?.connections ?? {}).map(
       (connection) => connection.api_key_env,
@@ -27,7 +27,12 @@ export function newKeyAlias(document: ModelDocument, name: string) {
     document.vision?.api_key_env,
     document.asr?.api_key_env,
     document.search?.tavily_api_key_env,
-  ])
+    document.search?.deepseek_api_key_env,
+  ]
+}
+
+export function newKeyAlias(document: ModelDocument, name: string) {
+  const aliases = new Set(keyAliases(document))
   const base = `YUKI_KEY_${modelSlug(name)
     .replace(/[^a-z0-9_]/g, '_')
     .toUpperCase()}`
@@ -96,7 +101,7 @@ export function routed(document: ModelDocument, task: string, id: string): Model
 /** What the setup of a subscription asks for, besides its model. */
 export interface PlanChoice {
   effort: NonNullable<ModelProfile['reasoning_effort']>
-  /** `native`, `bridge:` and the profile that searches, or '' for what the profile has. */
+  /** `native`, `self`, `bridge:` and the profile that searches, or '' for what the profile has. */
   search: string
   fallback: string
   limit: number | null
@@ -109,28 +114,25 @@ export const planProfile = (document: ModelDocument, account: string, model: str
     return profile.oauth_account === account && profile.model === model
   })
 
-/**
- * Who searches the web for the profile's chat, as `PlanChoice.search` names it. A profile that
- * still searches inside the chat request reads as `native` and is moved off it when saved.
- */
+/** Keep an inline tool distinct from a second request on the subscription itself. */
 export function planSearch({ search_mode, search_connection }: ModelProfile, id: string) {
   if (search_mode === 'native') return 'native'
   if (!search_connection || (search_mode && search_mode !== 'bridge')) return ''
-  return search_connection === id ? 'native' : `bridge:${search_connection}`
+  return search_connection === id ? 'self' : `bridge:${search_connection}`
 }
 
-/**
- * The subscription's own search also runs in a request of its own: OpenAI shows results only
- * to the request that searched, and Yuki takes back an answer whose sources are gone.
- */
-const searching = (profile: ModelProfile, id: string, search: string): ModelProfile =>
-  search && (profile.search_mode || planSearch(profile, id) !== search)
-    ? {
-        ...profile,
-        search_mode: 'bridge',
-        search_connection: search === 'native' ? id : search.slice('bridge:'.length),
-      }
-    : profile
+function searching(profile: ModelProfile, id: string, search: string): ModelProfile {
+  if (!search || search === planSearch(profile, id)) return profile
+  const selected = { ...profile }
+  delete selected.search_backend
+  delete selected.search_connection
+  if (search === 'native') selected.search_mode = 'native'
+  else {
+    selected.search_mode = 'bridge'
+    selected.search_connection = search === 'self' ? id : search.slice('bridge:'.length)
+  }
+  return selected
+}
 
 /** The chat on a subscription's model, with what takes over from it and its weekly limit. */
 export function planDocument(

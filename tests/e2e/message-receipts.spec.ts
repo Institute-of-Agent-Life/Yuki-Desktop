@@ -278,6 +278,7 @@ async function deliveryScenario(boundary: string) {
     event_id: number | null
     permission_id?: string
     joint?: string[]
+    web?: string[]
   }
   const read = async () =>
     (await (await fetch(rig.base + '/__test/delivery-facts')).json()) as Ledger
@@ -287,8 +288,31 @@ async function deliveryScenario(boundary: string) {
   try {
     const pa = await a.firstWindow(),
       pb = await b.firstWindow()
+    if (boundary === 'joint') {
+      const history = await fetch(rig.base + '/__test/history?count=128', { method: 'POST' })
+      expect(history.ok).toBe(true)
+    }
     await pairUI(pa, sender.base, await rig.code())
     await pairUI(pb, receiver.base, await rig.code())
+    if (boundary === 'joint') {
+      const log = pb.getByRole('log', { name: '對話訊息' })
+      await expect(pb.getByText('歷史訊息 128', { exact: true })).toBeVisible()
+      await expect
+        .poll(async () => {
+          await log.evaluate((element) => {
+            element.scrollTop = 0
+          })
+          return pb.getByText('歷史訊息 1', { exact: true }).count()
+        })
+        .toBe(1)
+      await log.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      await pb.screenshot({
+        animations: 'disabled',
+        path: test.info().outputPath('loaded-history.png'),
+      })
+    }
     sender.faults.holdResponses.add(path)
     const text = '請透過原本的私聊入口傳送這份進度。'
     await pa
@@ -328,13 +352,15 @@ async function deliveryScenario(boundary: string) {
     const partial = ['succeeded', 'succeeded', 'unknown', 'not_sent']
     await expect.poll(async () => (await read()).parts, { timeout: 30000 }).toEqual(partial)
     timeline.before = await read()
-    if (boundary === 'joint')
+    if (boundary === 'joint') {
+      expect(timeline.before.web).toEqual(['search', 'fetch', 'evidence_seen'])
       expect(timeline.before.joint).toEqual([
         'queued_before_return',
         'answered_once',
         'plugin_revoked',
         'received_original',
       ])
+    }
     expect(timeline.before.calls).toHaveLength(3)
     expect(timeline.before.event_id).toEqual(Number(await original.getAttribute('data-event-id')))
     await expect(dialogB.locator('[data-receipt-work]').first()).toBeVisible()

@@ -1,6 +1,8 @@
 import type { components } from './contract.gen'
 
 export interface SyncHint {
+  replacement?: boolean
+  person_id?: string
   conversations: components['schemas']['Conversation'][]
   works: { work_id: string; revision: number; steps_token?: string }[]
   activity: components['schemas']['Activity'][]
@@ -20,4 +22,13 @@ export function receiptChanged(
 ) {
   if (kind === 'refresh') return !(data as { receiptScopes?: boolean })?.receiptScopes
   return kind === 'receipts' && (data as { areas: string[] }).areas.includes(area)
+}
+
+// The catalog and link-code views already have precise local invalidations.
+// Preserve the original broadcast for legacy servers and unknown projections.
+export function refreshTargets(kind: string, data: unknown) {
+  if (kind !== 'refresh') return [kind]
+  const areas = (data as { areas?: string[] })?.areas
+  if (!areas?.length || !areas.every((area) => area === 'me' || area === 'catalog')) return [kind]
+  return areas.map((area) => (area === 'me' ? 'link-code' : 'connector'))
 }

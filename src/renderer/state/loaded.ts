@@ -1,9 +1,10 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { Query, QueryClient } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
 import type {
   ArtifactPage,
   ArtifactSource,
   EventsPage,
+  EventWorkCard,
   Home,
   PublicEvent,
   Work,
@@ -23,7 +24,14 @@ export type LoadedItem =
       conversationId: string
       event: PublicEvent
     }
-  | { kind: 'work'; id: string; title: string; detail: string; at: number; work: Work }
+  | {
+      kind: 'work'
+      id: string
+      title: string
+      detail: string
+      at: number
+      work: Work | EventWorkCard
+    }
   | { kind: 'file'; id: string; title: string; detail: string; at: number; source: ArtifactSource }
 const timestamp = (value: number | string) =>
   typeof value === 'number' ? value * 1000 : Date.parse(value)
@@ -34,19 +42,64 @@ export function loadedItems(
   client: QueryClient,
   character: string,
   t: TFunction<['conversation']>,
+) {
+  const cache = client.getQueryCache()
+  const sources = new Map<Query, { data: unknown; denied: boolean }>()
+  const track = (query: Query) => {
+    const [owner, kind] = query.queryKey
+    if (
+      owner !== character ||
+      !['home', 'events', 'sync', 'work', 'works', 'delegations', 'artifacts'].includes(
+        String(kind),
+      )
+    )
+      return false
+    const { data, error } = query.state
+    const denied = hidesPrivateData(error)
+    if (data === undefined && !denied) return sources.delete(query)
+    const previous = sources.get(query)
+    if (previous?.data === data && previous?.denied === denied) return false
+    sources.set(query, { data, denied })
+    return true
+  }
+  cache.getAll().forEach(track)
+  let items: LoadedItem[] | undefined
+  return {
+    snapshot() {
+      items ??= candidates(
+        [...sources.keys()],
+        client.getQueryData<SyncHint>([character, 'sync']),
+        t,
+      )
+      return items
+    },
+    subscribe(notify: () => void) {
+      return cache.subscribe((event) => {
+        const changed =
+          event.type === 'removed'
+            ? sources.delete(event.query)
+            : (event.type === 'updated' || event.type === 'added') && track(event.query)
+        if (changed) {
+          items = undefined
+          notify()
+        }
+      })
+    },
+  }
+}
+
+function candidates(
+  queries: Query[],
+  sync: SyncHint | undefined,
+  t: TFunction<['conversation']>,
 ): LoadedItem[] {
-  const queries = client
-    .getQueryCache()
-    .getAll()
-    .filter((query) => query.queryKey[0] === character)
   const entries = new Map<string, Home['main']>()
   for (const query of queries) {
-    if (query.queryKey[1] === 'home' && query.state.data) {
+    if (query.queryKey[1] === 'home' && query.state.data && !hidesPrivateData(query.state.error)) {
       const home = query.state.data as Home
       for (const entry of [home.main, ...home.entries]) entries.set(entry.conversation_id, entry)
     }
   }
-  const sync = client.getQueryData<SyncHint>([character, 'sync'])
   if (sync) {
     const previous = new Map(entries)
     entries.clear()
@@ -65,7 +118,7 @@ export function loadedItems(
     }
   }
   const messages = new Map<string, LoadedItem>(),
-    works = new Map<string, Work>(),
+    works = new Map<string, Work | EventWorkCard>(),
     files = new Map<string, LoadedItem>()
   const addFile = (
     item: {
@@ -95,7 +148,7 @@ export function loadedItems(
       .filter((query) => query.queryKey[1] === 'work' && hidesPrivateData(query.state.error))
       .map((query) => String(query.queryKey[2])),
   )
-  const addWork = (work: Work) => {
+  const addWork = (work: Work | EventWorkCard) => {
     if (
       !denied.has(work.work_id) &&
       (!works.has(work.work_id) || works.get(work.work_id)!.revision <= work.revision)
@@ -132,6 +185,7 @@ export function loadedItems(
       )
         continue
       for (const event of page.items) addMessage(conversationId, event)
+      for (const card of Object.values(page.work_cards ?? {})) addWork(card)
     } else if (kind === 'home') for (const work of (data as Home).works) addWork(work)
     else if (kind === 'work') addWork(data as Work)
     else if (kind === 'works')
@@ -157,9 +211,12 @@ export function loadedItems(
     const cached = works.get(hint.work_id)
     if (cached && cached.revision < hint.revision) works.delete(hint.work_id)
   }
-  for (const work of works.values())
-    for (const result of work.results)
-      for (const artifact of result.artifacts) addFile(artifact, work.updated_at)
+  for (const work of works.values()) {
+    if ('budget' in work) {
+      for (const result of work.results)
+        for (const artifact of result.artifacts) addFile(artifact, work.updated_at)
+    } else for (const artifact of work.artifacts) addFile(artifact, work.updated_at)
+  }
   return [
     ...messages.values(),
     ...[...works.values()].map((work) => ({

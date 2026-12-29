@@ -1,3 +1,4 @@
+import { refreshTargets } from '../../src/shared/sync'
 import { applyLanguage } from '../../src/renderer/i18n'
 import { Fragment, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -80,7 +81,9 @@ const historyCards = Number(new URLSearchParams(location.search).get('cards'))
 const historyReads: string[] = []
 let enumerated = 0
 let childRevision = 2
-const projected = new URLSearchParams(location.search).has('projected')
+const summaries = new URLSearchParams(location.search).has('summaries')
+const projected = summaries || new URLSearchParams(location.search).has('projected')
+const resultFile = { artifact_id: 'original-file', version: 'v01', filename: 'archive-result.csv' }
 const cardUpdates: string[] = []
 if (historyCards) {
   const cache = queries.getQueryCache()
@@ -639,7 +642,34 @@ Object.assign(window, {
             }))
             return {
               ok: true,
-              value: { ...historicalEvents, latest_event_id: historyCards, items },
+              value: {
+                ...historicalEvents,
+                latest_event_id: historyCards,
+                items,
+                ...(summaries && {
+                  revision: home.main.revision,
+                  work_cards: Object.fromEntries(
+                    items.map((_, i) => {
+                      const id = `history-${i}`
+                      return [
+                        id,
+                        {
+                          work_id: id,
+                          goal: id,
+                          state: i === 0 && childRevision !== 3 ? 'waiting_user' : 'completed',
+                          root_id: i === 0 ? 'root' : id,
+                          revision: i === 0 ? childRevision : 2,
+                          updated_at: historicalWork.updated_at,
+                          source,
+                          wait: null,
+                          question: null,
+                          artifacts: i === 1 ? [resultFile] : [],
+                        },
+                      ]
+                    }),
+                  ),
+                }),
+              },
             }
           }
           if (historyCards && route.kind === 'work') {
@@ -651,6 +681,17 @@ Object.assign(window, {
                 ...historicalWork,
                 work_id: route.workId,
                 goal: route.workId,
+                results:
+                  summaries && route.workId === 'history-1'
+                    ? [
+                        {
+                          event_id: 31,
+                          conversation_id: 'conversation',
+                          text: 'original',
+                          artifacts: [resultFile],
+                        },
+                      ]
+                    : [],
                 state: child && childRevision !== 3 ? 'waiting_user' : 'completed',
                 revision: child ? childRevision : historicalWork.revision,
                 parent_work_id: child ? 'root' : null,
@@ -942,7 +983,8 @@ Object.assign(window, {
       kind: string,
       data: unknown = kind === 'sync' ? { conversations: [], works: [], activity: [] } : {},
     ) => {
-      for (const listener of hintListeners) listener('role', kind, data)
+      for (const target of refreshTargets(kind, data))
+        for (const listener of hintListeners) listener('role', target, data)
     },
     receiveGlassPicture: (content: string, sticker: boolean) =>
       appendGlassMessage(content, true, {

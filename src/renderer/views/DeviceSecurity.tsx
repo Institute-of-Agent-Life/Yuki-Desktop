@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import type { Connection, Me, LinkCodeReply, CharacterCommandItem } from '../../shared/api'
 import { Banner, Button, SettingsGroup, SettingsRow, Sheet, Spinner } from '../components/Controls'
 import { hidesPrivateData, unwrap, problemText, useApiRevision } from '../queries/client'
+import { refreshExact } from '../queries/refresh'
 import { useDisplayTime } from '../state/time'
 import { useTranslation } from '../i18n'
 import { PendingRequest } from './SettingsRow'
@@ -83,9 +84,11 @@ export function DeviceSecurity({ connection }: { connection: Connection }) {
           close()
           setConfirm(undefined)
         }
+        if (character === id && kind === 'link-code')
+          refreshExact(query, [id, 'me'], [id, 'link-code-requests'])
         if (
           character === id &&
-          (['sync', 'refresh', 'character-command', 'link-code'].includes(kind) ||
+          (['sync', 'refresh', 'character-command'].includes(kind) ||
             (kind === 'connection' && (hint as { code?: string })?.code === 'unauthenticated'))
         )
           void refresh()

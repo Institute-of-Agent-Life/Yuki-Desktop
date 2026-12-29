@@ -18,6 +18,7 @@ import {
   modelProfileLabel,
   modelTaskLabel,
   newKeyAlias,
+  keyAliases,
   routed,
   taskProfiles,
   type ModelSave,
@@ -27,6 +28,11 @@ import styles from './ModelSettings.module.css'
 type Bundle = Extract<ModelBundle, { valid: true }>
 type Semantic = components['schemas']['SemanticConnection']
 const searchModes: components['schemas']['WebMode'][] = ['disabled', 'native', 'tavily', 'both']
+
+const services = {
+  tavily: { label: 'Tavily', field: 'tavily_api_key_env', target: 'search' },
+  deepseek: { label: 'DeepSeek', field: 'deepseek_api_key_env', target: 'search.deepseek' },
+} as const
 
 export function ModelPurposes({
   data,
@@ -45,7 +51,14 @@ export function ModelPurposes({
   const document = data.document,
     locked = busy || pending,
     searchBackend = document.search_backend ?? data.search_backend
-  const [tavilyKey, setTavilyKey] = useState('')
+  const searchSchema = data.connection_schemas.search as JsonSchema
+  const searchFields = searchSchema.properties
+  const search =
+    document.search ?? (schemaDefaults(searchSchema) as NonNullable<ModelDocument['search']>)
+  const service = searchBackend === 'model' ? undefined : services[searchBackend]
+  const [draft, setDraft] = useState<{ provider: string; key: string }>()
+  const searchKey = draft?.provider === searchBackend ? draft.key : ''
+  const label = service ? t('models:searchKey', { provider: service.label }) : ''
   const [embedding, setEmbedding] = useState<Record<string, unknown>>()
   const [embeddingPreset, setEmbeddingPreset] = useState(''),
     [embeddingKey, setEmbeddingKey] = useState(''),
@@ -103,9 +116,9 @@ export function ModelPurposes({
   const keyState = (kind: 'embedding' | 'vision' | 'asr' | 'search') => {
     if (!document[kind]) return t('models:keyState.inherit')
     const alias =
-      kind === 'search' ? document.search?.tavily_api_key_env : document[kind]?.api_key_env
+      kind === 'search' ? service && document.search?.[service.field] : document[kind]?.api_key_env
     return t(
-      data.saved_connection_keys.includes(kind)
+      data.saved_connection_keys.includes(kind === 'search' && service ? service.target : kind)
         ? 'models:keyState.saved'
         : alias
           ? 'models:keyState.env'
@@ -185,13 +198,12 @@ export function ModelPurposes({
             onChange={(event) =>
               patch({
                 search: {
-                  ...schemaDefaults(data.connection_schemas.search! as JsonSchema),
-                  ...document.search,
+                  ...search,
                   mode:
                     event.target.value === 'legacy'
                       ? null
                       : (event.target.value as components['schemas']['WebMode']),
-                } as NonNullable<ModelDocument['search']>,
+                },
               })
             }
           >
@@ -210,10 +222,12 @@ export function ModelPurposes({
             value={searchBackend}
             items={[
               { value: 'model', label: t('models:modelSearch') },
-              { value: 'tavily', label: 'Tavily' },
+              ...Object.entries(services)
+                .filter(([, item]) => searchFields?.[item.field])
+                .map(([value, item]) => ({ value, label: item.label })),
             ]}
             onChange={(search_backend) =>
-              patch({ search_backend: search_backend as 'model' | 'tavily' })
+              patch({ search_backend: search_backend as ModelDocument['search_backend'] })
             }
             disabled={locked}
           />
@@ -235,32 +249,44 @@ export function ModelPurposes({
             </Select>
           </SettingsRow>
         ) : (
-          <SettingsRow label={t('models:tavilyKey')} description={keyState('search')}>
-            <TextField
-              type="password"
-              autoComplete="off"
-              aria-label={t('models:tavilyKey')}
-              value={tavilyKey}
-              disabled={locked}
-              placeholder={t('models:keyKeep')}
-              onChange={(event) => setTavilyKey(event.target.value)}
-            />
-            <Button
-              loading={busy}
-              disabled={pending}
-              onClick={() => {
-                const alias = document.search?.tavily_api_key_env || newKeyAlias(document, 'search')
-                save(
-                  { ...document, search: { ...document.search, tavily_api_key_env: alias } },
-                  tavilyKey ? { [alias]: tavilyKey } : undefined,
-                  () => setTavilyKey(''),
-                )
-              }}
-              aria-label={t('models:saveTavilyKey')}
-            >
-              {t('common:action.save')}
-            </Button>
-          </SettingsRow>
+          service && (
+            <SettingsRow label={label} description={keyState('search')}>
+              <TextField
+                type="password"
+                autoComplete="off"
+                aria-label={label}
+                value={searchKey}
+                disabled={locked}
+                placeholder={t('models:keyKeep')}
+                onChange={(event) => setDraft({ provider: searchBackend, key: event.target.value })}
+              />
+              <Button
+                loading={busy}
+                disabled={pending || !searchKey}
+                onClick={() => {
+                  const old = document.search?.[service.field]
+                  const alias =
+                    old && keyAliases(document).filter((item) => item === old).length === 1
+                      ? old
+                      : newKeyAlias(document, service.target)
+                  save(
+                    {
+                      ...document,
+                      search: {
+                        ...search,
+                        [service.field]: alias,
+                      },
+                    },
+                    { [alias]: searchKey },
+                    () => setDraft(undefined),
+                  )
+                }}
+                aria-label={t('models:saveSearchKey', { provider: service.label })}
+              >
+                {t('common:action.save')}
+              </Button>
+            </SettingsRow>
+          )
         )}
       </SettingsGroup>
       <SettingsGroup data-frost-children heading={t('models:semantic')}>

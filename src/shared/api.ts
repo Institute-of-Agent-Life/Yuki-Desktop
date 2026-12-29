@@ -113,6 +113,7 @@ export interface CharacterCommandItem {
   details: Record<string, components['schemas']['JsonValue']> | null
 }
 export type Activity = components['schemas']['Activity']
+export type EventWorkCard = components['schemas']['EventWorkCard']
 export type EventsPage = components['schemas']['Events']
 export type PublicEvent = components['schemas']['Event']
 export type OriginalRequest = components['schemas']['RequestReceipt']
@@ -296,7 +297,7 @@ export type ApiRead =
   | { kind: 'automations'; scope: 'mine' | 'self' }
   | { kind: 'capabilities' }
   | { kind: 'computer-files'; path: string; cursor?: string }
-  | { kind: 'events'; conversationId: string; after?: number; before?: number; limit?: 1 | 50 }
+  | { kind: 'events'; conversationId: string; after?: number; before?: number; limit?: number }
   | { kind: 'request'; requestId: string }
   | { kind: 'event-request'; eventId: number }
   | { kind: 'answer-receipt'; workId?: string; permissionId: string; requestId: string }

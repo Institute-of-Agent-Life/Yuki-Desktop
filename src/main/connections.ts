@@ -28,7 +28,7 @@ import type {
   SoulEdit,
   LogoutSummary,
 } from '../shared/api'
-import { receiptChanged } from '../shared/sync'
+import { receiptChanged, refreshTargets } from '../shared/sync'
 import { REQUIRED_API_REVISION } from '../shared/api'
 import { PluginAdmin } from './api/plugins'
 import type { PlatformApplyInput, PlatformControlResult, PlatformsView } from '../shared/platforms'
@@ -1219,7 +1219,7 @@ export class Connections {
       if (route.cursor) params.set('cursor', route.cursor)
       path = `artifacts?${params}`
     } else if (route.kind === 'events') {
-      const query = new URLSearchParams({ limit: route.limit === 1 ? '1' : '50' })
+      const query = new URLSearchParams({ limit: String(route.limit ?? 50) })
       if (route.after !== undefined) query.set('after', String(route.after))
       if (route.before !== undefined) query.set('before', String(route.before))
       path = `conversations/${uuid(route.conversationId)}/events?${query}`
@@ -1456,13 +1456,14 @@ export class Connections {
           controller.signal,
           (kind, data) => {
             if (controller.signal.aborted || this.streams.get(id) !== controller) return
-            if (kind === 'sync') {
+            const reconnect = kind === 'sync' && !(data as { replacement?: boolean }).replacement
+            if (reconnect) {
               delay = 1000
               this.emit(id, 'connection', { state: 'online' })
             }
             // A chat update cannot settle a Soul edit, a link code or a grant.
             // Only reconnect needs to resume every interrupted submission.
-            if (kind === 'sync') {
+            if (reconnect) {
               for (const key of this.linkCodes(id).pendingIds())
                 void this.verifyLinkCode(id, key).catch(() => {})
               for (const key of this.soul(id).pendingIds())
@@ -1475,7 +1476,7 @@ export class Connections {
                 void this.verifyWorkCommand(id, key).catch(() => {})
             }
             if (
-              kind === 'sync' ||
+              reconnect ||
               (kind === 'receipts' && receiptChanged(kind, data, 'delivery')) ||
               (meta.api_revision < 22 &&
                 ((kind === 'conversation' &&
@@ -1483,18 +1484,19 @@ export class Connections {
                     this.connection(id).conversationId) ||
                   kind === 'work'))
             ) {
-              for (const key of this.box(id).pendingMessages(kind === 'sync' ? 'all' : 'accepted'))
+              for (const key of this.box(id).pendingMessages(reconnect ? 'all' : 'accepted'))
                 void this.verify(id, key).catch(() => {})
             }
             // Keep generic refresh for management views. Newer servers also send
             // targeted receipt scopes, even alongside unrelated conversation events.
-            this.emit(
-              id,
-              kind,
-              kind === 'refresh' && meta.api_revision >= 22
-                ? { ...(data as object), receiptScopes: true }
-                : data,
-            )
+            for (const target of refreshTargets(kind, data))
+              this.emit(
+                id,
+                target,
+                target === 'refresh' && meta.api_revision >= 22
+                  ? { ...(data as object), receiptScopes: true }
+                  : data,
+              )
           },
           () => this.heard.set(id, Date.now()),
           'stream?works=active',

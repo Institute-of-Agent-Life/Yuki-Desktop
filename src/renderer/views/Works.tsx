@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { ChevronRight, CircleHelp, File, X } from 'lucide-react'
 import type {
   ArtifactSource,
+  EventWorkCard,
   Work,
   WorkCommandItem,
   WorkDraftQuestion,
@@ -59,7 +60,8 @@ import {
 } from './Delegations'
 
 type T = TFunction<['works', 'common']>
-const terminal = (work: Work) => ['completed', 'failed', 'cancelled'].includes(work.state)
+const terminal = (work: Pick<Work, 'state'>) =>
+  ['completed', 'failed', 'cancelled'].includes(work.state)
 const read = <T,>(id: string, route: Parameters<typeof window.yuki.client.read>[1]) =>
   window.yuki.client.read<T>(id, route).then(unwrap)
 const stateLabel = (t: T, state: Work['state']) => t(`works:state.${states[state]![1]}`)
@@ -1019,12 +1021,14 @@ function CommandStatus({ id, item }: { id: string; item: WorkCommandItem }) {
 export const ConversationWork = memo(function ConversationWork({
   id,
   work,
+  card,
   revision,
   open,
   reply,
 }: {
   id: string
   work: Work | string
+  card?: EventWorkCard
   revision?: number
   open(workId: string): void
   reply(work: Work): void
@@ -1033,39 +1037,59 @@ export const ConversationWork = memo(function ConversationWork({
   const { t } = useTranslation(['works', 'common'])
   const [cancel, setCancel] = useState<Work | null>(null)
   const workId = typeof work === 'string' ? work : work.work_id
+  const [following, setFollowing] = useState(false)
   const detail = useQuery({
     queryKey: [id, 'work', workId],
     queryFn: () => read<Work>(id, { kind: 'work', workId }),
+    // An event summary never populates the inspector's full response.
     initialData: typeof work === 'string' ? undefined : work,
+    enabled: !card || following,
   })
   const query = useQueryClient()
-  const outdated = detail.data && revision !== undefined && detail.data.revision < revision
+  const outdated = !card && detail.data && revision !== undefined && detail.data.revision < revision
   useEffect(() => {
     if (outdated) refreshExact(query, [id, 'work', workId])
   }, [query, id, workId, outdated, revision])
 
-  // Only roots have their own live hints. A child can settle in the same
-  // transaction as its root, or resume later under the original Work ID.
-  const root = detail.data?.budget.root_id
-  const followsRoot =
-    !detail.data || (root !== workId && (!terminal(detail.data) || !!detail.data.delegation))
+  // Only roots have live hints. Keep the original child visible even when its
+  // parent settles. Pages without a projection still need the old broad read.
+  const full = detail.data
+  const data = card && (!full || card.revision >= full.revision) ? card : full
+  const root = data && ('budget' in data ? data.budget.root_id : data.root_id)
+  const delegated = data && ('budget' in data ? data.delegation : data.delegation_state)
+  const followsRoot = !data || (root !== workId && (!terminal(data) || !!delegated))
   useEffect(() => {
-    if (!followsRoot) return
-    return window.yuki.client.onHint((character, kind, data) => {
+    if (!followsRoot && !card) return
+    return window.yuki.client.onHint((character, kind, hint) => {
       if (character !== id) return
-      const parent = kind === 'work' && (data as { work_id: string }).work_id === root
-      // Old event pages cannot tell a changed child from an unchanged one.
-      if (parent || (revision === undefined && ['sync', 'refresh', 'commands'].includes(kind)))
+      const changed = kind === 'work' && (hint as { work_id: string }).work_id
+      if (card && (changed === workId || (followsRoot && changed === root))) {
+        setFollowing(true)
+        refreshExact(query, [id, 'work', workId])
+      } else if (
+        followsRoot &&
+        (changed === root ||
+          (revision === undefined && ['sync', 'refresh', 'commands'].includes(kind)))
+      )
         refreshExact(query, [id, 'work', workId])
     })
-  }, [id, workId, root, followsRoot, revision, query])
+  }, [id, workId, root, followsRoot, revision, query, card])
 
-  // A Work the Host opened only to carry a private request's tools is that request itself;
-  // the conversation already shows it, so its card stays in the Works list alone.
-  if (hidesPrivateData(detail.error) || !detail.data || detail.data.admission === 'host_execution')
-    return null
-  const data = detail.data,
-    [status, label] = workState(t, data)
+  if (hidesPrivateData(detail.error) || !data || full?.admission === 'host_execution') return null
+  const [status, label] =
+    'budget' in data
+      ? workState(t, data)
+      : data.delegation_state
+        ? delegationState(t, { state: data.delegation_state })
+        : ([states[data.state]![0], stateLabel(t, data.state)] as const)
+  const act = async (apply: (work: Work) => void) => {
+    const current = card ? await detail.refetch({ cancelRefetch: false }) : detail
+    if (current.error || !current.data || current.data.revision !== data.revision) {
+      open(workId)
+      return
+    }
+    apply(current.data)
+  }
   return (
     <>
       <WorkCard
@@ -1073,10 +1097,10 @@ export const ConversationWork = memo(function ConversationWork({
         status={status}
         statusLabel={label}
         detail={data.wait ? waitText(t, data.wait, zone, locale) : undefined}
-        question={data.waiting_question?.text}
+        question={'budget' in data ? data.waiting_question?.text : (data.question ?? undefined)}
         onOpen={() => open(data.work_id)}
-        onReply={() => reply(data)}
-        onCancel={!terminal(data) ? () => setCancel(data) : undefined}
+        onReply={() => void act(reply)}
+        onCancel={!terminal(data) ? () => void act(setCancel) : undefined}
       />
       <CancelWorkSheet id={id} work={cancel} close={() => setCancel(null)} />
     </>
