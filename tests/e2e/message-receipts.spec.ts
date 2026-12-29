@@ -109,7 +109,13 @@ test('D2 D5 fresh device reads the original receipt only through its own history
     const article = pb.getByRole('article').filter({ hasText: text })
     await expect(article).toBeVisible()
     const id = await article.getAttribute('data-event-id')
-    await expect(pb.getByText('Desktop reference reply', { exact: true })).toBeVisible()
+    // The fixture publisher may already have received the same canned reply.
+    // Identify this new row on the receiver and check both original receipts against it.
+    const reply = pb
+      .locator(`article[data-event-id="${id}"] ~ article[data-event-id]`)
+      .filter({ has: pb.getByText('Desktop reference reply', { exact: true }) })
+    await expect(reply).toBeVisible()
+    const output = await reply.getAttribute('data-event-id')
     const local = await pb.evaluate((id) => window.yuki.client.outbox(id), connection.characterId)
     expect(local).toMatchObject({ ok: true, value: [] })
     const originalCalls = receiver.calls.length
@@ -117,6 +123,11 @@ test('D2 D5 fresh device reads the original receipt only through its own history
     const dialog = pb.getByRole('dialog')
     const result = revision >= 22 ? 'Desktop reference reply' : '目前無法查詢這則訊息的回執。'
     await expect(dialog.getByText(result, { exact: true })).toBeVisible({ timeout: 10000 })
+    if (revision >= 22)
+      await expect(dialog.locator('[data-receipt-output]')).toHaveAttribute(
+        'data-receipt-output',
+        output!,
+      )
     await pb.screenshot({
       animations: 'disabled',
       path: test.info().outputPath('other-device.png'),
@@ -142,6 +153,10 @@ test('D2 D5 fresh device reads the original receipt only through its own history
     await expect(
       pa.getByRole('dialog').getByText('Desktop reference reply', { exact: true }),
     ).toBeVisible()
+    await expect(pa.getByRole('dialog').locator('[data-receipt-output]')).toHaveAttribute(
+      'data-receipt-output',
+      output!,
+    )
     await pa.screenshot({
       animations: 'disabled',
       path: test.info().outputPath('original-device.png'),
@@ -151,7 +166,7 @@ test('D2 D5 fresh device reads the original receipt only through its own history
     ).toHaveLength(1)
     await writeFile(
       test.info().outputPath('devices.json'),
-      JSON.stringify({ revision, event: id, reads }, null, 2),
+      JSON.stringify({ revision, event: id, output, reads }, null, 2),
     )
     if (revision >= 22) {
       const route = '/client/v1/events/' + id + '/request'
