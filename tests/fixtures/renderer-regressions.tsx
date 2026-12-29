@@ -1,3 +1,5 @@
+import { ConnectorTasks } from '../../src/renderer/views/ConnectorTasks'
+import { OperationReceipt } from '../../src/renderer/views/Delegations'
 import { refreshTargets } from '../../src/shared/sync'
 import { applyLanguage } from '../../src/renderer/i18n'
 import { Fragment, useState } from 'react'
@@ -439,7 +441,24 @@ const client: Pick<
 }
 Object.assign(window, {
   yuki: {
-    connector: { state: async () => ({ ok: true, value: { available: false, bundled: true } }) },
+    connector: {
+      state: async () => ({ ok: true, value: { available: false, bundled: true } }),
+      devices: async () => {
+        reads.push('device-directory')
+        return { ok: true, value: [] }
+      },
+      operations: async () => {
+        reads.push('operations')
+        return { ok: true, value: { operations: [] } }
+      },
+      operation: async () => {
+        reads.push('operation')
+        return {
+          ok: true,
+          value: { status: 'running', session_id: 'progress-session', events: [] },
+        }
+      },
+    },
     client: {
       ...client,
       // As over IPC: every read hands over a fresh copy of the bytes.
@@ -449,6 +468,7 @@ Object.assign(window, {
       },
       read: async (_id: string, route: ApiRead) => {
         reads.push(route.kind)
+        if (route.kind === 'delegations') return { ok: true, value: { delegations: [] } }
         if (historyCards && route.kind === 'work') historyReads.push(route.workId)
         if (readDelay) await held()
         if (route.kind === 'event-request' && route.eventId === 31)
@@ -1245,6 +1265,21 @@ function Case() {
     )
   }
   if (mode === 'soul') return <SoulEditor id="role" name="Yuki" platform="win32" back={() => {}} />
+  if (mode === 'progress-receipt')
+    return <OperationReceipt id="role" operationId="operation" close={() => {}} />
+  if (mode === 'progress-connector')
+    return (
+      <ConnectorTasks
+        connection={connection}
+        state={{
+          available: true,
+          paired: true,
+          instances: [],
+          running: true,
+          deviceId: 'connected',
+        }}
+      />
+    )
   if (mode === 'work')
     return (
       <>
