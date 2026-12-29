@@ -64,7 +64,7 @@ import { AttachmentPreview, DraftAttachments, MessageAttachment } from './Media'
 import { VoiceRecorder } from './VoiceRecorder'
 import mediaStyles from './Media.module.css'
 import { Markdown } from '../text/RichMarkdown'
-import { useRefresh } from '../queries/refresh'
+import { conversationReads, useRefresh } from '../queries/refresh'
 import { useHistory } from '../queries/history'
 import { PaletteHost, type PaletteCommand } from '../components/CommandPalette'
 import type { LoadedItem } from '../state/loaded'
@@ -361,7 +361,7 @@ export function Conversation({
           )
     }, 'image/png')
   }, [id, profile.data, profile.error])
-  const events = useHistory(id, conversation, anchor)
+  const events = useHistory(connection, conversation, anchor)
   const range = {
     first:
       events.data?.items[0]?.event_id ??
@@ -590,9 +590,7 @@ export function Conversation({
                 ],
               },
           )
-          refresh(['home'], 'reference')
-          if (entry.conversation_id === conversation)
-            refresh(['events', conversation, anchor], ['activity', conversation])
+          refresh(['home'], conversationReads(entry.conversation_id))
         } else if (kind === 'work' || kind === 'work_steps') {
           const work = data as SyncHint['works'][number]
           const snapshot = query.getQueryData<SyncHint>([id, 'sync'])
@@ -1137,11 +1135,12 @@ export function Conversation({
     const receipts = new Map<number, Receipt>()
     const pending: MessageRecord[] = []
     for (const item of outbox.data ?? []) {
-      if (item.eventId !== null && !receipts.has(item.eventId)) receipts.set(item.eventId, item)
+      const eventId = item.eventId ?? eventData?.linked[item.requestId]
+      if (eventId !== undefined && !receipts.has(eventId)) receipts.set(eventId, item)
       if (
         isMain &&
-        (item.eventId
-          ? anchor === null && eventData && item.eventId > eventData.latest_event_id
+        (eventId
+          ? anchor === null && eventData && eventId > eventData.latest_event_id
           : item.state !== 'result' || item.problem)
       )
         pending.push({ receipt: item })

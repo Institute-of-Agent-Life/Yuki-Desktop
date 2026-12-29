@@ -83,6 +83,7 @@ const mediaSourceKey = (source: ArtifactSource | AttachmentSource) =>
     ? `artifact/${source.artifactId.toLowerCase()}/${source.version}`
     : `attachment/${source.conversationId.toLowerCase()}/${source.eventId}/${source.index}`
 
+const memoryFacts = 'memory/facts'
 type Projection<T> = { value: T; cache: boolean }
 interface Reading {
   revision: number
@@ -1208,11 +1209,11 @@ export class Connections {
       if (!['me', 'self'].includes(route.about)) throw new ApiError('validation_error')
       const params = new URLSearchParams({ about: route.about, limit: '50' })
       if (route.cursor) params.set('cursor', route.cursor)
-      path = `memory/facts?${params}`
+      path = `${memoryFacts}?${params}`
     } else if (route.kind === 'memory-fact') {
       if (!Number.isSafeInteger(route.factId) || route.factId < 1)
         throw new ApiError('validation_error')
-      path = `memory/facts/${route.factId}`
+      path = `${memoryFacts}/${route.factId}`
     } else if (route.kind === 'automations') {
       if (!['mine', 'self'].includes(route.scope)) throw new ApiError('validation_error')
       path = `automations?scope=${route.scope}`
@@ -1268,8 +1269,7 @@ export class Connections {
     const current = () =>
       box === this.box(id) &&
       connection.deviceId === this.connection(id).deviceId &&
-      connection.baseUrl === this.connection(id).baseUrl &&
-      generation === box.cacheGeneration
+      connection.baseUrl === this.connection(id).baseUrl
     // A cached permission list cannot establish current ownership or disposition.
     const live = ['request', 'event-request', 'answer-receipt', 'agent-share-requests'].includes(
       route.kind,
@@ -1296,7 +1296,8 @@ export class Connections {
           ? { value: await this.client(id).get<T>(path), cache: yukiComputer }
           : await this.projection<T>(id, path)
       // An old success or failure cannot restore or purge a newer device's data.
-      if (!current()) throw new ApiError('precondition_failed')
+      if (!current() || generation !== box.cacheGeneration)
+        throw new ApiError('precondition_failed')
       if (cache) box.cache(path, value)
       if (cache && route.kind === 'character') {
         this.rememberName(id, (value as Profile).display_name)
@@ -1306,12 +1307,26 @@ export class Connections {
     } catch (error) {
       if (error instanceof ApiError) {
         if (!current()) throw new ApiError('precondition_failed')
+        // Another read or the stream already cleared this device's private data.
+        // Preserve the server's error (including concurrent 401s) without a second purge.
+        if (generation !== box.cacheGeneration) throw error
         // A lost answer may never have reached the server. Missing that answer says
         // nothing about the visibility of unrelated chat history.
         if (route.kind === 'answer-receipt' && error.code === 'not_found')
           return { settlement: 'unknown' } as T
         if (route.kind === 'event-request' && error.code === 'not_found')
           return { found: false } as T
+        // The detail of a corrected or retracted memory ceases to exist. Invalidate
+        // its offline projections, including pending pages, not the owner's receipts.
+        if (route.kind === 'memory-fact' && error.code === 'not_found') {
+          this.reads.get(id)?.pages.forEach((_, key, pages) => {
+            if (key === path || key.startsWith(memoryFacts + '?')) pages.delete(key)
+          })
+          box.db
+            .prepare('DELETE FROM read_cache WHERE key=? OR key GLOB ?')
+            .run(path, memoryFacts + '[?]*')
+          throw error
+        }
         if (
           error.code === 'forbidden' &&
           ((route.kind === 'automations' && route.scope === 'self') ||
@@ -1576,9 +1591,12 @@ export class Connections {
         this.identified.delete(id)
         const code = this.lost(id, error instanceof ApiError ? error.code : 'transport_unknown')
         if (code === 'unauthenticated') {
-          await this.previews.close(id)
+          this.reads.delete(id)
           this.box(id).clearCache()
-          await this.contentCache(id).clear()
+          const content = this.contentCache(id)
+          await this.previews.close(id)
+          await content.clear()
+          if (controller.signal.aborted) break
         }
         this.emit(id, 'connection', { state: 'offline', code })
         if (

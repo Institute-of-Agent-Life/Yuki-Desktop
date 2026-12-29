@@ -2,7 +2,7 @@ import { useSessionReads } from '../state/workspace'
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection, OriginalRequest, OutboxItem, PublicEvent } from '../../shared/api'
-import type { MessageReference } from '../../shared/message'
+import { matchesMessageRequest, type MessageReference } from '../../shared/message'
 import { receiptChanged } from '../../shared/sync'
 import { Button, Sheet } from '../components/Controls'
 import { useTranslation } from '../i18n'
@@ -28,7 +28,7 @@ export function MessageReceipt({ connection, receipt, eventId, events, close, op
   const { characterId: id, conversationId, bindingId, personId, deviceId } = connection
   const query = useQueryClient()
   const requestId = receipt?.requestId
-  const draft = receipt?.state === 'draft'
+  const draft = receipt?.state === 'draft' && eventId === undefined
   const key = [
     id,
     'message-receipt',
@@ -53,10 +53,8 @@ export function MessageReceipt({ connection, receipt, eventId, events, close, op
       )
       if (!source.found) return null
       if (
-        source.operation_kind !== 'message' ||
-        source.target !== conversationId ||
-        (eventId !== undefined && source.event_id !== eventId) ||
-        (receipt && source.payload_hash !== receipt.payloadHash)
+        !matchesMessageRequest(source, conversationId, receipt?.payloadHash) ||
+        (eventId !== undefined && source.event_id !== eventId)
       )
         throw new Error(problemText('request_conflict'))
       return source

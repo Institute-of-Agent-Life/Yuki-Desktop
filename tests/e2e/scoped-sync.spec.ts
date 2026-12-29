@@ -1,4 +1,4 @@
-import type { Home } from '../../src/shared/api'
+import type { Home, MemoryPage, OriginalRequest } from '../../src/shared/api'
 import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
@@ -298,7 +298,7 @@ test('a newer wake survives a failed notification read and disabled categories s
 // nor recover a page completed after that same device had been revoked.
 test('late HTTP responses cannot replace newer offline data or refill a revoked device', async () => {
   test.setTimeout(90000)
-  const rig = await yukiFixture()
+  const rig = await yukiFixture({ character: true })
   const proxy = await forwardProxy(rig.base, '/cache')
   const client = await rig.launch('old-read')
   const other = await rig.launch('revoke')
@@ -348,6 +348,79 @@ test('late HTTP responses cannot replace newer offline data or refill a revoked 
     evidence.keptLatest = cached === latest
     expect.soft(cached).toBe(latest)
     proxy.faults.unavailable.delete(route)
+    // The expanded old fact really disappears on correction. Its 404 must not
+    // invalidate a concurrent read of the successful command's own receipt.
+    const source = '記憶更正時仍能核對原請求'
+    const sent = await page.evaluate(({ id, source }) => window.yuki.client.send(id, source), {
+      id,
+      source,
+    })
+    expect(sent.ok).toBe(true)
+    await waitForAcceptedMessage(page, id, source)
+    expect((await fetch(rig.base + '/__test/character-data', { method: 'POST' })).ok).toBe(true)
+    const list = () =>
+      page.evaluate(
+        (id) => window.yuki.client.read<MemoryPage>(id, { kind: 'memory', about: 'me' }),
+        id,
+      )
+    const initial = await list()
+    if (!initial.ok) throw Error(initial.code)
+    const fact = initial.value.items[0]!
+    const prior = () =>
+      page.evaluate(
+        ({ id, factId }) => window.yuki.client.read(id, { kind: 'memory-fact', factId }),
+        { id, factId: fact.fact_id },
+      )
+    expect((await prior()).ok).toBe(true)
+    const facts = '/client/v1/memory/facts'
+    const previousDetail = facts + '/' + fact.fact_id
+    const previousList = facts + '?about=me&limit=50'
+    const previous = [previousDetail, previousList]
+    for (const key of previous) proxy.faults.holdResponses.add(key)
+    const inFlight = Promise.all([prior(), list()])
+    await Promise.all(previous.map((key) => proxy.waitForHeldResponse(key)))
+    for (const key of previous) proxy.faults.holdResponses.delete(key)
+    const correction = await page.evaluate(
+      ({ id, fact }) =>
+        window.yuki.client.characterCommand(id, {
+          kind: 'memory',
+          factId: fact.fact_id,
+          expectedRevision: fact.revision,
+          action: 'correct',
+          text: '更正後仍可核對',
+        }),
+      { id, fact },
+    )
+    if (!correction.ok) throw Error(correction.code)
+    expect(correction.value).toMatchObject({ state: 'result', problem: null })
+    const original = '/client/v1/requests/' + correction.value.requestId
+    proxy.faults.holdResponses.add(original)
+    const receipt = page.evaluate(
+      ({ id, requestId }) =>
+        window.yuki.client.read<OriginalRequest>(id, { kind: 'request', requestId }),
+      { id, requestId: correction.value.requestId },
+    )
+    await proxy.waitForHeldResponse(original)
+    expect(await prior()).toMatchObject({ ok: false, code: 'not_found' })
+    proxy.releaseResponses(original)
+    const checked = await receipt
+    evidence.correction = checked.ok ? checked.value.status : checked.code
+    expect.soft(checked).toMatchObject({
+      ok: true,
+      value: { found: true, status: 'succeeded', payload_hash: correction.value.payloadHash },
+    })
+    for (const key of previous) proxy.releaseResponses(key)
+    await inFlight
+    for (const key of [previousDetail, facts]) proxy.faults.unavailable.add(key)
+    const offlineFacts = await list()
+    evidence.noObsoleteList =
+      !offlineFacts.ok || !offlineFacts.value.items.some((item) => item.fact_id === fact.fact_id)
+    evidence.noObsoleteDetail = !(await prior()).ok
+    expect.soft(evidence.noObsoleteList).toBe(true)
+    expect.soft(evidence.noObsoleteDetail).toBe(true)
+    proxy.faults.unavailable.add(route)
+    expect.soft(await read(3)).toBe(latest)
+    proxy.faults.unavailable.delete(route)
     const hidden = route + '?limit=4'
     proxy.faults.holdResponses.add(hidden)
     const obsolete = read(4)
@@ -358,6 +431,11 @@ test('late HTTP responses cannot replace newer offline data or refill a revoked 
       { id, deviceId },
     )
     expect(revoked).toMatchObject({ ok: true, value: { state: 'result', problem: null } })
+    // Let a concurrent authorization failure settle before this genuine 401.
+    const profile = '/client/v1/character'
+    proxy.faults.holdResponses.add(profile)
+    const denied = page.evaluate((id) => window.yuki.client.read(id, { kind: 'character' }), id)
+    await proxy.waitForHeldResponse(profile)
     await expect
       .poll(() =>
         page.evaluate(async (id) => {
@@ -366,6 +444,10 @@ test('late HTTP responses cannot replace newer offline data or refill a revoked 
         }, id),
       )
       .toBe('unauthenticated')
+    proxy.releaseResponses(profile)
+    const failure = await denied
+    evidence.concurrent = failure.ok ? 'unexpected-success' : failure.code
+    expect.soft(failure).toMatchObject({ ok: false, code: 'unauthenticated' })
     proxy.releaseResponses(hidden)
     const late = await obsolete
     proxy.faults.unavailable.add(route)

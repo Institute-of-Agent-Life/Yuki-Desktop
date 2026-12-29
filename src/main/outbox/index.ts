@@ -12,7 +12,7 @@ import type {
 } from '../../shared/api'
 import { ApiClient, ApiError } from '../api/client'
 import { payloadHash } from './fingerprint'
-import { normalizeMessageText } from '../../shared/message'
+import { matchesMessageRequest, normalizeMessageText } from '../../shared/message'
 
 interface Row {
   request_id: string
@@ -243,11 +243,7 @@ export class Outbox {
           !['not_found', 'outbox_owner_mismatch', 'request_conflict'].includes(row.problem ?? '')
           ? this.send(client, id)
           : row
-      if (
-        original.payload_hash !== row.payloadHash ||
-        original.operation_kind !== 'message' ||
-        original.target !== this.owner.conversationId
-      )
+      if (!matchesMessageRequest(original, this.owner.conversationId, row.payloadHash))
         return this.update(id, 'result', null, 'request_conflict')
       const terminal = original.turn?.state === 'ended'
       return this.update(

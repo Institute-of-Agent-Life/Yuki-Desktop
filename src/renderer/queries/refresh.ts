@@ -43,6 +43,11 @@ export function refreshExact(client: QueryClient, ...keys: QueryKey[]) {
 
 type RefreshTarget = string | QueryKey
 
+// The latest page, every search anchor and exact references have independent
+// cache keys, but the same conversation hint invalidates them together.
+export const conversationReads = (conversationId: string) =>
+  hashKey(['conversation', conversationId])
+
 // Group reads by view once, so a management or conversation hint can refresh
 // every relevant page without walking the history of every character.
 export function useRefresh(id: string) {
@@ -51,16 +56,26 @@ export function useRefresh(id: string) {
   useEffect(() => {
     const cache = client.getQueryCache()
     const index = groups.current
-    const include = (entry: Query) => {
-      const [owner, group] = entry.queryKey
+    const update = (entry: Query, added: boolean) => {
+      const [owner, group, conversation] = entry.queryKey
       if (owner !== id || typeof group !== 'string') return
-      if (!index.has(group)) index.set(group, new Set())
-      index.get(group)!.add(entry)
+      const keys = [group]
+      if (group === 'events' || group === 'reference' || group === 'activity')
+        keys.push(conversationReads(conversation as string))
+      for (const key of keys) {
+        const entries = index.get(key)
+        if (added) {
+          if (entries) entries.add(entry)
+          else index.set(key, new Set([entry]))
+        } else {
+          entries?.delete(entry)
+          if (!entries?.size) index.delete(key)
+        }
+      }
     }
-    cache.getAll().forEach(include)
+    for (const entry of cache.getAll()) update(entry, true)
     const unsubscribe = cache.subscribe(({ type, query }) => {
-      if (type === 'added') include(query)
-      if (type === 'removed') index.get(query.queryKey[1] as string)?.delete(query)
+      if (type === 'added' || type === 'removed') update(query, type === 'added')
     })
     return () => {
       unsubscribe()

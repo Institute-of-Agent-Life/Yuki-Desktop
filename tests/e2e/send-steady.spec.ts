@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { activeCharacterName } from '../fixtures/active-character'
-import { pairUI, yukiFixture } from '../fixtures/backend'
+import { forwardProxy } from '../fixtures/forward-proxy'
+import { currentConnection, pairUI, yukiFixture } from '../fixtures/backend'
+
+// On a fast history response the original Event may arrive while its local request
+// has no eventId yet. They must occupy one row, including when the same text is
+// submitted twice. An unknown response must remain checkable, never resubmitted.
+type Frame = [number, number, string, { request?: string; event?: string; height: number }[]]
 
 // 全局透明磨砂与统一顶部淡出任务书 (2026-11-12), failure cases 10–11.
 test('a sent message stays still while its request is on its way, and an unconfirmed one still asks to be checked', async () => {
@@ -26,7 +32,7 @@ test('a sent message stays still while its request is on its way, and an unconfi
     for (const round of [1, 2, 3]) {
       await composer.fill(`第 ${round} 次等待回覆`)
       await page.evaluate(() => {
-        const state = window as unknown as { frames: [number, number, string][] }
+        const state = window as unknown as { frames: Frame[] }
         state.frames = []
         const log = document.querySelector<HTMLElement>('[role="log"]')!
         const start = performance.now()
@@ -36,6 +42,11 @@ test('a sent message stays still while its request is on its way, and an unconfi
             Math.round(performance.now() - start),
             log.scrollHeight,
             own.innerText.replace(/\s+/g, ' '),
+            [...log.querySelectorAll<HTMLElement>('article')].map((row) => ({
+              request: row.dataset.messageRequest,
+              event: row.dataset.eventId,
+              height: row.offsetHeight,
+            })),
           ])
           if (performance.now() - start < 1500) requestAnimationFrame(record)
         }
@@ -43,9 +54,7 @@ test('a sent message stays still while its request is on its way, and an unconfi
       })
       await composer.press('Enter')
       await page.waitForTimeout(1700)
-      const frames = await page.evaluate(
-        () => (window as unknown as { frames: [number, number, string][] }).frames,
-      )
+      const frames = await page.evaluate(() => (window as unknown as { frames: Frame[] }).frames)
       evidence[`round-${round}`] = frames.filter(
         (frame, index) => index === 0 || frame[1] !== frames[index - 1]![1],
       )
@@ -107,6 +116,72 @@ test('a sent message stays still while its request is on its way, and an unconfi
       JSON.stringify(evidence, null, 2) + '\n',
     )
     await app.close().catch(() => {})
+    await rig.close(success)
+  }
+})
+
+// A real incoming event can be visible before POST returns. Two identical
+// submissions are two requests. Neither should coexist with its own local echo.
+test('history before POST acknowledgement keeps one row per original submission', async () => {
+  const rig = await yukiFixture()
+  const proxy = await forwardProxy(rig.base, '/held-post')
+  const app = await rig.launch('send-overlap')
+  const path = '/client/v1/messages'
+  const evidence: unknown[] = []
+  let success = false
+  try {
+    const page = await app.firstWindow()
+    await pairUI(page, proxy.base, await rig.code())
+    const { characterId } = await currentConnection(page)
+    const name = await activeCharacterName(page)
+    const composer = page.getByRole('textbox', { name: `和 ${name} 說點什麼` })
+    const text = '兩次同樣的訊息'
+    const posts = () => proxy.calls.filter((call) => call.path === path && call.method === 'POST')
+    for (const round of [1, 2]) {
+      proxy.faults.holdResponses.add(path)
+      await composer.fill(text)
+      await composer.press('Enter')
+      await proxy.waitForHeldResponse(path)
+      const requestId = posts().at(-1)!.requestId!
+      const eventId = await page.evaluate(
+        async ({ characterId, requestId }) => {
+          const result = await window.yuki.client.read<{ event_id: number }>(characterId, {
+            kind: 'request',
+            requestId,
+          })
+          if (!result.ok) throw Error(result.code)
+          return result.value.event_id
+        },
+        { characterId, requestId },
+      )
+      const own = page.locator(`article[data-event-id="${eventId}"]`)
+      await expect(own).toBeVisible()
+      const rows = await page
+        .getByRole('article')
+        .filter({ hasText: text })
+        .evaluateAll((nodes) =>
+          nodes.map((row) => ({
+            event: row.getAttribute('data-event-id'),
+            request: row.getAttribute('data-message-request'),
+            height: (row as HTMLElement).offsetHeight,
+          })),
+        )
+      evidence.push({ round, requestId, eventId, rows })
+      expect(rows).toHaveLength(round)
+      await expect(own).toHaveAttribute('data-message-request', requestId)
+      proxy.releaseResponses(path)
+      await expect(page.getByRole('article').filter({ hasText: text })).toHaveCount(round)
+      expect(posts()).toHaveLength(round)
+    }
+    success = true
+  } finally {
+    proxy.releaseResponses(path)
+    await writeFile(
+      test.info().outputPath('held-post.json'),
+      JSON.stringify(evidence, null, 2) + '\n',
+    )
+    await app.close().catch(() => {})
+    await proxy.close()
     await rig.close(success)
   }
 })
