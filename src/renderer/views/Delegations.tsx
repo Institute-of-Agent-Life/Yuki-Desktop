@@ -1,5 +1,7 @@
 // Delegations and observations (Client API 14): Works a native agent executes on one of the
 // person's devices, with no Yuki loop. They are read, cancelled and answered as Works.
+import { useEffect } from 'react'
+import { refreshExact } from '../queries/refresh'
 import { answer, attemptKey, Outcome, useAttempts } from './NativeAnswer'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { TFunction } from 'i18next'
@@ -390,6 +392,14 @@ export function OperationReceipt({
   close(): void
 }) {
   const { t } = useTranslation(['works', 'connector', 'common'])
+  const query = useQueryClient()
+  useEffect(() => {
+    if (!operationId) return
+    return window.yuki.client.onHint((character, kind) => {
+      if (character === id && ['agent-progress', 'refresh', 'sync', 'work'].includes(kind))
+        refreshExact(query, ['connector-operation', id, operationId])
+    })
+  }, [id, operationId, query])
   const detail = useInfiniteQuery({
     queryKey: ['connector-operation', id, operationId],
     initialPageParam: 0,

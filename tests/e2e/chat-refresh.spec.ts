@@ -244,3 +244,58 @@ for (const cards of [2, 25]) {
     expect(measurements.changed).toEqual([])
   })
 }
+
+// A progress update must reach open operation receipts, work details and active
+// delegations without re-reading unrelated chat pages or the device directory.
+// Generic refresh remains necessary for old servers and for mixed changes.
+for (const [view, expected] of [
+  ['historical-work', []],
+  ['work', ['delegations', 'work', 'steps']],
+  ['progress-receipt', ['operation']],
+  ['progress-connector', ['operations', 'delegations']],
+] as const) {
+  test(`agent progress refreshes the readers in ${view}`, async ({ page }) => {
+    await page.goto(`http://127.0.0.1:4178/renderer-regressions.html?case=${view}`)
+    const reads = () =>
+      page.evaluate(() => (window as unknown as Fixture).regression.snapshot().reads)
+    if (view === 'work') {
+      await page.getByRole('button').filter({ hasText: 'Original active work' }).click()
+      await expect(page.getByText('Original terminal step', { exact: true })).toBeVisible()
+    }
+    if (view === 'historical-work')
+      await expect(
+        page.getByRole('heading', { name: 'Completed work from the original message' }),
+      ).toHaveCount(1)
+    await page.waitForFunction(() => !!(window as unknown as Fixture).regression)
+    if (expected.length) await expect.poll(reads).toEqual(expect.arrayContaining([...expected]))
+    const hint = async (data: unknown) =>
+      page.evaluate(async (payload) => {
+        const fixture = (window as unknown as Fixture).regression
+        const settle = () =>
+          new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        await settle()
+        const count = fixture.snapshot().reads.length
+        fixture.hint('refresh', payload)
+        await settle()
+        return fixture.snapshot().reads.slice(count)
+      }, data)
+    const progress = await hint({ scope: 'agent-progress' })
+    const legacy = await hint({})
+    const unknown = await hint({ scope: 'future-scope' })
+    const mixed = await hint({ scope: 'agent-progress', areas: ['me'] })
+    await writeFile(
+      test.info().outputPath('agent-progress.json'),
+      JSON.stringify({ view, progress, legacy, unknown, mixed }, null, 2),
+    )
+    expect(progress.sort()).toEqual([...expected].sort())
+    if (view === 'progress-connector') expect(legacy).toContain('terminals')
+    if (view === 'historical-work') {
+      for (const calls of [legacy, unknown, mixed])
+        expect(calls).toEqual(expect.arrayContaining(['me', 'events', 'character-status']))
+    } else {
+      expect(legacy).toEqual(expect.arrayContaining([...expected]))
+      expect(unknown).toEqual(expect.arrayContaining([...expected]))
+      expect(mixed).toEqual(expect.arrayContaining([...expected]))
+    }
+  })
+}

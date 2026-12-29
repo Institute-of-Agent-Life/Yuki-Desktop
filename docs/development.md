@@ -65,6 +65,8 @@ D4 的 [native-answer-recovery.spec.ts](../tests/e2e/native-answer-recovery.spec
 
 Revision 23 的事件頁以 `work_cards` 提供同一讀取快照下的可見卡片。舊服務缺少欄位時仍可依原始工作 ID 讀詳情，明確空集合則不顯示卡片。打開、補充和取消仍按原工作讀完整詳情。聊天載入多頁後，重新整理按已載入筆數一次重讀，游標還沒涵蓋原位置時才繼續讀。命令面板只檢索已載入的訊息、工作和有版本的檔案。工作結束後，仍可從原聊天頁查找工作及其結果附件。
 
+單獨的委託進度會透過 `refresh` 的 `scope=agent-progress` 通知。已開啟的委託、工作明細、子項、步驟與操作回執按原查詢更新，聊天頁不重讀個人資料、狀態及事件。舊版桌面端仍能按通用刷新處理。未知或混合範圍保留原讀取路徑。共享審批仍以機主的 `agent-shares` 為準，包含人物合併後的裝置。
+
 流內替換快照 `replacement` 不會重新發起所有待查命令。連線重建仍按原請求核實。`refresh.areas` 只指定配對碼或連接器目錄時沿對應的本機通知刷新，沒有範圍或不認得的範圍仍走通用刷新。使用上述隔離環境執行 `npm run test:e2e -- chat-refresh.spec.ts history-query-order.spec.ts palette.spec.ts search-open-perf.spec.ts message-receipts.spec.ts`。聯合情境預先載入 128 筆歷史，核對同輪搜尋和讀取證據、機主審批及兩次重啟後雙端的原投遞回執。產物包括 `chat-summary.json`、`search-open-perf.json`、`delivery-timeline.json`、HTTP 記錄與兩端畫面。
 
 Revision 22 的 `receipts` 串流提示只帶 `areas`，按 `delivery`、`approvals`、`agent-shares`、`computer-access` 刷新有關的已開啟視圖。斷線退避期間，其他請求重新核實同一個 Yuki 的身分後，原訂閱可立即重試。收到串流的 `sync` 才標為連線並重新讀取，管理視圖與舊後端保留 `refresh`。工作與機主的回答各自在原 `/answer` 路徑用 `GET ?request_id=原選擇的請求編號` 查證。只有 `settlement=submitted` 確認該次回答提交。舊後端沿用原生端明確的 `response_submitted` 回執，缺少證據保持未確認。
