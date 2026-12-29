@@ -187,7 +187,12 @@ test('D3 loading a page keeps unsettled requests without copying older settled h
   let success = false
   try {
     const page = await desktop.firstWindow()
+    // Let the first page render before injecting the two local history sizes.
+    // Otherwise a partially mounted chat may read the fixture as newly sent items.
+    const history = await fetch(rig.base + '/__test/history?count=1', { method: 'POST' })
+    expect(history.ok).toBe(true)
     await pairUI(page, rig.base, await rig.code())
+    await expect(page.getByRole('article').getByText('歷史訊息 1', { exact: true })).toBeVisible()
     const connection = await currentConnection(page)
     const samples = []
     for (const count of [1, 2048]) {
@@ -212,13 +217,14 @@ test('D3 loading a page keeps unsettled requests without copying older settled h
             const insert = db.prepare(
               "INSERT OR IGNORE INTO requests VALUES(?,?,'hash','result',?,NULL,?)",
             )
+            const archived = JSON.stringify({ text: '已完成的訊息' })
             db.transaction(() => {
               for (let event = 1; event <= count; event++)
-                insert.run('old-' + event, '{}', event, event)
-              insert.run('on-page', '{}', 3000, 3000)
+                insert.run('old-' + event, archived, event, event)
+              insert.run('on-page', archived, 3000, 3000)
               db.prepare(
-                "INSERT OR IGNORE INTO requests VALUES('issue','{}','hash','result',NULL,'request_conflict',3001)",
-              ).run()
+                "INSERT OR IGNORE INTO requests VALUES('issue',?,'hash','result',NULL,'request_conflict',3001)",
+              ).run(JSON.stringify({ text: '待處理的訊息' }))
             })()
             return db
               .prepare(
