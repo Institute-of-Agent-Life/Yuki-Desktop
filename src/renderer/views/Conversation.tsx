@@ -135,6 +135,7 @@ function messageSender({ event }: MessageRecord, viewerPersonId: string) {
 
 const MessageRows = memo(function MessageRows({
   messages,
+  cards,
   id,
   name,
   selection,
@@ -143,6 +144,7 @@ const MessageRows = memo(function MessageRows({
   cardActions,
 }: {
   messages: MessageRecord[]
+  cards: EventsPage['work_cards']
   id: string
   name: string
   selection: number | undefined
@@ -182,6 +184,7 @@ const MessageRows = memo(function MessageRows({
         {event &&
           (event.work_ids ?? [])
             .filter((workId) => {
+              if (cards && !Object.hasOwn(cards, workId)) return false
               if (event.work_card_revisions && !Object.hasOwn(event.work_card_revisions, workId))
                 return false
               if (displayedWorks.has(workId)) return false
@@ -193,6 +196,7 @@ const MessageRows = memo(function MessageRows({
                 key={workId}
                 id={id}
                 work={workId}
+                card={cards?.[workId]}
                 revision={event.work_card_revisions?.[workId]}
                 {...cardActions}
               />
@@ -524,7 +528,30 @@ export function Conversation({
             }
             for (const workId of old.keys()) refresh(['work', workId], ['steps', workId])
           }
+          const replaced =
+            snapshot.replacement &&
+            !reconnecting.current &&
+            previous?.person_id === snapshot.person_id
           reconnecting.current = false
+          if (
+            replaced &&
+            previous &&
+            previous.conversations.length === snapshot.conversations.length &&
+            previous.conversations.every((entry, index) => {
+              const current = snapshot.conversations[index]!
+              return (
+                entry.conversation_id === current.conversation_id &&
+                entry.binding_id === current.binding_id &&
+                entry.generation === current.generation &&
+                entry.status === current.status &&
+                entry.revision === current.revision &&
+                entry.latest_event_id === current.latest_event_id
+              )
+            })
+          ) {
+            refresh(['home'], 'events', 'character-status')
+            return
+          }
           refresh(
             'home',
             'me',
@@ -571,23 +598,32 @@ export function Conversation({
           refresh(['work', work.work_id], ['steps', work.work_id], ['character-status'])
           // A new Work can be linked to an event that is already on screen.
           if (kind === 'work' && !known) refresh(['events', conversation, anchor], ['home'])
+          else if (
+            kind === 'work' &&
+            query.getQueryState([id, 'events', conversation, anchor])?.fetchStatus === 'fetching'
+          )
+            refresh(['events', conversation, anchor])
         } else if (kind === 'activity') {
           const fact = data as Activity
+          const key = [id, 'activity', fact.conversation_id]
+          const previous = query.getQueryData<Activity>(key)
           if (fact.conversation_id === conversation) {
-            const key = [id, 'activity', conversation]
             // The event contains the entire activity projection. An older
             // in-flight HTTP reply still needs a fresh read after it settles.
             if (query.getQueryState(key)?.fetchStatus === 'fetching')
               refresh(['activity', conversation])
             else query.setQueryData(key, fact)
           }
-          refresh(['character-status'])
+          if (fact.conversation_id !== conversation || previous?.evidence !== fact.evidence)
+            refresh(['character-status'])
         } else if (kind === 'outbox' || kind === 'uploads') {
           refreshSubmission()
         } else if (kind === 'character' || kind === 'character-command') {
           refresh(['character'], ['character-commands'], ['character-status'], ['me'])
         } else if (kind === 'computer' || kind === 'computer-command') {
           refresh(['character-status'])
+        } else if (kind === 'link-code') {
+          refresh(['me'], ['link-code-requests'])
         } else if (kind === 'refresh' || kind === 'commands') {
           // Management data, event associations and child delegations may change
           // outside the active-root snapshot. WorkDetail also follows late receipts.
@@ -1083,6 +1119,12 @@ export function Conversation({
     [id],
   )
   const entry = homeData?.entries.find((item) => item.conversation_id === conversation)
+  const filtering = search !== null
+  const searchable = useMemo(
+    () =>
+      filtering ? eventData?.items.map((item) => item.content.toLocaleLowerCase()) : undefined,
+    [eventData?.items, filtering],
+  )
   const { visible, messages } = useMemo(() => {
     const receipts = new Map<number, Receipt>()
     const pending: MessageRecord[] = []
@@ -1097,15 +1139,15 @@ export function Conversation({
         pending.push({ receipt: item })
     }
     const needle = search?.toLocaleLowerCase()
-    const visible = (eventData?.items ?? []).filter(
-      (item) => !needle || item.content.toLocaleLowerCase().includes(needle),
-    )
+    const items = eventData?.items ?? []
+    const visible =
+      needle && searchable ? items.filter((_, index) => searchable[index]!.includes(needle)) : items
     const messages: MessageRecord[] = [
       ...visible.map((event) => ({ event, receipt: receipts.get(event.event_id) })),
       ...pending,
     ]
     return { visible, messages }
-  }, [outbox.data, isMain, anchor, eventData, search])
+  }, [outbox.data, isMain, anchor, eventData, search, searchable])
   const selectedMessage =
     detail &&
     messages.find((message) =>
@@ -1596,6 +1638,7 @@ export function Conversation({
               )}
               <MessageRows
                 messages={messages}
+                cards={eventData?.work_cards}
                 id={id}
                 name={name}
                 selection={selection}

@@ -3490,6 +3490,91 @@
         "title": "Event",
         "type": "object"
       },
+      "EventWorkCard": {
+        "properties": {
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "title": "Artifacts",
+            "type": "array"
+          },
+          "delegation_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegation State"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "root_id": {
+            "title": "Root Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/WorkSource"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "title": "Updated At",
+            "type": "number"
+          },
+          "wait": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkWait"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "work_id": {
+            "title": "Work Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "work_id",
+          "root_id",
+          "state",
+          "revision",
+          "goal",
+          "updated_at",
+          "source",
+          "wait",
+          "delegation_state",
+          "question",
+          "artifacts"
+        ],
+        "title": "EventWorkCard",
+        "type": "object"
+      },
       "Events": {
         "additionalProperties": {
           "$ref": "#/components/schemas/JsonValue"
@@ -3532,6 +3617,13 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "work_cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EventWorkCard"
+            },
+            "title": "Work Cards",
+            "type": "object"
           }
         },
         "required": [
@@ -7464,7 +7556,7 @@
   "info": {
     "title": "Yuki personal API",
     "version": "4.2.1",
-    "x-yuki-api-revision": 22
+    "x-yuki-api-revision": 23
   },
   "openapi": "3.1.0",
   "paths": {

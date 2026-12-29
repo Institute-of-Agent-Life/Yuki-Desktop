@@ -2372,6 +2372,29 @@ export interface components {
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };
+        /** EventWorkCard */
+        EventWorkCard: {
+            /** Artifacts */
+            artifacts: components["schemas"]["Artifact"][];
+            /** Delegation State */
+            delegation_state: string | null;
+            /** Goal */
+            goal: string;
+            /** Question */
+            question: string | null;
+            /** Revision */
+            revision: number;
+            /** Root Id */
+            root_id: string;
+            source: components["schemas"]["WorkSource"];
+            /** State */
+            state: string;
+            /** Updated At */
+            updated_at: number;
+            wait: components["schemas"]["WorkWait"] | null;
+            /** Work Id */
+            work_id: string;
+        };
         /** Events */
         Events: {
             /** Generation */
@@ -2388,6 +2411,10 @@ export interface components {
             next_before: number | null;
             /** Revision */
             revision: number;
+            /** Work Cards */
+            work_cards?: {
+                [key: string]: components["schemas"]["EventWorkCard"];
+            };
         } & {
             [key: string]: components["schemas"]["JsonValue"];
         };

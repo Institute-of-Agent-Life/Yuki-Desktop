@@ -175,3 +175,72 @@ test('a projected card can end, remain unchanged and reopen while the event revi
   })
   await expect(child.getByText('已完成', { exact: true })).toHaveCount(0)
 })
+
+// C05/C07–12. Chat is the only loaded source for this archived work and file.
+// Neither a management-only hint nor an activity update should reread the page,
+// the local command palette should keep both results without a global rescan.
+for (const cards of [2, 25]) {
+  test(`authorized event summaries serve ${cards} cards and original file versions`, async ({
+    page,
+  }) => {
+    await page.goto(
+      `http://127.0.0.1:4178/renderer-regressions.html?case=historical-work&child&summaries&cards=${cards}`,
+    )
+    await expect(
+      page.getByRole('heading', { name: `history-${cards - 1}`, exact: true }),
+    ).toHaveCount(1)
+    const snapshot = () =>
+      page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        return (window as unknown as Fixture).regression.snapshot()
+      })
+    const cold = await snapshot()
+    await page.evaluate(() => window.dispatchEvent(new Event('yuki:search')))
+    const input = page.getByRole('combobox')
+    await input.fill('ARCHIVE-result')
+    await expect(page.getByRole('option').filter({ hasText: 'archive-result.csv' })).toHaveCount(1)
+    await input.fill(`history-${cards - 1}`)
+    await expect(page.getByRole('option')).toHaveCount(1)
+    const opened = await snapshot()
+    await page.evaluate(() => {
+      const { hint } = (window as unknown as Fixture).regression
+      hint('activity', {
+        conversation_id: 'conversation',
+        revision: 4,
+        evidence: 'executing',
+        sources: [],
+        step_kind: 'tool',
+      })
+      hint('refresh', { areas: ['me'] })
+    })
+    const updated = await snapshot()
+    await page.keyboard.press('Escape')
+    await page.evaluate(() => {
+      const fixture = (window as unknown as Fixture).regression
+      fixture.advanceChild()
+      fixture.hint('refresh', {})
+    })
+    const child = page
+      .getByRole('article')
+      .filter({ has: page.getByRole('heading', { name: 'history-0' }) })
+    await expect(child.getByText('已完成', { exact: true })).toBeVisible()
+    const end = await snapshot()
+    const measurements = {
+      cold: cold.historyReads,
+      typing: opened.reads.slice(cold.reads.length),
+      updates: updated.reads.slice(opened.reads.length),
+      enumerated: updated.enumerated - opened.enumerated,
+      changed: end.historyReads.slice(updated.historyReads.length),
+    }
+    await writeFile(
+      test.info().outputPath('chat-summary.json'),
+      JSON.stringify(measurements, null, 2),
+    )
+    expect(measurements.cold).toEqual([])
+    expect(measurements.typing).toEqual([])
+    expect(measurements.updates).not.toContain('events')
+    expect(measurements.updates).toContain('me')
+    expect(measurements.enumerated).toBe(0)
+    expect(measurements.changed).toEqual([])
+  })
+}

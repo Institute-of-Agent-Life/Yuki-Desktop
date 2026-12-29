@@ -27,7 +27,7 @@ const ended: Record<string, [Status, 'completed' | 'failed' | 'cancelled']> = {
   cancelled: ['offline', 'cancelled'],
 }
 /** The record's settled state (Yuki's settlement of native facts, not a native string). */
-export function delegationState(t: T, delegation: Delegation): [Status, string] {
+export function delegationState(t: T, delegation: Pick<Delegation, 'state'>): [Status, string] {
   const running = live[delegation.state]
   if (running) return [running[0], t(`works:delegation.state.${running[1]}`)]
   const done = ended[delegation.state]

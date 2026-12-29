@@ -40,7 +40,7 @@ npm run check:package
 
 ## 後端契約與聯調
 
-目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 22，revision 21 起支援 `managed_updates` 才可開啟私聊更新；revision 19 及以前的後端不顯示授權他人和電腦互傳檔案；revision 18 及以前的後端不顯示按人授權 Agent；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
+目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 23，revision 21 起支援 `managed_updates` 才可開啟私聊更新；revision 19 及以前的後端不顯示授權他人和電腦互傳檔案；revision 18 及以前的後端不顯示按人授權 Agent；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
 
 `contracts/` 保存固定版本的 OpenAPI 與來源提交、內容雜湊。`npm run check:contract` 核對快照及生成型別，建置不讀取其他本機倉庫。需要與後端聯調時，可明確指定隔離的測試 checkout 與 Python 環境：
 
@@ -62,6 +62,10 @@ D5 的 `reopening the previous queue` 也能直接驗證兩個安裝包的程式
 D4 的 [native-answer-recovery.spec.ts](../tests/e2e/native-answer-recovery.spec.ts) 同樣透過兩個 Electron 設定檔連接隔離後端。分別讓同一人的兩台裝置及共享 Agent 的兩台機主裝置回答同一個原生請求，一台暫停接收變化，另一台遺失提交回應。用 `answers.json` 和兩端截圖比對實際的 HTTP 請求、原生協議測試端收到的唯一選擇以及重新連線後的狀態。
 
 原裝置使用 `GET /requests/{request_id}`，新裝置從自己的 App 訊息使用 `GET /events/{event_id}/request`。伺服器核對當前權限，回傳可見的 `result_event_ids` 和 `deliveries[].parts`。跳轉依原訊息或該段的 `conversation_id`，只有事件編號時不猜入口。結束的提交留在本機歷史，顯示一頁只載入該範圍、未結項和待處理的錯誤。讀取回執不會觸發重新提交。
+
+Revision 23 的事件頁以 `work_cards` 提供同一讀取快照下的可見卡片。舊服務缺少欄位時仍可依原始工作 ID 讀詳情，明確空集合則不顯示卡片。打開、補充和取消仍按原工作讀完整詳情。聊天載入多頁後，重新整理按已載入筆數一次重讀，游標還沒涵蓋原位置時才繼續讀。命令面板只檢索已載入的訊息、工作和有版本的檔案。工作結束後，仍可從原聊天頁查找工作及其結果附件。
+
+流內替換快照 `replacement` 不會重新發起所有待查命令。連線重建仍按原請求核實。`refresh.areas` 只指定配對碼或連接器目錄時沿對應的本機通知刷新，沒有範圍或不認得的範圍仍走通用刷新。使用上述隔離環境執行 `npm run test:e2e -- chat-refresh.spec.ts history-query-order.spec.ts palette.spec.ts search-open-perf.spec.ts message-receipts.spec.ts`。聯合情境預先載入 128 筆歷史，核對同輪搜尋和讀取證據、機主審批及兩次重啟後雙端的原投遞回執。產物包括 `chat-summary.json`、`search-open-perf.json`、`delivery-timeline.json`、HTTP 記錄與兩端畫面。
 
 Revision 22 的 `receipts` 串流提示只帶 `areas`，按 `delivery`、`approvals`、`agent-shares`、`computer-access` 刷新有關的已開啟視圖。斷線退避期間，其他請求重新核實同一個 Yuki 的身分後，原訂閱可立即重試。收到串流的 `sync` 才標為連線並重新讀取，管理視圖與舊後端保留 `refresh`。工作與機主的回答各自在原 `/answer` 路徑用 `GET ?request_id=原選擇的請求編號` 查證。只有 `settlement=submitted` 確認該次回答提交。舊後端沿用原生端明確的 `response_submitted` 回執，缺少證據保持未確認。
 
