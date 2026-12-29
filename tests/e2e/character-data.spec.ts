@@ -169,24 +169,30 @@ test('real Electron edits original memory, handles two-device conflicts and reco
     await pa.getByRole('button', { name: '重新讀取記憶', exact: true }).click()
     await expect(pa.getByRole('button', { name: /^另一台已核對的修正/ })).toBeVisible()
     await pa.getByRole('button', { name: '更正', exact: true }).click()
-    await pa.getByRole('textbox', { name: '更正後的記憶' }).fill('回應遺失後保留同一次修正')
-    await fetch(`${rig.base}/__test/lose-next-memory-response`, { method: 'POST' })
-    await pa.getByRole('button', { name: '送出更正' }).click()
-    await pa.getByRole('button', { name: '取消', exact: true }).click()
-    await expect
-      .poll(() =>
-        pa.evaluate(async (id) => {
+    const submittedText = '回應遺失後保留同一次修正'
+    const correction = pa.getByRole('dialog').getByRole('textbox', { name: '更正後的記憶' })
+    await correction.fill(submittedText)
+    await expect(correction).toHaveValue(submittedText)
+    const armed = await fetch(`${rig.base}/__test/lose-next-memory-response`, { method: 'POST' })
+    expect(await armed.json()).toMatchObject({ armed: true })
+    // The sheet is still emerging on slow displays. Activate the original control by
+    // keyboard, then observe the persisted submission before dismissing its editor.
+    await pa.getByRole('dialog').getByRole('button', { name: '送出更正' }).press('Enter')
+    const submission = () =>
+      pa.evaluate(
+        async ({ id, text }) => {
           const result = await window.yuki.client.characterCommands(id)
-          return result.ok
-            ? result.value.find(
-                (item) =>
-                  item.command.kind === 'memory' &&
-                  item.command.text === '回應遺失後保留同一次修正',
-              )?.state
-            : null
-        }, connection.characterId),
+          if (!result.ok) throw Error(result.code)
+          return result.value.find(
+            (item) => item.command.kind === 'memory' && item.command.text === text,
+          )
+        },
+        { id: connection.characterId, text: submittedText },
       )
-      .toBe('submitted')
+    await expect.poll(submission).toMatchObject({ state: 'submitted', problem: 'unknown' })
+    const sentCorrection = await submission()
+    await pa.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+    await expect(pa.getByText('記憶修正：結果尚未確認', { exact: true })).toBeVisible()
     await a.close()
     await fetch(`${rig.base}/__test/release-original-queries`, { method: 'POST' })
     a = await rig.launch('character-a')
@@ -202,11 +208,11 @@ test('real Electron edits original memory, handles two-device conflicts and reco
           return result.ok
             ? result.value
                 .filter((item) => item.command.kind === 'memory' && item.problem === null)
-                .map((item) => item.state)
+                .map((item) => ({ state: item.state, requestId: item.requestId }))
             : []
         }, connection.characterId),
       )
-      .toEqual(['result'])
+      .toEqual([{ state: 'result', requestId: sentCorrection!.requestId }])
     const recovered = await pa.evaluate(async (id) => {
       const result = await window.yuki.client.read<MemoryPage>(id, { kind: 'memory', about: 'me' })
       return result.ok
