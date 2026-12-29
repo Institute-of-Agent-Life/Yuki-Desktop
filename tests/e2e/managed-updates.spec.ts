@@ -71,6 +71,7 @@ test('one update executor handles chat receipts, restart, revocation and local s
   let lostResult = false,
     refused = false,
     lostClaim = false
+  let afterSync: (() => void) | undefined
   let afterClaim: (() => Promise<unknown>) | undefined
   let requests = 0
   const api = createServer(async (req, res) => {
@@ -84,6 +85,7 @@ test('one update executor handles chat receipts, restart, revocation and local s
     switch (req.url) {
       case '/client/v1/updates/sync':
         targets = body.targets
+        afterSync?.()
         return answer({ pending: [...jobs.values()] })
       case '/client/v1/updates/claim': {
         const job = jobs.get(body.operation_id)!
@@ -210,6 +212,18 @@ test('one update executor handles chat receipts, restart, revocation and local s
     connection.deviceId = randomUUID()
     expect(host.state(id).enabled).toBe(false)
     connection.deviceId = original
+    // The offer seen before sync must not outlive support withdrawn before the claim.
+    const obsolete = queue('server')
+    afterSync = () => {
+      current.supportsManagedUpdates = false
+    }
+    await host.sync(id)
+    expect(effects).toEqual([])
+    expect(jobs.get(obsolete)?.status).toBe('pending')
+    afterSync = undefined
+    current.supportsManagedUpdates = true
+    jobs.delete(obsolete)
+    await host.sync(id)
     const first = queue('server')
     refused = true
     await host.sync(id)
@@ -376,6 +390,11 @@ test('one update executor handles chat receipts, restart, revocation and local s
     host = new ManagedUpdates(localOptions)
     await host.sync(id)
     expect(host.state(id).results.find((r) => r.id === 'desktop')?.status).toBe('succeeded')
+    // Result reports include no command, URL, credentials or local paths.
+    for (const message of sent) {
+      expect(Object.keys(message).sort()).toEqual(['detail', 'operation_id', 'status'])
+      expect(message.detail).not.toMatch(/[:/\\]|Bearer|fixture-only/)
+    }
     await writeFile(
       test.info().outputPath('receipts.json'),
       JSON.stringify({ sent, effects, results }, null, 2),

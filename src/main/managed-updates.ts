@@ -457,7 +457,10 @@ export class ManagedUpdates {
         return
       }
       const requests = pending.filter((job) => job.status === 'pending')
-      const offers = requests.length ? await this.offers(id, false) : []
+      if (!requests.length) return
+      const offers = await this.offers(id, false)
+      // Reinspection may have removed support while the sync request was in flight.
+      if (!this.inventory.has(key)) return
       for (const offer of offers) {
         const { target } = offer
         const job = requests.find(
