@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { signChecksums, verifySignature } from '../../build-tools/checksums.mjs'
+import { signChecksums, verifyPackageSignature, verifySignature } from '../../build-tools/checksums.mjs'
 import { hashFile } from '../../build-tools/prepare-upload.mjs'
 
 const run = promisify(execFile)
@@ -74,11 +74,19 @@ test('real GPG signs all six fixture targets, verifies the pinned public key and
     await assert.rejects(verifySignature(output, '0'.repeat(40)), /fingerprint differs/)
     const file = join(output, names[0]),
       bytes = await readFile(file)
+    const verifyDeb = () => verifyPackageSignature(output, fingerprint, names[1])
+    await rm(file)
+    await assert.rejects(verifySignature(output, fingerprint), /ENOENT/)
+    assert.equal(await verifyDeb(), contentAudits[1].sha256)
+    await assert.rejects(verifyPackageSignature(output, fingerprint, 'extra.deb'), /not signed/)
+    await assert.rejects(verifyPackageSignature(output, '0'.repeat(40), names[1]), /fingerprint/)
     await writeFile(file, 'tampered content')
+    await assert.rejects(verifyPackageSignature(output, fingerprint, names[0]), /Checksum differs/)
     await assert.rejects(verifySignature(output, fingerprint), /Checksum differs/)
     await writeFile(file, bytes)
     await writeFile(join(output, 'SHA256SUMS.asc'), 'not a valid detached signature')
     await assert.rejects(verifySignature(output, fingerprint))
+    await assert.rejects(verifyDeb())
   } finally {
     await run('gpgconf', ['--homedir', home, '--kill', 'gpg-agent']).catch(() => {})
     if (previous === undefined) delete process.env.GNUPGHOME

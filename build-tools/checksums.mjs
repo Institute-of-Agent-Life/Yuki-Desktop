@@ -7,18 +7,24 @@ import { pathToFileURL } from 'node:url'
 import { hashFile, artifactName } from './release-files.mjs'
 
 const run = promisify(execFile)
-export async function verifyChecksums(root) {
-  const body = await readFile(join(root, 'SHA256SUMS'), 'utf8'),
-    names = new Set()
+function parseChecksums(body) {
+  const names = new Map()
   for (const line of body.trimEnd().split('\n')) {
     const match = /^([a-f0-9]{64}) {2}([^\r\n]+)$/.exec(line)
     if (!match || basename(match[2]) !== match[2] || names.has(match[2]))
       throw Error('Invalid checksum manifest')
-    names.add(match[2])
-    if (match[1] !== (await hashFile(join(root, match[2]), 'sha256')))
-      throw Error(`Checksum differs: ${match[2]}`)
+    names.set(match[2], match[1])
   }
   return names
+}
+async function verifyFile(root, name, expected) {
+  if (expected !== (await hashFile(join(root, name), 'sha256')))
+    throw Error(`Checksum differs: ${name}`)
+}
+export async function verifyChecksums(root) {
+  const names = parseChecksums(await readFile(join(root, 'SHA256SUMS'), 'utf8'))
+  for (const [name, expected] of names) await verifyFile(root, name, expected)
+  return new Set(names.keys())
 }
 export async function signChecksums(root, fingerprint) {
   if (!/^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$/.test(fingerprint))
@@ -71,10 +77,21 @@ export async function signChecksums(root, fingerprint) {
   await writeFile(join(root, 'SIGNING-KEY.txt'), fingerprint.toUpperCase() + '\n', { flag: 'wx' })
   await verifySignature(root, fingerprint)
 }
+// Installed-package checks can use one signed artifact without staging every other platform.
+export async function verifyPackageSignature(root, approvedFingerprint, name) {
+  const manifest = await verifiedManifest(root, approvedFingerprint)
+  if (!manifest.has(name)) throw Error('Package not signed in manifest')
+  const expected = manifest.get(name)
+  await verifyFile(root, name, expected)
+  return expected
+}
 export async function verifySignature(root, approvedFingerprint) {
+  const manifest = await verifiedManifest(root, approvedFingerprint)
+  for (const [name, expected] of manifest) await verifyFile(root, name, expected)
+}
+async function verifiedManifest(root, approvedFingerprint) {
   if (!/^(?:[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64})$/.test(approvedFingerprint))
     throw Error('Pass the independently approved public fingerprint')
-  await verifyChecksums(root)
   if (
     (await readFile(join(root, 'SIGNING-KEY.txt'), 'utf8')).trim() !==
     approvedFingerprint.toUpperCase()
@@ -84,6 +101,9 @@ export async function verifySignature(root, approvedFingerprint) {
   await chmod(home, 0o700)
   try {
     const env = { ...process.env, GNUPGHOME: home }
+    const manifest = await readFile(join(root, 'SHA256SUMS'))
+    const snapshot = join(home, 'SHA256SUMS')
+    await writeFile(snapshot, manifest, { flag: 'wx' })
     await run('gpg', ['--batch', '--import', join(root, 'SIGNING-PUBLIC-KEY.asc')], { env })
     const { stdout } = await run(
       'gpg',
@@ -93,7 +113,7 @@ export async function verifySignature(root, approvedFingerprint) {
         '1',
         '--verify',
         join(root, 'SHA256SUMS.asc'),
-        join(root, 'SHA256SUMS'),
+        snapshot,
       ],
       { env },
     )
@@ -105,6 +125,7 @@ export async function verifySignature(root, approvedFingerprint) {
       })
     )
       throw Error('Signature does not match the approved fingerprint')
+    return parseChecksums(manifest.toString('utf8'))
   } finally {
     await rm(home, { recursive: true, force: true })
   }
