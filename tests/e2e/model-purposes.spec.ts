@@ -192,6 +192,11 @@ test('model purposes save original routes embedding confirmation and auxiliary e
         return result.ok && result.value.valid && result.value.document.search?.mode
       })
       .toBe('both')
+    const created = await read()
+    expect(created.ok && created.value.valid && created.value.document.search).toMatchObject({
+      tavily_api_key_env: 'TAVILY_API_KEY',
+      deepseek_api_key_env: 'DEEPSEEK_SEARCH_API_KEY',
+    })
     await route.selectOption('fixture-image')
     await expect
       .poll(async () => {

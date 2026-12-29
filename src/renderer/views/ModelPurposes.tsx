@@ -51,7 +51,10 @@ export function ModelPurposes({
   const document = data.document,
     locked = busy || pending,
     searchBackend = document.search_backend ?? data.search_backend
-  const searchFields = (data.connection_schemas.search as JsonSchema).properties
+  const searchSchema = data.connection_schemas.search as JsonSchema
+  const searchFields = searchSchema.properties
+  const search =
+    document.search ?? (schemaDefaults(searchSchema) as NonNullable<ModelDocument['search']>)
   const service = searchBackend === 'model' ? undefined : services[searchBackend]
   const [draft, setDraft] = useState<{ provider: string; key: string }>()
   const searchKey = draft?.provider === searchBackend ? draft.key : ''
@@ -195,13 +198,12 @@ export function ModelPurposes({
             onChange={(event) =>
               patch({
                 search: {
-                  ...schemaDefaults(data.connection_schemas.search! as JsonSchema),
-                  ...document.search,
+                  ...search,
                   mode:
                     event.target.value === 'legacy'
                       ? null
                       : (event.target.value as components['schemas']['WebMode']),
-                } as NonNullable<ModelDocument['search']>,
+                },
               })
             }
           >
@@ -271,8 +273,7 @@ export function ModelPurposes({
                     {
                       ...document,
                       search: {
-                        tavily_api_key_env: 'TAVILY_API_KEY',
-                        ...document.search,
+                        ...search,
                         [service.field]: alias,
                       },
                     },
