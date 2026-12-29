@@ -8,6 +8,7 @@ let shown = false,
   changed = false
 const shownListeners = new Set<(shown: boolean) => void>()
 const setShown = (value: boolean) => {
+  if (shown === value) return
   shown = value
   for (const listener of shownListeners) listener(value)
 }
@@ -16,7 +17,16 @@ ipcRenderer.on('yuki:window-shown', (_event, value: boolean) => {
   setShown(value)
 })
 // For a page loaded into an already shown window; a show or hide since then is newer.
+// macOS can omit a hide event. Apply actual native visibility before
+// distributing the next hint, including while the document remains visible.
+ipcRenderer.on('yuki:hint', (_event, _id, _kind, _data, visible: boolean) => {
+  changed = true
+  setShown(visible)
+})
 void ipcRenderer.invoke('yuki:window-shown').then((value: boolean) => changed || setShown(value))
+
+// One browser network event belongs to the window, not to each mounted session.
+window.addEventListener('online', () => void ipcRenderer.invoke('yuki:online'))
 
 const bridge: DesktopBridge = {
   connector: {
@@ -165,7 +175,7 @@ const bridge: DesktopBridge = {
     characterCommands: (id) => ipcRenderer.invoke('yuki:character-commands', id),
     verifyCharacterCommand: (id, request) =>
       ipcRenderer.invoke('yuki:verify-character-command', id, request),
-    reconnect: () => ipcRenderer.invoke('yuki:reconnect'),
+    reconnect: (id) => ipcRenderer.invoke('yuki:reconnect', id),
     external: (url) => ipcRenderer.invoke('yuki:external', url),
     copy: (text) => ipcRenderer.invoke('yuki:copy', text),
     paste: () => ipcRenderer.invoke('yuki:paste'),
@@ -226,16 +236,26 @@ const bridge: DesktopBridge = {
     workDraft: (id, work, text, question) =>
       ipcRenderer.invoke('yuki:work-draft', id, work, text, question),
     draft: (id, text) => ipcRenderer.invoke('yuki:draft', id, text),
-    onHint(callback) {
+    onHint(callback, connectionId) {
+      let replay = connectionId
       const listener = (
         _event: Electron.IpcRendererEvent,
         id: string,
         kind: string,
         data: unknown,
-      ) => callback(id, kind, data)
+      ) => {
+        if (id === replay && kind === 'connection') replay = undefined
+        callback(id, kind, data)
+      }
       ipcRenderer.on('yuki:hint', listener)
-      void ipcRenderer.invoke('yuki:subscribe')
-      return () => ipcRenderer.removeListener('yuki:hint', listener)
+      if (connectionId)
+        void ipcRenderer.invoke('yuki:subscribe', connectionId).then((result) => {
+          if (replay && result.ok && result.value) callback(replay, 'connection', result.value)
+        })
+      return () => {
+        replay = undefined
+        ipcRenderer.removeListener('yuki:hint', listener)
+      }
     },
   },
   updates: {

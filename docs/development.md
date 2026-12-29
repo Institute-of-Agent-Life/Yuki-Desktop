@@ -65,7 +65,11 @@ D4 的 [native-answer-recovery.spec.ts](../tests/e2e/native-answer-recovery.spec
 
 Revision 23 的事件頁以 `work_cards` 提供同一讀取快照下的可見卡片。舊服務缺少欄位時仍可依原始工作 ID 讀詳情，明確空集合則不顯示卡片。打開、補充和取消仍按原工作讀完整詳情。聊天載入多頁後，重新整理按已載入筆數一次重讀，游標還沒涵蓋原位置時才繼續讀。命令面板只檢索已載入的訊息、工作和有版本的檔案。工作結束後，仍可從原聊天頁查找工作及其結果附件。
 
-單獨的委託進度會透過 `refresh` 的 `scope=agent-progress` 通知。已開啟的委託、工作明細、子項、步驟與操作回執按原查詢更新，聊天頁不重讀個人資料、狀態及事件。舊版桌面端仍能按通用刷新處理。未知或混合範圍保留原讀取路徑。共享審批仍以機主的 `agent-shares` 為準，包含人物合併後的裝置。
+單獨的委託進度會透過 `refresh` 的 `scope=agent-progress` 通知。已開啟的委託、工作明細、子項、步驟與操作回執按原查詢更新，聊天頁不重讀個人資料、狀態及事件。單獨的 `scope=work` 也會更新工作清單、Home、原事件頁的卡片與關聯，個人資料與角色狀態仍等各自的事實。這兩種提示的 `areas` 都留空。舊版桌面端仍能按通用刷新處理。未知或混合範圍保留原讀取路徑。共享審批仍以機主的 `agent-shares` 為準，包含人物合併後的裝置。
+
+視窗隱藏、最小化或切到另一個 Yuki 後，原會話保留訂閱，受影響的畫面等可見時才重新讀取。通知依個人偏好獨立查核主入口的新訊息和工作狀態。關閉的類別不要求讀取，重新開啟時以當前事實作為起點。替換快照中同一人物、同一綁定的主入口若與通知已讀到的事件一致，僅核對工作。通知進度只供本機顯示，無法取代伺服器回執。
+
+同一裝置、服務位址與查詢參數的投影可共用進行中的 GET。後到的提示會安排一次接續讀取，較舊的回應無法覆寫同頁的新離線副本。授權查核、即時回執及命令仍走原路徑。網路恢復時由主行程喚醒中斷的連線，健康的串流若曾有頁面讀取中斷，會補讀該實例而不重建訂閱。使用隔離測試設定執行 `npm run test:e2e -- scoped-sync.spec.ts`，檢查 `scoped-sync.json`、`notifications.json`、`late.json`、`accepted.json` 及 `last-update.json`。
 
 流內替換快照 `replacement` 不會重新發起所有待查命令。連線重建仍按原請求核實。`refresh.areas` 只指定配對碼或連接器目錄時沿對應的本機通知刷新，沒有範圍或不認得的範圍仍走通用刷新。使用上述隔離環境執行 `npm run test:e2e -- chat-refresh.spec.ts history-query-order.spec.ts palette.spec.ts search-open-perf.spec.ts message-receipts.spec.ts`。聯合情境預先載入 128 筆歷史，核對同輪搜尋和讀取證據、機主審批及兩次重啟後雙端的原投遞回執。產物包括 `chat-summary.json`、`search-open-perf.json`、`delivery-timeline.json`、HTTP 記錄與兩端畫面。
 

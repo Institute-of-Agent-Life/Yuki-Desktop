@@ -1,3 +1,4 @@
+import { useSessionReads } from '../state/workspace'
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Connection, OriginalRequest, OutboxItem, PublicEvent } from '../../shared/api'
@@ -42,7 +43,7 @@ export function MessageReceipt({ connection, receipt, eventId, events, close, op
     queryKey: key,
     gcTime: 0,
     retry: false,
-    enabled: !draft,
+    enabled: useSessionReads().enabled && !draft,
     queryFn: async () => {
       const source = unwrap(
         await window.yuki.client.read<OriginalRequest>(
@@ -61,6 +62,8 @@ export function MessageReceipt({ connection, receipt, eventId, events, close, op
       return source
     },
   })
+  const source = detail.error ? undefined : detail.data
+  const works = detail.data?.works ?? (detail.data?.work ? [detail.data.work] : [])
   useEffect(() => {
     if (draft) return
     return window.yuki.client.onHint((owner, kind, data) => {
@@ -71,15 +74,11 @@ export function MessageReceipt({ connection, receipt, eventId, events, close, op
         (kind === 'conversation' &&
           (data as { conversation_id: string }).conversation_id === conversationId) ||
         (kind === 'work' &&
-          detail.data?.works?.some(
-            (item) => item.work_id === (data as { work_id: string }).work_id,
-          ))
+          works.some((item) => item.work_id === (data as { work_id: string }).work_id))
       )
         refreshExact(query, key)
     })
-  }, [query, key, id, conversationId, detail.data, draft])
-  const source = detail.error ? undefined : detail.data
-  const works = source?.works ?? (source?.work ? [source.work] : [])
+  }, [query, key, id, conversationId, works, draft])
   const outputs = source?.result_event_ids ?? []
   const visible = new Map(events.map((event) => [event.event_id, event]))
   const destinations = new Map<number, string>()

@@ -19,9 +19,9 @@ function schedule(cache: QueryCache, entry: Query) {
     scheduled.delete(entry)
     if (cache.get(entry.queryHash) !== entry) return
     entry.invalidate()
-    if (!entry.isActive() || entry.isStatic()) return
     const read = entry.state.fetchStatus === 'fetching' && entry.promise
     if (!read) {
+      if (!entry.isActive() || entry.isStatic()) return
       void entry.fetch(undefined, { cancelRefetch: false }).catch(() => {})
       return
     }
@@ -69,7 +69,8 @@ export function useRefresh(id: string) {
   }, [client, id])
 
   return useCallback(
-    (...keys: [RefreshTarget, ...RefreshTarget[]]) => {
+    (...keys: RefreshTarget[]) => {
+      if (!keys.length) keys = [...groups.current.keys()]
       for (const key of keys) {
         if (typeof key === 'string')
           groups.current.get(key)?.forEach((entry) => schedule(client.getQueryCache(), entry))

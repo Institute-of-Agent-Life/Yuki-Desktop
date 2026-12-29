@@ -52,6 +52,8 @@ export class Outbox {
       throw new ApiError('outbox_owner_mismatch')
     }
   }
+  // Local to this open queue. A hint only requests a fresh read of the original receipt.
+  deliveryRevision = 0
   pendingMessages(scope: 'all' | 'retry' | 'accepted') {
     const where =
       scope === 'retry'
@@ -172,7 +174,9 @@ export class Outbox {
       )
       .run(key, JSON.stringify(value))
   }
+  cacheGeneration = 0
   clearCache() {
+    this.cacheGeneration++
     this.db.prepare('DELETE FROM read_cache').run()
   }
   async verifyOwner(client: ApiClient) {
@@ -194,6 +198,25 @@ export class Outbox {
     if (row.state !== 'submitted' && row.state !== 'draft') return row
     try {
       await this.verifyOwner(client)
+    } catch (error) {
+      if (
+        row.state === 'draft' &&
+        error instanceof ApiError &&
+        ['transport_unknown', 'unavailable'].includes(error.code)
+      )
+        return row
+      return this.update(
+        id,
+        row.state,
+        null,
+        error instanceof ApiError ? error.code : 'transport_unknown',
+      )
+    }
+    return this.submit(client, row)
+  }
+  private async submit(client: ApiClient, row: OutboxItem) {
+    const id = row.requestId
+    try {
       if (row.state === 'draft') this.update(id, 'submitted')
       const result = await client.post<MessageResult>('messages', row.body)
       return this.update(id, 'accepted', result.event_id)
@@ -213,7 +236,7 @@ export class Outbox {
     const row = this.get(id)
     try {
       await this.verifyOwner(client)
-      if (row.state === 'draft') return this.send(client, id)
+      if (row.state === 'draft') return this.submit(client, row)
       const original = await client.get<OriginalRequest>(`requests/${encodeURIComponent(id)}`)
       if (!original.found)
         return row.state === 'submitted' &&

@@ -45,7 +45,7 @@ const primaryView = (state: WorkspaceState, view: View) => ({
   inspectorTab: inspectorFor(view) ?? state.inspectorTab,
 })
 const sessions = new Map<string, StoreApi<WorkspaceState>>()
-const context = createContext({ scope: 'default', active: true })
+const context = createContext({ scope: 'default', active: true, visible: true })
 export const workspaceScope = (connection: Connection) =>
   `${connection.characterId}/${connection.personId}/${connection.bindingId}`
 
@@ -130,14 +130,25 @@ export function forgetWorkspace(connection: Connection) {
 export function WorkspaceSession({
   scope,
   active,
+  shown = true,
   children,
 }: {
   scope: string
   active: boolean
+  shown?: boolean
   children: ReactNode
 }) {
-  const value = useMemo(() => ({ scope, active }), [scope, active])
+  const value = useMemo(() => ({ scope, active, visible: active && shown }), [scope, active, shown])
   return createElement(context.Provider, { value }, children)
+}
+// Keep the query and its scroll window while hidden. Invalidation remains
+// effective, but merely switching back does not make an unchanged page stale.
+export function useSessionReads() {
+  return {
+    enabled: useContext(context).visible,
+    staleTime: Infinity,
+    refetchOnMount: 'always' as const,
+  }
 }
 export function useSessionActive() {
   return useContext(context).active

@@ -1,3 +1,4 @@
+import { useSessionReads } from '../state/workspace'
 import { useEffect, useRef, useState } from 'react'
 import { refreshExact } from '../queries/refresh'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
@@ -70,13 +71,14 @@ export function ConnectorTasks({
   const [rereading, reread] = useRefreshing()
   // This device's delegations and observations, cancelled as the Works they are.
   const delegations = useDelegations(connection.characterId)
-  const here = (delegations.data ?? []).filter(
+  const here = (hidesPrivateData(delegations.error) ? [] : (delegations.data ?? [])).filter(
     (work) => work.delegation.executor.device_id === state.deviceId,
   )
   const submittedPayload = useRef('')
   const submittedText = useRef('')
   const operations = useInfiniteQuery({
-    queryKey: ['connector-operations', connection.characterId, state.deviceId],
+    enabled: useSessionReads().enabled,
+    queryKey: [connection.characterId, 'connector-operations', state.deviceId],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       window.yuki.connector
@@ -86,13 +88,13 @@ export function ConnectorTasks({
     retry: false,
   })
   const detail = useInfiniteQuery({
-    queryKey: ['connector-operation', connection.characterId, selectedId],
+    queryKey: [connection.characterId, 'connector-operation', selectedId],
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       window.yuki.connector.operation(connection.characterId, selectedId!, pageParam).then(unwrap),
     getNextPageParam: (page, _pages, cursor) =>
       page.next_cursor !== cursor ? page.next_cursor : undefined,
-    enabled: !!selectedId,
+    enabled: useSessionReads().enabled && !!selectedId,
     retry: false,
   })
   const pages = hidesPrivateData(detail.error) ? undefined : detail.data?.pages
@@ -118,26 +120,23 @@ export function ConnectorTasks({
     () =>
       window.yuki.client.onHint((character, kind) => {
         if (character !== connection.characterId) return
-        if (kind === 'agent-progress') {
+        if (
+          [
+            'agent-progress',
+            'work-projection',
+            'sync',
+            'refresh',
+            'connector',
+            'work',
+            'conversation',
+          ].includes(kind)
+        )
           refreshExact(
             query,
-            ['connector-operations', character, state.deviceId],
-            ['connector-operation', character, selectedId],
+            [character, 'connector-operations', state.deviceId],
+            [character, 'connector-operation', selectedId],
             [character, 'delegations', 'active'],
           )
-        } else if (['sync', 'refresh', 'connector', 'work', 'conversation'].includes(kind)) {
-          for (const filter of [
-            { queryKey: ['connector-operations', character] },
-            { queryKey: ['connector-operation', character] },
-            // This device's delegations (useDelegations), so a cancel carries the current revision.
-            { queryKey: [character, 'delegations'] },
-          ]) {
-            const refresh = () => query.invalidateQueries(filter, { cancelRefetch: false })
-            const pending = query.getQueryCache().find({ ...filter, type: 'active' })?.promise
-            if (pending) void pending.then(refresh, () => {})
-            else void refresh()
-          }
-        }
       }),
     [connection.characterId, query, state.deviceId, selectedId],
   )

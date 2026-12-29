@@ -425,8 +425,11 @@ export interface ConversationBridge {
     question?: WorkDraftQuestion,
   ): Promise<ApiReply<string>>
   draft(characterId: string, text?: string): Promise<ApiReply<string>>
-  onHint(callback: (characterId: string, kind: string, data: unknown) => void): () => void
-  reconnect(): Promise<ApiReply<void>>
+  onHint(
+    callback: (characterId: string, kind: string, data: unknown) => void,
+    connectionId?: string,
+  ): () => void
+  reconnect(characterId?: string): Promise<ApiReply<void>>
   external(url: string): Promise<ApiReply<void>>
   copy(text: string): Promise<ApiReply<void>>
   paste(): Promise<ApiReply<string>>

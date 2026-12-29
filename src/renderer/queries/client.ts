@@ -3,6 +3,7 @@ import type { ApiReply, Me } from '../../shared/api'
 import { REQUIRED_API_REVISION } from '../../shared/api'
 import errors from '../../shared/locales/zh-Hant/errors'
 import sshSource from '../../shared/locales/zh-Hant/ssh'
+import { useSessionReads } from '../state/workspace'
 import { t } from '../i18n'
 
 export class ClientProblem extends Error {
@@ -20,6 +21,7 @@ export function unwrap<T>(result: ApiReply<T>): T {
 }
 export function useMe(id: string) {
   return useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'me'],
     queryFn: () => window.yuki.client.read<Me>(id, { kind: 'me' }).then(unwrap),
   })
@@ -40,9 +42,13 @@ function mediaProblem(reason: string) {
 export function hidesPrivateData(error: unknown) {
   return (
     error instanceof ClientProblem &&
-    ['unauthenticated', 'not_found', 'outbox_owner_mismatch', 'different_character'].includes(
-      error.code,
-    )
+    [
+      'unauthenticated',
+      'forbidden',
+      'not_found',
+      'outbox_owner_mismatch',
+      'different_character',
+    ].includes(error.code)
   )
 }
 // Error codes are snake_case keys of `errors`; its camelCase keys are its own words.

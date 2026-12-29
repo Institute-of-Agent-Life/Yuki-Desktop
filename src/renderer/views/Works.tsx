@@ -29,8 +29,8 @@ import {
 } from '../components/Controls'
 import { hidesPrivateData, problemText, unwrap } from '../queries/client'
 import { receiptChanged } from '../../shared/sync'
-import { refreshExact } from '../queries/refresh'
-import { useWorkspace } from '../state/workspace'
+import { refreshExact, useRefresh } from '../queries/refresh'
+import { useWorkspace, useSessionReads } from '../state/workspace'
 import styles from './Works.module.css'
 import chatStyles from './Conversation.module.css'
 import { Markdown } from '../text/RichMarkdown'
@@ -190,7 +190,9 @@ export function WorkList({
   const { zone, locale, group: dateGroup } = useDisplayTime()
   const [origin, setOrigin] = useState<'all' | 'this_entry' | 'other'>('all')
   const query = useQueryClient()
+  const refresh = useRefresh(id)
   const active = useInfiniteQuery({
+    ...useSessionReads(),
     queryKey: [id, 'works', 'active', origin],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
@@ -203,6 +205,7 @@ export function WorkList({
     getNextPageParam: (page) => page.next_before ?? undefined,
   })
   const ended = useInfiniteQuery({
+    ...useSessionReads(),
     queryKey: [id, 'works', 'ended', origin],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
@@ -220,19 +223,21 @@ export function WorkList({
         if (
           character === id &&
           (kind === 'agent-progress' ||
+            kind === 'work-projection' ||
             (kind === 'receipts' && receiptChanged(kind, data, 'approvals')))
         )
           refreshExact(query, [id, 'delegations', 'active'])
+        if (character === id && kind === 'work-projection') refresh('works')
         // A general change can also affect the root lists and the device directory.
         if (
           character === id &&
           ['sync', 'refresh', 'work', 'commands', 'computer'].includes(kind)
         ) {
-          void query.invalidateQueries({ queryKey: [id, 'works'] })
+          refresh('works')
           refreshDelegations(query, id)
         }
       }),
-    [id, query],
+    [id, query, refresh],
   )
   // Delegations and observations of all this person's devices (Client API 14).
   const delegations = useDelegations(id)
@@ -415,10 +420,12 @@ export function WorkDetail({
     [linkProblem, setLinkProblem] = useState(''),
     [operation, setOperation] = useState<string>()
   const work = useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'work', workId],
     queryFn: () => read<Work>(id, { kind: 'work', workId }),
   })
   const steps = useInfiniteQuery({
+    ...useSessionReads(),
     queryKey: [id, 'steps', workId],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) =>
@@ -457,6 +464,7 @@ export function WorkDetail({
           kind === 'commands' ||
           kind === 'computer' ||
           kind === 'agent-progress' ||
+          kind === 'work-projection' ||
           kind === 'refresh'
         ) {
           refreshExact(query, [id, 'work', workId], [id, 'steps', workId])
@@ -682,6 +690,7 @@ function SubtaskState({
   const { t } = useTranslation(['works', 'common'])
   const query = useQueryClient()
   const work = useQuery({
+    ...useSessionReads(),
     queryKey: [id, 'work', workId],
     queryFn: () => read<Work>(id, { kind: 'work', workId }),
   })
@@ -693,6 +702,7 @@ function SubtaskState({
           // A delegated child can move without a change to the root.
           (kind === 'sync' ||
             kind === 'agent-progress' ||
+            kind === 'work-projection' ||
             kind === 'refresh' ||
             (kind === 'work' && (data as { work_id?: string }).work_id === workId))
         )
@@ -1049,7 +1059,7 @@ export const ConversationWork = memo(function ConversationWork({
     queryFn: () => read<Work>(id, { kind: 'work', workId }),
     // An event summary never populates the inspector's full response.
     initialData: typeof work === 'string' ? undefined : work,
-    enabled: !card || following,
+    enabled: useSessionReads().enabled && (!card || following),
   })
   const query = useQueryClient()
   const outdated = !card && detail.data && revision !== undefined && detail.data.revision < revision
@@ -1075,7 +1085,8 @@ export const ConversationWork = memo(function ConversationWork({
       } else if (
         followsRoot &&
         (changed === root ||
-          (revision === undefined && ['sync', 'refresh', 'commands'].includes(kind)))
+          (revision === undefined &&
+            ['sync', 'refresh', 'work-projection', 'commands'].includes(kind)))
       )
         refreshExact(query, [id, 'work', workId])
     })

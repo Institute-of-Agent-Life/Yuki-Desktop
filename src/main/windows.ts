@@ -152,6 +152,7 @@ export function createWindow(store: LocalStore, pairing = false) {
     if (!win.isDestroyed()) win.webContents.send('yuki:window-shown', value)
   }
   win.on('show', () => shown(true))
+  win.on('focus', () => shown(windowShown(win)))
   win.on('restore', () => shown(true))
   win.on('hide', () => shown(false))
   win.on('minimize', () => shown(false))
