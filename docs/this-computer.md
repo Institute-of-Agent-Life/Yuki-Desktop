@@ -8,7 +8,7 @@
 
 需要原生 Agent 時，展開原生 Agent 設定，選擇類型，尋找已有安裝或選擇實際程式，再儲存設定。Codex 的桌面應用、背景服務安裝包和 npm 是程式來源；預設連線會準備原 Codex daemon，明確設定 socket／endpoint 時只使用該目標。Claude Code 由隨附 SDK 呼叫所選 CLI，保留原生 profile。ACP 使用所選相容程式和它實際支援的參數。任務可指定工作目錄，已有會話沿原會話的目錄；工作目錄不是檔案存取白名單。
 
-編輯或刪除 Agent 設定不會重啟整台電腦的連接；隨附 Connector 0.4.4 會按原實例套用，其他 Agent、Shell 與檔案操作繼續使用原連接。刪除設定保留原生資料與歷史回執；仍獲授權的原任務控制沿原連接，不交給新設定認領。「裝置」中的電腦「移除」撤銷原授權並退出目前清單，保留歷史，不再允許遠端操作。
+編輯或刪除 Agent 設定時，連接器按原實例套用變更，其他 Agent、Shell 與檔案操作繼續使用原連接。刪除設定保留原生資料與歷史回執。仍獲授權的原任務控制沿原連接，不交給新設定認領。「裝置」中的電腦「移除」撤銷原授權並退出目前清單，保留歷史，不再允許遠端操作。
 
 Desktop 監督自己啟動的連接器：連接器非預期結束時依次等待 1、2、4… 秒（最長 1 分鐘）後重新啟動，連接器回報已連上伺服器後重新計算；明確停止連接或結束 App 時不會重新啟動。重新啟動時進行中的操作仍以原回執為準，不會重新派發。連接器的 stderr 寫入其資料目錄的 `connector-stderr.log`，與 `connector.log` 同樣按 4 MiB 輪轉兩份。「設定 → 這台電腦」顯示連接器回報的連線狀態、最近一次非預期結束與自動重新啟動次數，並可「匯出診斷」（狀態與兩份記錄的最後部分）。伺服器拒絕這台電腦的憑據時顯示「授權已撤銷」，連接器停止重新連線。
 
@@ -26,9 +26,17 @@ Desktop 與連接器版本分別顯示。更新時保留原身份、設定與操
 
 Codex 尋找範圍包括 Store、PATH、目前活動 npm 安裝與 daemon 包的穩定 `current` 入口。原設定若寫死已移除的版本，可從原 Agent 的編輯頁選擇尋找到的安裝，沿原 instance 儲存其來源，之後跟隨正常升級。ACP 的啟動參數逐項填寫，保留順序、空格與空參數；未編輯時保留原值，只有移除所有參數欄才是不帶參數。
 
-一般遠端接入使用 Yuki 的完整 HTTPS 網址及 `/agents/v1/` WebSocket 入口，由伺服器部署者配置；使用者電腦只需連出。伺服器未提供入口時需先完成[配套部署](https://github.com/YuanYeYouTao/Yuki-QQbot/blob/main/docs/operations/desktop-local-deployment.zh-CN.md)，SSH 隧道保留為進階方式。
+## 查詢 Codex 額度
 
-透過 Tailscale 接入時，電腦和伺服器分別安裝並登入[官方 Tailscale](https://tailscale.com/download)，加入獲准互通的網路。**Serve 指令只在執行 Yuki 的伺服器宿主機操作**；設定 →「連線」與原配對頁提供說明，Desktop 不執行 Serve，也不要求本機有 Tailscale CLI 才能填寫 HTTPS 網址或配對連結。可依[手動或 AI 輔助接入指南](https://github.com/YuanYeYouTao/Yuki-QQbot/blob/main/docs/operations/tailscale-connection.zh-CN.md)完成兩端設定。
+使用 Yuki 4.2.2 和 beta.13 隨附的 Connector 0.10.15 時，機主可以私訊 Yuki「這台電腦的 Codex 還剩多少額度？」如果有多個實例，可以先用 `/ai admin agent` 找到自己的實例 ID，再傳 `/ai admin agent limits <實例ID>`。
+
+查詢時請讓連接器保持連線。結果由該實例登入的 Codex 帳號提供，依各時段列出可取得的剩餘比例和重設時間。受邀使用 Agent 的人無法查詢機主的額度。Yuki 自己的 ChatGPT 訂閱用量另行統計。
+
+## 遠端接入與授權
+
+一般遠端接入使用 Yuki 的完整 HTTPS 網址及 `/agents/v1/` WebSocket 入口，由伺服器部署者配置。使用者電腦只需連出。伺服器未提供入口時需先完成[配套部署](https://github.com/YuanYeYouTao/Yuki/blob/main/docs/operations/desktop-local-deployment.zh-CN.md)，SSH 隧道保留為進階方式。
+
+透過 Tailscale 接入時，電腦和伺服器分別安裝並登入[官方 Tailscale](https://tailscale.com/download)，加入獲准互通的網路。**Serve 指令只在執行 Yuki 的伺服器宿主機操作**。設定 →「連線」與原配對頁提供說明，Desktop 不執行 Serve，也不要求本機有 Tailscale CLI 才能填寫 HTTPS 網址或配對連結。可依[手動或 AI 輔助接入指南](https://github.com/YuanYeYouTao/Yuki/blob/main/docs/operations/tailscale-connection.zh-CN.md)完成兩端設定。
 
 客戶端網址與電腦 Connector 網址各自保存，可以用不同地址連向同一個 Yuki；修改其中一邊不會自動改另一邊。保留原配對設定換線時，`device_id`、憑據、原生實例與操作回執不變，不需重新配對。已有 SSH 或 VPN 仍可繼續使用；遠端 Connector 使用 HTTPS/WSS，SSH 轉發至本機 loopback 可使用 HTTP/WS。
 

@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   optimizeDeps: { include: ['diff', '@novnc/novnc'] },
   server: {
+    hmr: false,
     host: '127.0.0.1',
     port: 4178,
     strictPort: true,

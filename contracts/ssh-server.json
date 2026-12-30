@@ -1,11 +1,11 @@
 {
-  "version": "4.2.0",
-  "apiRevision": 19,
-  "schema": "0181",
-  "previousRevision": "6b744ad564436b29d94126737f5e0414b58549e4",
-  "installerSha256": "ac40303ede50c57157b394b29cfebb71c15b5b30bb164517ad468b2f3032ba5a",
-  "bundleSha256": "94c02c98d30e034f7b394b7eea62518712f8fd62745075861a1bfde4bb0d5d94",
-  "revision": "9abc77ad5269ed2bb5a2bb41790bd749acef9252",
+  "version": "4.2.2",
+  "apiRevision": 23,
+  "schema": "0191",
+  "previousRevision": "704dd0bb48d25cd2997aa7cb1deb61aa456221d8",
+  "installerSha256": "6c14759f5e4c5dc6ff75b1507fdc29ffd3d3fd3bee9775dfc78161031be78566",
+  "bundleSha256": "5bce387336fba4e36cea9722e55e6ddc65b1411744677daa00385df8295fb928",
+  "revision": "441518fb09f3503adc9cdbbbce93f0e1dd29e98e",
   "connectorProtocol": 5,
-  "connectorVersion": "0.10.11"
+  "connectorVersion": "0.10.15"
 }

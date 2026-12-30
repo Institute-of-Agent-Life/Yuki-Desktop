@@ -40,7 +40,18 @@ npm run check:package
 
 ## 後端契約與聯調
 
-目前 main 需要提供 **Client API revision 11** 以上與相應實際服務的配套 Yuki 後端（契約固定在 revision 23，revision 21 起支援 `managed_updates` 才可開啟私聊更新；revision 19 及以前的後端不顯示授權他人和電腦互傳檔案；revision 18 及以前的後端不顯示按人授權 Agent；revision 11 的後端沒有電腦快照與閒置休眠說明，revision 12 及以前的後端沒有工作步驟分類 `kind`，此時步驟沿用舊分類顯示；revision 13 及以前的後端沒有委派與觀察紀錄，「工作」不顯示各裝置的 Agent 與原生請求，也不向它要委派清單），固定來源與 OpenAPI 內容雜湊見 [contracts/source.json](../contracts/source.json)。桌面與後端應使用同一組配套版本；僅更新桌面不會升級後端。以下介紹產品入口及驗證安排，各平台原生操作、安裝包、簽章與部署結果以對應的實際運行記錄為準。
+Desktop 需要 **Client API revision 11** 以上。beta.13 的[本機 Bot 與 API 契約](../contracts/source.json)和 [SSH 首次部署套件](../contracts/ssh-server.json)均採用 Yuki 4.2.2（revision 23）。[連接器](../contracts/connector.json)獨立固定在 0.10.15，使用協定 5。升級 Desktop 後，已有部署和已安裝的連接器仍需另外更新。
+
+| Client API 起始版本 | 對應功能與舊版行為 |
+| --- | --- |
+| 12 | 電腦快照與閒置休眠說明。revision 11 不提供。 |
+| 13 | 工作步驟分類 `kind`。舊版沿用原分類顯示。 |
+| 14 | 委派與觀察紀錄。舊版不查詢委派清單，「工作」不顯示各裝置的 Agent 與原生請求。 |
+| 19 | 按人授權 Agent。舊版不顯示。 |
+| 20 | 授權他人和電腦互傳檔案。舊版不顯示。 |
+| 21 | 提供 `managed_updates` 的連線可開啟私訊更新。 |
+| 22 | 按原事件跨裝置查訊息回執，按原請求查證原生回答。舊版保留本機已有的回執資訊。 |
+| 23 | 對話分頁可附 `work_cards`。舊版未提供這個欄位時，另外讀取相關工作。 |
 
 `contracts/` 保存固定版本的 OpenAPI 與來源提交、內容雜湊。`npm run check:contract` 核對快照及生成型別，建置不讀取其他本機倉庫。需要與後端聯調時，可明確指定隔離的測試 checkout 與 Python 環境：
 
@@ -194,7 +205,9 @@ SSH 部署若仍啟用舊版 SnowLuma 預設映像，請先設定自備的 `SNOW
 
 介面有繁體中文、简体中文與 English，資源與寫法見 [src/shared/locales/README.md](../src/shared/locales/README.md)。E2E 以 zh-TW 系統執行，既有 spec 按繁體文案定位；`languages.spec.ts` 在執行中切換語言，核對選單、托盤、通知、對話框、SC 字形，以及時區、回執 note 與預設檔名不變，並在輸出目錄保留三種語言的設定頁截圖。
 
-「部署到我的伺服器」和離線更新使用 `contracts/ssh-server.json` 指定的正式版。執行 `prepare-local-bot.mjs` 時，建置主機會連線至 GitHub 下載該版的安裝程式與部署包，核對 SHA-256 後放在 `resources/local-bot/server/`。本機 Bot 的範本與映像仍用明確選取的後端提交。`930292c` 自報 4.0.2、API 15，正式 v4.0.2 映像只有 API 10，低於配對門檻 11。正式 v4.1.0 為 API 15、資料庫 0174，正式 v4.2.0 為 API 19、資料庫 0181。變更隨附正式版前要對照發布標籤的映像、API、升級指南、遷移鏈與檔案雜湊。
+「部署到我的伺服器」和離線更新使用 `contracts/ssh-server.json` 指定的正式版。執行 `prepare-local-bot.mjs` 時，建置主機會連線至 GitHub 下載該版的安裝程式與部署包，核對 SHA-256 後放在 `resources/local-bot/server/`。本機 Bot 的範本與映像仍用明確選取的後端提交。變更隨附正式版前要對照發布標籤的映像、API、升級指南、遷移鏈與檔案雜湊。
+
+核對舊部署時要分清實際來源。`930292c` 自報 4.0.2、API 15，正式 v4.0.2 映像只有 API 10，低於配對門檻 11。正式 v4.1.0 為 API 15、資料庫 0174，正式 v4.2.0 為 API 19、資料庫 0181。Desktop beta.12 的 SSH 首裝沿用 v4.2.0，本機新部署則用 v4.2.1（API 21）。
 
 新部署前先排除已存在的同名 Compose 專案（含停止的容器）及已有資料的目錄。首次拉取失敗若僅留下發行範本，或已記下待建立的使用者但尚無資料，可在原目錄重試。從已存的 SSH 連線升級時，桌面先核對原部署目錄、連接埠、執行中 Bot 的版本與 API、資料庫裡的 Yuki 身分及 Alembic 版本。舊 Manager 可以停止或使用較舊的映像。更新後要求兩個服務屬於原部署且正在使用同一個目標映像。4.0.x 的 0156、4.1.0 的 0174 至 4.2.0 的 0181 走同一條向前遷移鏈，都可以直接更新。已符合目標的部署只查驗，未知或較新的版本需依部署的升級指南處理。舊 API 可作為升級來源，新配對仍需滿足桌面最低版本。升級前備份原部署目錄、資料庫及其 WAL、設定和掛載卷，核對 Compose 覆蓋檔。安裝器先替換部署檔案，再遷移平台設定、以 `--remove-orphans` 重建服務，Bot 啟動時遷移資料庫。退出狀態為零後，桌面仍核對執行中的部署與通道內的 `/client/v1/meta`。未核實時先檢查現況，不要對新庫啟動舊映像。
 
