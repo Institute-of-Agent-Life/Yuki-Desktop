@@ -119,7 +119,9 @@ Desktop beta.12 在本機新部署時使用 [Yuki 4.2.1](https://github.com/Yuan
 
 要讓 Yuki 代為更新，先用原安裝方式升級到配套版本，再為這條連線開啟「允許透過私訊更新」。服務端需提供 Client API revision 21 的 `managed_updates` 能力。私聊問「我這台電腦有哪些能更新？」再說「只更新連接器」或「把能更新的都更新」。只有超級管理員可以委託更新本機或 SSH 部署。重連後可以問「上次更新成功了嗎？」
 
-beta.12 隨附 Connector 0.10.14，使用協定 5。也可以在「這台電腦」單獨更新並保留原資料。
+已發布的 beta.12 隨附 Connector 0.10.14。目前原始碼打包 0.10.15，兩者都使用協定 5。在「這台電腦」單獨更新連接器會保留原配對和工作記錄。
+
+使用 0.10.15 和配套的 Yuki 服務端時，可以私訊「幫我查這台電腦的 Codex 還剩多少額度」。也可以先用 `/ai admin agent` 找到自己的實例 ID，再用 `/ai admin agent limits <實例ID>`。結果來自該實例的 Codex 登入，按視窗列出剩餘百分比和重設時間。Yuki 本身的 ChatGPT 訂閱另行統計。
 
 從舊版的雙提示詞升級時，見[升級到單一 SOUL](docs/upgrade-soul.md)。
 
