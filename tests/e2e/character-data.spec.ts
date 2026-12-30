@@ -347,12 +347,13 @@ test('real Electron handles arrangement and profile conflicts and preserves devi
     })
     expect(revoked.status).toBe(200)
     expect(await revoked.json()).toMatchObject({ device_id: connection.deviceId, revoked: true })
+    // Wait for this device to observe revocation before starting a fresh profile read.
+    await expect(pa.getByRole('button', { name: '編輯名稱與簡介' })).toHaveCount(0)
     const denied = await pa.evaluate(async (id) => {
       const result = await window.yuki.client.read<Profile>(id, { kind: 'character' })
       return result.ok ? 'unexpected-success' : result.code
     }, connection.characterId)
     expect(denied).toBe('unauthenticated')
-    await expect(pa.getByRole('button', { name: '編輯名稱與簡介' })).toHaveCount(0)
     await pb.bringToFront()
     await pb.getByRole('button', { name: '編輯名稱與簡介' }).click()
     await pb.getByRole('textbox', { name: '簡介', exact: true }).fill('另一台有效裝置仍可編輯')

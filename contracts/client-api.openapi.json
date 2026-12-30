@@ -7555,7 +7555,7 @@
   },
   "info": {
     "title": "Yuki personal API",
-    "version": "4.2.1",
+    "version": "4.2.2",
     "x-yuki-api-revision": 23
   },
   "openapi": "3.1.0",

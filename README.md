@@ -27,7 +27,7 @@
 
 ## 下載
 
-**[下載最新測試版](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases)** · [beta.12 更新與升級說明](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases/tag/desktop-v1.0.0-beta.12)
+**[下載最新測試版](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases)** · [beta.13 更新與升級說明](CHANGELOG.md#yuki-desktop-100-beta13) · [beta.12 發行頁](https://github.com/Institute-of-Agent-Life/Yuki-Desktop/releases/tag/desktop-v1.0.0-beta.12)
 
 | 平台                | 安裝檔                      |
 | ------------------- | --------------------------- |
@@ -37,7 +37,7 @@
 | Linux x64           | `.AppImage`、`.deb`、`.rpm` |
 | Linux arm64         | `.AppImage`、`.deb`、`.rpm` |
 
-本版未經平台正式簽章與公證。請核對發行頁的 `SHA256SUMS`。macOS 與 Windows 自動安裝需要通過平台簽章驗證，無法安裝時請使用對應測試版安裝檔。更新方式與累計變更見[測試版說明](CHANGELOG.md)。
+公開測試版未經平台正式簽章與公證。請核對發行頁的 `SHA256SUMS`。macOS 與 Windows 自動安裝需要通過平台簽章驗證，無法安裝時請使用對應測試版安裝檔。Linux 的 deb、rpm 請用對應套件更新。
 
 ## 開始使用
 
@@ -63,9 +63,10 @@
 
 **工作**
 
-- 列出進行中和已結束的工作，可以看步驟、子工作和用量。
+- 列出進行中和已結束的工作，可以看步驟、子工作和用量。連到支援 Client API revision 23 的 Yuki 時，工作卡片隨對話分頁載入，已開啟的詳情和回執跟著委派進度更新。
 - 在原處回答她的問題、補充要求或取消；定時任務和她監督的編碼 Agent 也在這裡。
 - 回答原生請求時，桌面會區分提交中、已提交、回調已結束、失敗和未確認。另一台裝置處理了待辦，這裡會更新清單。待辦消失本身無法證明你的選擇已提交。
+- 「取消委派」會要求 Agent 停止本回合，結果以機主電腦的回執為準。「停止觀察」只讓 Yuki 離開觀察，原會話繼續執行。
 
 **檔案與成果**
 
@@ -88,6 +89,7 @@
 - 角色資料、頭像和人格（`SOUL.md`）都可以在這裡編輯。
 - 可以看她記得你的事並更正或撤回，也可以暫停、恢復或取消她的安排。
 - 管理員還能設定模型和查看用量。從 beta.12 起，連到提供圖片生成的 Yuki 時，可在「設定 → 模型 → 用途」指定畫圖的主力和備用 API 模型，或恢復自動選擇。在模型的「進階」可設定改圖模型、圖片比例和格式。
+- 「設定 → 模型 → 用途 → 聯網搜尋」中的「網頁工具來源」可選模型搜尋、Tavily 或 DeepSeek。外部服務可分別儲存金鑰。每個模型明確指定的搜尋方式仍然有效。
 - 使用支援獨立讀取網頁的 Yuki 時，在「設定 → 模型」編輯 API 或訂閱模型，展開「進階 → 讀取網頁」。可以讓 Yuki 所在的伺服器直接讀取，也可以把網址交給已設定金鑰的 Tavily 或 DeepSeek。選「跟隨搜尋設定」可恢復原來的預設方式。只使用內建原生搜尋時不會啟用獨立讀取。
 - 在「關於 → 能力」核對目前 Yuki 的顯示名稱和外掛狀態。管理員可以編輯已核准外掛的一般設定，停用中的外掛也能設定。選擇「個人」或「群組」時，請填入 Yuki 的內部 Person 或 Space ID。密鑰另行設定，生效時間由外掛決定。
 - 若儲存後斷線，回到同一外掛與範圍，按「查證原請求」確認結果。桌面端只查原回執，不會自動重送。
@@ -109,7 +111,7 @@
 
 桌面端需要 Client API revision 11 以上。Yuki 4.0.2 只支援 revision 10，請先更新服務端。用 ChatGPT 登入和授權他人使用 Agent 需要 Yuki 4.2.0 以上。
 
-Desktop beta.12 在本機新部署時使用 [Yuki 4.2.1](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.1)（[配套提交](contracts/source.json)）。首次透過 SSH 部署時，會先安裝隨附的 4.2.0。配對後請先備份，依照[升級指南](https://github.com/YuanYeYouTao/Yuki/blob/v4.2.1/docs/upgrade-4.2.1.md)在「設定 → 連線 → 更新 Yuki」升級到 4.2.1，再開啟私訊更新。
+Desktop beta.13 在[本機新部署](contracts/source.json)和[首次透過 SSH 部署](contracts/ssh-server.json)時都使用 [Yuki 4.2.2](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.2)，提供 Client API revision 23。若用 beta.12 建立過部署，本機起始版本為 [4.2.1](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.1)，SSH 起始版本為 4.2.0。更新桌面應用後，已有部署仍需另外升級。
 
 在「設定 → 連線」選擇 Yuki，檢查目前版本、更新來源與部署方式。管理本機部署或 SSH 主機時，可以在確認前查看更新目標和中斷提示。只有 HTTP(S) 配對時，需由主機管理者執行升級。更新前請備份資料。確認原本的 Yuki 已恢復連線後再繼續工作。
 
@@ -119,9 +121,9 @@ Desktop beta.12 在本機新部署時使用 [Yuki 4.2.1](https://github.com/Yuan
 
 要讓 Yuki 代為更新，先用原安裝方式升級到配套版本，再為這條連線開啟「允許透過私訊更新」。服務端需提供 Client API revision 21 的 `managed_updates` 能力。私聊問「我這台電腦有哪些能更新？」再說「只更新連接器」或「把能更新的都更新」。只有超級管理員可以委託更新本機或 SSH 部署。重連後可以問「上次更新成功了嗎？」
 
-已發布的 beta.12 隨附 Connector 0.10.14。目前原始碼打包 0.10.15，兩者都使用協定 5。在「這台電腦」單獨更新連接器會保留原配對和工作記錄。
+beta.13 隨附 Connector 0.10.15，與 beta.12 的 0.10.14 同用協定 5。連接器使用目前桌面安裝包隨附的版本。更新 Desktop 後請在「設定 → 這台電腦」再檢查一次。更新連接器會保留原配對、設定和操作記錄。
 
-使用 0.10.15 和配套的 Yuki 服務端時，可以私訊「幫我查這台電腦的 Codex 還剩多少額度」。也可以先用 `/ai admin agent` 找到自己的實例 ID，再用 `/ai admin agent limits <實例ID>`。結果來自該實例的 Codex 登入，按視窗列出剩餘百分比和重設時間。Yuki 本身的 ChatGPT 訂閱另行統計。
+使用 0.10.15 和配套的 Yuki 服務端時，機主可以私訊「幫我查這台電腦的 Codex 還剩多少額度」。結果來自該實例登入的 Codex 帳號。Yuki 本身的 ChatGPT 訂閱另行統計。詳見[查詢 Codex 額度](docs/this-computer.md#查詢-codex-額度)。
 
 從舊版的雙提示詞升級時，見[升級到單一 SOUL](docs/upgrade-soul.md)。
 

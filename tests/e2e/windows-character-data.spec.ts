@@ -354,12 +354,13 @@ test('Windows native character data keeps original memory receipts across crashe
       animations: 'disabled',
     })
     await post('revoke-character-device', { device_id: owner.deviceId })
+    // Wait for this device to observe revocation before starting a fresh profile read.
+    await expect(pa.getByRole('button', { name: '編輯名稱與簡介' })).toHaveCount(0)
     const denied = await pa.evaluate(async (id) => {
       const result = await window.yuki.client.read(id, { kind: 'character' })
       return result.ok ? 'unexpected-success' : result.code
     }, owner.characterId)
     expect(denied).toBe('unauthenticated')
-    await expect(pa.getByRole('button', { name: '編輯名稱與簡介' })).toHaveCount(0)
     await pb.getByRole('button', { name: '編輯名稱與簡介' }).click()
     await pb.getByRole('textbox', { name: '簡介', exact: true }).fill('另一台有效裝置仍可編輯')
     await pb.getByRole('button', { name: '儲存', exact: true }).click()
