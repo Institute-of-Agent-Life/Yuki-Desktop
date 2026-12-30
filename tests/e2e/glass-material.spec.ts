@@ -1,6 +1,6 @@
 import { category } from '../fixtures/navigation'
 import { paneBlur, sizedGlass } from '../fixtures/dock-glass'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -222,11 +222,8 @@ test.describe('at 1x', () => {
 // composites in software, as a machine without GPU compositing would; the compositor's time per
 // frame is Display::DrawAndSwap, where backdrop filters are drawn. Measured three ways in one run
 // on the same machine: no glass (opaque), the glass without its bend (what a machine without GPU
-// compositing is given) and the final glass, in three rounds that each scroll all three in turn
-// (the order rotating), each one's frames pooled: a slow spell of the runner falls on all three
-// alike rather than on whichever scrolled through it, and a 95th percentile is no longer set by
-// five frames. (Measured once each, the final glass on CI's Linux drew 96 frames in a spell in
-// which six were drawn a third slower than its median, and its 95th percentile was one of them.)
+// compositing is given) and the final glass. Every ordering gets a turn so each mode follows
+// each other mode equally often. Pool all frames, including the first scroll of each mode.
 type Mode = 'none' | 'fallback' | 'final'
 const percentiles = (draws: number[]) => {
   const at = (q: number) => draws[Math.min(draws.length - 1, Math.floor(q * draws.length))]!
@@ -333,15 +330,27 @@ async function scrolling(page: Page, mode: Mode, round: number) {
 }
 
 test('in software the bend adds little to a frame, and glass without it stays within a few times the page alone', async ({
-  browser,
+  playwright,
+  channel,
 }) => {
   test.setTimeout(180000)
+  const browser = await playwright.chromium.launch({ channel, args: ['--disable-gpu-compositing'] })
+  try {
+    await checkFrameBudget(browser)
+  } finally {
+    await browser.close()
+  }
+})
+
+async function checkFrameBudget(browser: Browser) {
   const modes = ['none', 'fallback', 'final'] as const
   const scrolls: Awaited<ReturnType<typeof scrolling>>[] = []
-  for (let round = 0; round < 3; round++)
-    for (let turn = 0; turn < 3; turn++) {
+  const rotations = modes.map((_, i) => [...modes.slice(i), ...modes.slice(0, i)])
+  const orders = [...rotations, ...rotations.map((order) => order.toReversed())]
+  for (const [round, order] of orders.entries())
+    for (const mode of order) {
       const page = await browser.newPage({ deviceScaleFactor: 2 })
-      scrolls.push(await scrolling(page, modes[(round + turn) % 3]!, round))
+      scrolls.push(await scrolling(page, mode, round))
       await page.close()
     }
   const budget = Object.fromEntries(
@@ -388,7 +397,7 @@ test('in software the bend adds little to a frame, and glass without it stays wi
     // that glass had under the old bound.
     expect(budget.fallback[q], `fallback ${q}`).toBeLessThanOrEqual(8 * budget.none[q])
   }
-})
+}
 
 // The research's absolute budget, for a desktop machine: not run by default, as CI's virtual
 // machines composite several times slower than any desktop. YUKI_GLASS_FRAME_BUDGET=1 runs it.

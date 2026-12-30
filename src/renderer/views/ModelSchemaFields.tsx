@@ -122,18 +122,24 @@ function Field({
           onChange={(event) =>
             change(
               event.target.value === ''
-                ? null
+                ? nullable
+                  ? null
+                  : undefined
                 : schema.type === 'boolean'
                   ? event.target.value === 'true'
                   : event.target.value,
             )
           }
         >
-          {(nullable || current == null) && <option value="">{t('models:unset')}</option>}
+          {(nullable || current == null) && (
+            <option value="">
+              {t(name === 'read_backend' ? 'models:followSearch' : 'models:unset')}
+            </option>
+          )}
           {(schema.enum ?? (schema.const !== undefined ? [schema.const] : ['true', 'false'])).map(
             (option) => (
               <option key={String(option)} value={String(option)}>
-                {String(option)}
+                {modelLabel(t, String(option))}
               </option>
             ),
           )}
@@ -189,7 +195,8 @@ export function ModelSchemaFields({
             required={schema.required?.includes(name) === true}
             change={(next) => {
               const updated = { ...value, [name]: next }
-              if (next == null) delete updated[name]
+              // Keep explicit clears for nullable fields. Older clients omit unknown fields.
+              if (next === undefined) delete updated[name]
               if (['base_url', 'model', 'reasoning_effort'].includes(name))
                 delete updated[`${name}_env`]
               if (name === 'thinking_enabled') delete updated.thinking_mode

@@ -176,3 +176,44 @@ test('explicit thinking edit removes the old mode without changing other profile
     await rig.close(success)
   }
 })
+
+test('page reader selection survives model edits and explicit inheritance clears the server override', async () => {
+  test.setTimeout(120000)
+  const rig = await yukiFixture({ modelConfiguration: true }),
+    app = await rig.launch('model-reader')
+  let success = false
+  try {
+    const page = await app.firstWindow()
+    await pairUI(page, rig.base, await rig.code())
+    const { characterId } = await currentConnection(page),
+      sheet = await editor(page),
+      select = sheet.getByLabel('讀取網頁', { exact: true }),
+      history: unknown[] = []
+    expect(await select.count()).toBe(1)
+    for (const choice of ['direct', 'tavily', 'deepseek', '']) {
+      if (choice !== 'direct') {
+        await page.getByRole('button', { name: '編輯 fake-model ·' }).click()
+        await sheet.getByText('進階', { exact: true }).click()
+      }
+      await select.selectOption(choice)
+      if (choice === 'direct') {
+        await expect(select.locator('option:checked')).toHaveText('直接讀取')
+        await select.scrollIntoViewIfNeeded()
+        await page.screenshot({ path: test.info().outputPath('read-backend.png') })
+      }
+      if (choice === '') await expect(select.locator('option:checked')).toHaveText('跟隨搜尋設定')
+      await sheet.getByRole('button', { name: '儲存', exact: true }).click()
+      await expect(sheet).not.toBeVisible()
+      const result = await page.evaluate((id) => window.yuki.client.models.read(id), characterId)
+      if (!result.ok || !result.value.valid) throw Error('Expected valid server model settings')
+      const profile = result.value.document.profiles.main!
+      history.push({ revision: result.value.revision, selection: profile.read_backend ?? null })
+      expect(profile.read_backend ?? '').toBe(choice)
+    }
+    await writeFile(test.info().outputPath('read-backend.json'), JSON.stringify(history, null, 2))
+    success = true
+  } finally {
+    await app.close()
+    await rig.close(success)
+  }
+})

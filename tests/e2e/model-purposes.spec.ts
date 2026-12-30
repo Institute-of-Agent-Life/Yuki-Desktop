@@ -111,6 +111,7 @@ test('model purposes save original routes embedding confirmation and auxiliary e
         document.profiles['fixture-plan'] = {
           ...before.value.plan_profiles[0]!,
           oauth_account: 'fixture',
+          read_backend: 'tavily',
         }
         return window.yuki.client.models.apply(id, {
           requestId: crypto.randomUUID(),
@@ -130,6 +131,15 @@ test('model purposes save original routes embedding confirmation and auxiliary e
       window.dispatchEvent(new CustomEvent('yuki:command', { detail: 'settings' })),
     )
     await category(page, '模型').click()
+    const service = page.getByRole('region', { name: 'ChatGPT 訂閱模型', exact: true })
+    await service.getByRole('button', { name: '編輯' }).click()
+    const editor = page.getByRole('dialog', { name: '編輯模型' })
+    await editor.getByText('進階', { exact: true }).click()
+    const reader = editor.getByLabel('讀取網頁', { exact: true })
+    await expect(reader).toHaveValue('tavily')
+    await reader.selectOption('direct')
+    await editor.getByRole('button', { name: '儲存', exact: true }).click()
+    await expect(editor).toBeHidden()
     await page.getByRole('tab', { name: '用途', exact: true }).click()
     await expect(page.getByRole('heading', { name: '模型用途', exact: true })).toBeVisible()
     const route = page.getByRole('combobox', { name: '記憶反思', exact: true })
@@ -300,6 +310,7 @@ test('model purposes save original routes embedding confirmation and auxiliary e
     if (!independent.ok || !independent.value.valid) throw Error('Expected saved independent key')
     const external = independent.value.document.search
     expect(independent.value.document.search_backend).toBe('deepseek')
+    expect(independent.value.document.profiles['fixture-plan']?.read_backend).toBe('direct')
     expect(external?.deepseek_api_key_env).toBeTruthy()
     expect(external?.deepseek_api_key_env).not.toBe(external?.tavily_api_key_env)
     expect(independent.value.saved_connection_keys).toEqual(

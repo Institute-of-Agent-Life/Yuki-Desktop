@@ -736,6 +736,22 @@
             "title": "Provider",
             "type": "string"
           },
+          "read_backend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "direct",
+                  "tavily",
+                  "deepseek"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Backend"
+          },
           "reasoning_effort": {
             "anyOf": [
               {
@@ -1782,6 +1798,22 @@
           "provider": {
             "title": "Provider",
             "type": "string"
+          },
+          "read_backend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "direct",
+                  "tavily",
+                  "deepseek"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read Backend"
           },
           "reasoning_effort": {
             "anyOf": [
