@@ -2351,6 +2351,7 @@ export interface components {
             event_kind: string;
             /** Id */
             id: number;
+            interaction?: components["schemas"]["Interaction"] | null;
             /** Observed At */
             observed_at: string;
             /** Occurred At */
@@ -2445,6 +2446,18 @@ export interface components {
             replay: boolean;
         } & {
             [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** Interaction */
+        Interaction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "poke" | "react";
+            /** Emoji */
+            emoji?: string | null;
+            /** Event Id */
+            event_id?: number | null;
         };
         JsonValue: unknown;
         /** LinkCodeBody */
@@ -3284,6 +3297,14 @@ export interface components {
              */
             request_id: string;
         };
+        /** SpaceCondition */
+        SpaceCondition: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "space";
+        };
         /** StepArtifact */
         StepArtifact: {
             /** Artifact Id */
@@ -3678,7 +3699,7 @@ export interface components {
         /** WorkWait */
         WorkWait: {
             /** Conditions */
-            conditions: (components["schemas"]["TimeDueCondition"] | components["schemas"]["ConversationCondition"] | components["schemas"]["QuestionCondition"] | components["schemas"]["PluginEventCondition"] | components["schemas"]["OwnedRunCondition"])[];
+            conditions: (components["schemas"]["TimeDueCondition"] | components["schemas"]["ConversationCondition"] | components["schemas"]["QuestionCondition"] | components["schemas"]["SpaceCondition"] | components["schemas"]["PluginEventCondition"] | components["schemas"]["OwnedRunCondition"])[];
             /** Deadline At */
             deadline_at: string | null;
             /**

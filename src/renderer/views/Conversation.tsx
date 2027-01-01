@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { useTranslation } from '../i18n'
+import { interactionText } from '../text/interaction'
 import { useFloatingInsets } from '../materials/floating'
 import { ConversationGlass } from '../materials/ConversationGlass'
 import glassStyles from '../materials/ConversationGlass.module.css'
@@ -224,7 +225,8 @@ export function Conversation({
   onBackground(id: string): void
   roleSwitcher?: (trigger: React.ReactNode) => React.ReactNode
 }) {
-  const { t } = useTranslation(['presence', 'conversation', 'computer', 'common', 'connection'])
+  const { t } = useTranslation(['conversation', 'computer', 'common', 'connection'])
+  const { t: presenceText } = useTranslation(['presence'])
   const floatingRef = useFloatingInsets()
   const workspace = useWorkspace()
   const active = useSessionActive()
@@ -1128,8 +1130,12 @@ export function Conversation({
   const filtering = search !== null
   const searchable = useMemo(
     () =>
-      filtering ? eventData?.items.map((item) => item.content.toLocaleLowerCase()) : undefined,
-    [eventData?.items, filtering],
+      filtering
+        ? eventData?.items.map((item) =>
+            (interactionText(t, name, item) ?? item.content).toLocaleLowerCase(),
+          )
+        : undefined,
+    [eventData?.items, filtering, t, name],
   )
   const { visible, messages } = useMemo(() => {
     const receipts = new Map<number, Receipt>()
@@ -1167,7 +1173,7 @@ export function Conversation({
       setDetail(undefined)
   }, [detail, active, selectedMessage, isMain, accessLost, view])
   const presence = characterPresence(
-    t,
+    presenceText,
     online,
     accessLost || hidesPrivateData(characterStatus.error) ? undefined : characterStatus.data,
   )
@@ -1751,6 +1757,7 @@ export function Conversation({
                         className={styles.reference}
                       >
                         <Reference
+                          name={name}
                           id={id}
                           conversation={reference.conversationId}
                           eventId={reference.eventId}
@@ -1813,7 +1820,13 @@ export function Conversation({
         />
       )}
       {active && !accessLost && (
-        <PaletteHost character={id} commands={paletteCommands} pick={pickLoaded} ref={palette} />
+        <PaletteHost
+          name={name}
+          character={id}
+          commands={paletteCommands}
+          pick={pickLoaded}
+          ref={palette}
+        />
       )}
     </CharacterVisuals.Provider>
   )
@@ -1958,7 +1971,8 @@ export const Message = memo(function Message({
     : yuki
       ? name
       : (event?.sender_display_name ?? t('conversation:participant'))
-  const content = event ? event.content : receipt.body.text
+  const gesture = event && interactionText(t, name, event)
+  const content = gesture ?? (event ? event.content : receipt.body.text)
   const time = event ? event.created_at : new Date(receipt.createdAt).toISOString()
   const { timeLabel } = useDisplayTime()
   const [error, setError] = useState('')
@@ -1998,7 +2012,7 @@ export const Message = memo(function Message({
         action(
           window.yuki.client
             .contextMenu({
-              text: selectedText || event.content,
+              text: selectedText || content,
               ...(link ? { link: link.href } : {}),
             })
             .then(unwrap),
@@ -2039,14 +2053,20 @@ export const Message = memo(function Message({
               <strong>{author}</strong>
               <time dateTime={time}>{timeLabel(time)}</time>
             </header>
-            <References characterId={characterId} text={content} onJump={onJump} />
-            <Markdown
-              id={characterId}
-              text={parseMessage(content).text}
-              hydrate={!!event}
-              className={styles.markdown}
-              onProblem={setError}
-            />
+            {gesture ? (
+              <div>{gesture}</div>
+            ) : (
+              <>
+                <References characterId={characterId} name={name} text={content} onJump={onJump} />
+                <Markdown
+                  id={characterId}
+                  text={parseMessage(content).text}
+                  hydrate={!!event}
+                  className={styles.markdown}
+                  onProblem={setError}
+                />
+              </>
+            )}
             {event?.attachments.map((attachment) => (
               <MessageAttachment
                 key={attachment.attachment_index}
@@ -2093,7 +2113,7 @@ export const Message = memo(function Message({
                   label={t('conversation:copyMessage')}
                   onClick={(click) => {
                     click.stopPropagation()
-                    action(window.yuki.client.copy(event.content).then(unwrap))
+                    action(window.yuki.client.copy(content).then(unwrap))
                   }}
                 >
                   {icons && <Copy size={15} />}
@@ -2118,10 +2138,12 @@ export const Message = memo(function Message({
 })
 
 function References({
+  name,
   characterId,
   text,
   onJump,
 }: {
+  name: string
   characterId: string
   text: string
   onJump(reference: MessageReference): void
@@ -2129,6 +2151,7 @@ function References({
   const refs = parseMessage(text).references
   return refs.map((item, index) => (
     <Reference
+      name={name}
       key={index}
       id={characterId}
       conversation={item.conversationId}
@@ -2138,11 +2161,13 @@ function References({
   ))
 }
 function Reference({
+  name,
   id,
   conversation,
   eventId,
   onJump,
 }: {
+  name: string
   id: string
   conversation: string
   eventId: number
@@ -2197,7 +2222,11 @@ function Reference({
         {event.isPending
           ? t('conversation:readingReference')
           : !event.error && event.data
-            ? t('conversation:quote', { text: parseMessage(event.data.content).text.slice(0, 120) })
+            ? t('conversation:quote', {
+                text: (
+                  interactionText(t, name, event.data) ?? parseMessage(event.data.content).text
+                ).slice(0, 120),
+              })
             : t('conversation:referenceUnreadable')}
       </span>
     </button>

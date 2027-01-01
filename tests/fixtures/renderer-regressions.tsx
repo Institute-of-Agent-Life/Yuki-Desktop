@@ -130,6 +130,16 @@ const work: Work = {
   help_requested: false,
   step_count: 1,
 }
+if (new URLSearchParams(location.search).get('case') === 'space-wait') {
+  work.state = 'waiting_external'
+  work.results = []
+  work.wait = {
+    mode: 'any',
+    since: '2026-12-30T00:00:00Z',
+    deadline_at: '2026-12-31T10:00:00Z',
+    conditions: [{ kind: 'space' }, { kind: 'question' }],
+  }
+}
 const home: Home = {
   main: {
     binding_id: 'binding',
@@ -419,6 +429,7 @@ const activity: Activity = {
   sources: [],
   step_kind: null,
 }
+let copied = ''
 const client: Pick<
   ConversationBridge,
   'soulDraft' | 'soulDocument' | 'soulCommands' | 'soulEdit' | 'onHint'
@@ -465,6 +476,10 @@ Object.assign(window, {
     },
     client: {
       ...client,
+      copy: async (text: string) => {
+        copied = text
+        return { ok: true }
+      },
       // As over IPC: every read hands over a fresh copy of the bytes.
       avatarBytes: async () => {
         avatarReads++
@@ -943,6 +958,7 @@ Object.assign(window, {
   },
   regression: {
     language: applyLanguage,
+    copied: () => copied,
     delivery: (settled: boolean) => {
       confirmed = settled
     },
@@ -1128,9 +1144,25 @@ function Case() {
         {conversationSettings && settings}
       </main>
     )
-  if (mode === 'work-help')
+  if (mode === 'work-help' || mode === 'space-wait')
     return (
       <>
+        {mode === 'space-wait' && (
+          <ConversationWork
+            id="role"
+            work={work.work_id}
+            card={{
+              ...work,
+              root_id: work.work_id,
+              wait: work.wait!,
+              delegation_state: null,
+              question: null,
+              artifacts: [],
+            }}
+            open={() => {}}
+            reply={() => {}}
+          />
+        )}
         <WorkDetail
           id="role"
           platform="linux"
@@ -1200,7 +1232,7 @@ function Case() {
         </output>
       </main>
     )
-  if (mode === 'messages') {
+  if (mode === 'messages' || mode === 'interactions') {
     const messages: PublicEvent[] = [
       { ...event, event_id: 1, content: 'First separate message', attachments: [] },
       { ...event, event_id: 2, content: 'Second separate message', attachments: [] },
@@ -1242,6 +1274,29 @@ function Case() {
         attachments: [],
       },
     ]
+    if (mode === 'interactions') {
+      const privateEvent = { ...event, platform: 'qq', attachments: [] }
+      const sent = {
+        ...privateEvent,
+        direction: 'outbound',
+        author_kind: 'yuki',
+        author_person_id: null,
+      }
+      messages.splice(
+        0,
+        messages.length,
+        { ...privateEvent, id: 41, event_id: 41, interaction: { action: 'poke' } },
+        { ...sent, id: 42, event_id: 42, interaction: { action: 'poke' } },
+        {
+          ...sent,
+          id: 43,
+          event_id: 43,
+          platform: 'feishu',
+          interaction: { action: 'react', emoji: '**THUMBSUP**', event_id: 39 },
+        },
+        { ...privateEvent, id: 44, event_id: 44, content: 'poke' },
+      )
+    }
     return (
       <div className={messageStyles.messages} role="log" aria-label="Message spacing sample">
         {messages.map((item, index) => (
@@ -1250,9 +1305,9 @@ function Case() {
               characterId="role"
               viewerPersonId="person"
               event={item}
-              name="Yuki"
+              name={mode === 'interactions' ? 'Snow' : 'Yuki'}
               selected={false}
-              consecutive={[1, 2, 5].includes(index)}
+              consecutive={mode === 'interactions' ? index === 2 : [1, 2, 5].includes(index)}
               onSelect={() => {}}
               onReference={() => {}}
               onAttachment={() => {}}
@@ -1320,6 +1375,7 @@ function Case() {
         <output data-testid="calls">{calls}</output>
         {palette && (
           <CommandPalette
+            name="Snow"
             character="role"
             commands={[
               { id: 'command', title: 'Open current work', run: () => setCalls((n) => n + 1) },

@@ -3415,6 +3415,16 @@
             "title": "Id",
             "type": "integer"
           },
+          "interaction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interaction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "observed_at": {
             "title": "Observed At",
             "type": "string"
@@ -3711,6 +3721,45 @@
           "replay"
         ],
         "title": "InputReceipt",
+        "type": "object"
+      },
+      "Interaction": {
+        "properties": {
+          "action": {
+            "enum": [
+              "poke",
+              "react"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "emoji": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emoji"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "Interaction",
         "type": "object"
       },
       "JsonValue": {},
@@ -6181,6 +6230,20 @@
         "title": "SoulSaveBody",
         "type": "object"
       },
+      "SpaceCondition": {
+        "properties": {
+          "kind": {
+            "const": "space",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SpaceCondition",
+        "type": "object"
+      },
       "StepArtifact": {
         "properties": {
           "artifact_id": {
@@ -7493,6 +7556,7 @@
                   "owned_run": "#/components/schemas/OwnedRunCondition",
                   "plugin_event": "#/components/schemas/PluginEventCondition",
                   "question": "#/components/schemas/QuestionCondition",
+                  "space": "#/components/schemas/SpaceCondition",
                   "time_due": "#/components/schemas/TimeDueCondition"
                 },
                 "propertyName": "kind"
@@ -7506,6 +7570,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/QuestionCondition"
+                },
+                {
+                  "$ref": "#/components/schemas/SpaceCondition"
                 },
                 {
                   "$ref": "#/components/schemas/PluginEventCondition"
@@ -7556,7 +7623,7 @@
   "info": {
     "title": "Yuki personal API",
     "version": "4.2.2",
-    "x-yuki-api-revision": 23
+    "x-yuki-api-revision": 24
   },
   "openapi": "3.1.0",
   "paths": {
