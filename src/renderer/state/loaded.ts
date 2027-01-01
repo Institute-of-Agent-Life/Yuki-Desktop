@@ -11,6 +11,7 @@ import type {
   WorkPage,
 } from '../../shared/api'
 import type { SyncHint } from '../../shared/sync'
+import { interactionText } from '../text/interaction'
 import { parseMessage } from '../../shared/message'
 import { hidesPrivateData } from '../queries/client'
 
@@ -42,6 +43,7 @@ export function loadedItems(
   client: QueryClient,
   character: string,
   t: TFunction<['conversation']>,
+  name: string,
 ) {
   const cache = client.getQueryCache()
   const sources = new Map<Query, { data: unknown; denied: boolean }>()
@@ -70,6 +72,7 @@ export function loadedItems(
         [...sources.keys()],
         client.getQueryData<SyncHint>([character, 'sync']),
         t,
+        name,
       )
       return items
     },
@@ -92,6 +95,7 @@ function candidates(
   queries: Query[],
   sync: SyncHint | undefined,
   t: TFunction<['conversation']>,
+  name: string,
 ): LoadedItem[] {
   const entries = new Map<string, Home['main']>()
   for (const query of queries) {
@@ -162,7 +166,10 @@ function candidates(
     messages.set(id, {
       kind: 'message',
       id,
-      title: parseMessage(event.content).text || t('conversation:attachmentMessage'),
+      title:
+        interactionText(t, name, event) ||
+        parseMessage(event.content).text ||
+        t('conversation:attachmentMessage'),
       detail:
         entries.get(conversationId)?.display_name ||
         (event.platform === 'app' ? desktopChat : event.platform.toUpperCase()),

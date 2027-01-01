@@ -3,6 +3,9 @@ import type { English } from '../types'
 export default {
   desktopChat: 'Desktop Conversation',
   privateChat: '{{platform}} Private Chat · {{name}}',
+  pokedName: 'Poked {{name}}',
+  pokedYou: 'Poked you',
+  reaction: 'Reacted to message',
   attachmentMessage: 'Attachment message',
   originalEntry: 'Original entry',
   viewUpdates: 'View App Updates',

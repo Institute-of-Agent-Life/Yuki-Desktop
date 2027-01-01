@@ -151,6 +151,7 @@ function waitText(t: T, wait: Work['wait'], zone: DisplayTimeZone, locale: Langu
       return t('works:wait.until', { time: time(condition.due_at, zone, locale) })
     if (condition.kind === 'conversation') return t('works:wait.message')
     if (condition.kind === 'question') return t('works:wait.question')
+    if (condition.kind === 'space') return t('works:wait.space')
     if (condition.kind === 'plugin_event') return t('works:wait.pluginEvent')
     return condition.run_kind === 'terminal'
       ? t('works:wait.terminal')

@@ -25,6 +25,7 @@ const icons = {
   command: <Command size={14} />,
 }
 interface PaletteProps {
+  name: string
   character: string
   commands: PaletteCommand[]
   pick(item: LoadedItem, stage: boolean): Promise<void>
@@ -41,6 +42,7 @@ export function PaletteHost({
 }
 
 export function CommandPalette({
+  name,
   character,
   commands,
   pick,
@@ -49,7 +51,10 @@ export function CommandPalette({
   const { t } = useTranslation(['workspace'])
   const { t: itemText } = useTranslation(['conversation'])
   const query = useQueryClient(),
-    store = useMemo(() => loadedItems(query, character, itemText), [query, character, itemText]),
+    store = useMemo(
+      () => loadedItems(query, character, itemText, name),
+      [query, character, itemText, name],
+    ),
     cached = useSyncExternalStore(store.subscribe, store.snapshot)
   const [text, setText] = useState(''),
     [error, setError] = useState(''),

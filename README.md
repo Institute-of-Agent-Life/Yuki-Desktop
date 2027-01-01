@@ -56,14 +56,14 @@
 
 - 傳文字、圖片、檔案、語音和表情；圖片、GIF、音訊、影片與 PDF 直接預覽，表情就顯示成表情。
 - Markdown、程式碼著色、公式和 Mermaid 圖表；網址可以點開，引用可以跳回原訊息。
-- QQ、Telegram 等其他入口的私聊也能在這裡查看，並引用到桌面對話。
+- QQ、Telegram 等其他入口的私聊也能在這裡查看，並引用到桌面對話。連到支援 Client API revision 24 的 Yuki 時，可看到私聊裡的戳一戳和訊息表態。
 - 離線草稿留在本機。傳送途中斷線，恢復連線後會沿原請求編號查證伺服器是否收到。
 - 在自己從 App 傳出的訊息旁開啟「訊息回執」，分別查看伺服器接收、本輪處理、每段投遞和相關工作。可點進有權查看的原回覆或工作。即使本輪已結束，投遞仍可能待確認。查看回執不會重送。
 - 配套後端支援 Client API 22 時，另一台裝置可從同步歷史查詢同一則訊息的回執。舊後端僅能從保有原請求的裝置查看已有資訊。
 
 **工作**
 
-- 列出進行中和已結束的工作，可以看步驟、子工作和用量。連到支援 Client API revision 23 的 Yuki 時，工作卡片隨對話分頁載入，已開啟的詳情和回執跟著委派進度更新。
+- 列出進行中和已結束的工作，可以看步驟、子工作和用量。連到支援 Client API revision 23 的 Yuki 時，工作卡片隨對話分頁載入，已開啟的詳情和回執跟著委派進度更新。revision 24 也會在工作卡和詳情顯示等待群組開關變化的條件。
 - 在原處回答她的問題、補充要求或取消；定時任務和她監督的編碼 Agent 也在這裡。
 - 回答原生請求時，桌面會區分提交中、已提交、回調已結束、失敗和未確認。另一台裝置處理了待辦，這裡會更新清單。待辦消失本身無法證明你的選擇已提交。
 - 「取消委派」會要求 Agent 停止本回合，結果以機主電腦的回執為準。「停止觀察」只讓 Yuki 離開觀察，原會話繼續執行。
@@ -111,7 +111,7 @@
 
 桌面端需要 Client API revision 11 以上。Yuki 4.0.2 只支援 revision 10，請先更新服務端。用 ChatGPT 登入和授權他人使用 Agent 需要 Yuki 4.2.0 以上。
 
-Desktop beta.13 在[本機新部署](contracts/source.json)和[首次透過 SSH 部署](contracts/ssh-server.json)時都使用 [Yuki 4.2.2](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.2)，提供 Client API revision 23。若用 beta.12 建立過部署，本機起始版本為 [4.2.1](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.1)，SSH 起始版本為 4.2.0。更新桌面應用後，已有部署仍需另外升級。
+目前分支的[本機 Bot 與 API 契約](contracts/source.json)支援 revision 24。Desktop beta.13 發布時，本機新部署和[首次透過 SSH 部署](contracts/ssh-server.json)都使用 [Yuki 4.2.2](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.2)，提供 Client API revision 23。若用 beta.12 建立過部署，本機起始版本為 [4.2.1](https://github.com/YuanYeYouTao/Yuki/releases/tag/v4.2.1)，SSH 起始版本為 4.2.0。更新桌面應用後，已有部署仍需另外升級。
 
 在「設定 → 連線」選擇 Yuki，檢查目前版本、更新來源與部署方式。管理本機部署或 SSH 主機時，可以在確認前查看更新目標和中斷提示。只有 HTTP(S) 配對時，需由主機管理者執行升級。更新前請備份資料。確認原本的 Yuki 已恢復連線後再繼續工作。
 

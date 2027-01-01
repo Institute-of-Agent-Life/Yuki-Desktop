@@ -4,6 +4,9 @@ import type { Chinese } from '../types'
 export default {
   desktopChat: '桌面对话',
   privateChat: '{{platform}} 私聊 · {{name}}',
+  pokedName: '戳了戳 {{name}}',
+  pokedYou: '戳了戳你',
+  reaction: '回应了消息',
   attachmentMessage: '附件消息',
   originalEntry: '原入口',
   viewUpdates: '查看 App 更新',
