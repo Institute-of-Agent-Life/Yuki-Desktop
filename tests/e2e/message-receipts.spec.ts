@@ -253,13 +253,24 @@ test('D3 loading a page keeps unsettled requests without copying older settled h
         { connection, count },
       )
       const rows = await page.evaluate(async (id) => {
-        const result = await window.yuki.client.outbox(id, { first: 3000, last: 3000 })
-        if (!result.ok) throw Error(result.code)
-        return result.value.map((item) => item.requestId)
+        const page = async (requestId?: string) => {
+          const result = await window.yuki.client.outbox(id, { first: 3000, last: 3000, requestId })
+          if (!result.ok) throw Error(result.code)
+          return result.value.map((item) => item.requestId)
+        }
+        return {
+          outside: await page('old-1'),
+          inside: await page('on-page'),
+          missing: await page('missing'),
+          closed: await page(),
+        }
       }, connection.characterId)
       samples.push({ count, rows, plan })
       await writeFile(test.info().outputPath('page.json'), JSON.stringify(samples, null, 2))
-      expect(rows).toEqual(['on-page', 'issue'])
+      expect(rows.outside).toEqual(['old-1', 'on-page', 'issue'])
+      expect(rows.inside).toEqual(['on-page', 'issue'])
+      expect(rows.missing).toEqual(rows.inside)
+      expect(rows.closed).toEqual(rows.inside)
     }
     success = true
   } finally {
@@ -501,7 +512,7 @@ test('D5 reopening the previous queue through upgrade and rollback preserves its
   try {
     let page = await desktop.firstWindow()
     await pairUI(page, proxy.base, await rig.code())
-    const { characterId } = await currentConnection(page)
+    const { characterId, conversationId } = await currentConnection(page)
     const marker = '從本機原佇列接續'
     const row = () =>
       page.evaluate(
@@ -525,6 +536,9 @@ test('D5 reopening the previous queue through upgrade and rollback preserves its
     await expect.poll(async () => (await row())?.state).toBe('submitted')
     const before = await row()
     await desktop.close()
+    // Settle the queue before the current build gets its own latest history page.
+    const latest = `&before=${Number.MAX_SAFE_INTEGER}`
+    proxy.faults.holdResponseSuffixes.add(latest)
     desktop = await launch(process.env.YUKI_DESKTOP_CURRENT_ROOT)
     page = await desktop.firstWindow()
     const own = page.locator('article[data-message-request="' + before!.requestId + '"]')
@@ -532,14 +546,32 @@ test('D5 reopening the previous queue through upgrade and rollback preserves its
     await expect(page.getByRole('dialog').getByText('狀態未確認', { exact: true })).toBeVisible({
       timeout: 5000,
     })
+    const heldHistory = () =>
+      [...proxy.held.keys()].find((path) =>
+        path.startsWith('/client/v1/conversations/' + conversationId + '/events?'),
+      )
+    await expect.poll(heldHistory).toBeDefined()
+    const history = heldHistory()!
     proxy.faults.holdReceipts = false
     proxy.disconnectStreams()
-    await expect(page.getByRole('dialog').getByText('本輪已結束', { exact: true })).toBeVisible({
-      timeout: 15000,
-    })
+    const dialog = page.getByRole('dialog')
+    const ended = dialog.getByText('本輪已結束', { exact: true })
+    await expect(ended).toBeVisible({ timeout: 15000 })
     await expect.poll(async () => (await row())?.state).toBe('result')
     const recovered = await row()
     expect(recovered?.requestId).toBe(before!.requestId)
+    await writeFile(
+      test.info().outputPath('receipt-before-history.json'),
+      JSON.stringify(
+        { before, recovered, historyHeld: proxy.held.has(history), open: await dialog.isVisible() },
+        null,
+        2,
+      ),
+    )
+    proxy.faults.holdResponseSuffixes.delete(latest)
+    proxy.releaseResponses(history)
+    await expect(own).toHaveAttribute('data-event-id', String(recovered!.eventId))
+    await expect(ended).toBeVisible()
     await page.screenshot({ animations: 'disabled', path: test.info().outputPath('recovered.png') })
     await desktop.close()
     desktop = await launch(previous)
@@ -557,6 +589,7 @@ test('D5 reopening the previous queue through upgrade and rollback preserves its
     )
     success = true
   } finally {
+    for (const held of proxy.held.keys()) proxy.releaseResponses(held)
     await desktop.close().catch(() => {})
     await proxy.close()
     await rig.close(success)

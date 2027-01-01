@@ -242,6 +242,7 @@ export interface OutboxOwner {
 export interface OutboxRange {
   first: number
   last: number
+  requestId?: string
 }
 export interface OutboxItem {
   requestId: string

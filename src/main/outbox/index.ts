@@ -69,7 +69,7 @@ export class Outbox {
       .all() as string[]
   }
   list(range?: OutboxRange) {
-    // The chat needs the current page, local problems, and interrupted submissions.
+    // An open receipt can settle before its event reaches the current page.
     // A complete export remains available without a range.
     const rows = range
       ? this.db
@@ -77,10 +77,10 @@ export class Outbox {
             `
       SELECT * FROM requests WHERE state!='result'
       UNION ALL SELECT * FROM requests WHERE state='result' AND problem IS NOT NULL
-      UNION ALL SELECT * FROM requests WHERE state='result' AND problem IS NULL AND event_id BETWEEN ? AND ?
+      UNION ALL SELECT * FROM requests WHERE state='result' AND problem IS NULL AND (event_id BETWEEN @first AND @last${range.requestId ? ' OR request_id=@requestId' : ''})
       ORDER BY created,request_id`,
           )
-          .all(range.first, range.last)
+          .all(range)
       : this.db.prepare('SELECT * FROM requests ORDER BY created,request_id').all()
     return (rows as Row[]).map((row) => this.item(row))
   }

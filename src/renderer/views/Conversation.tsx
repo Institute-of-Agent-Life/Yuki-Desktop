@@ -364,7 +364,9 @@ export function Conversation({
     }, 'image/png')
   }, [id, profile.data, profile.error])
   const events = useHistory(connection, conversation, anchor)
+  const [detail, setDetail] = useState<{ requestId?: string; eventId?: number }>()
   const range = {
+    requestId: detail?.requestId,
     first:
       events.data?.items[0]?.event_id ??
       (events.data ? events.data.latest_event_id + 1 : Number.MAX_SAFE_INTEGER),
@@ -1110,7 +1112,6 @@ export function Conversation({
     }),
     [],
   )
-  const [detail, setDetail] = useState<{ requestId?: string; eventId?: number }>()
   const messageActions = useMemo(
     () => ({
       onReceipt: setDetail,
@@ -1161,17 +1162,25 @@ export function Conversation({
     ]
     return { visible, messages }
   }, [outbox.data, isMain, anchor, eventData, search, searchable])
-  const selectedMessage =
+  // A local receipt belongs to the original request, independently of the history page.
+  // Another device can only open an event from the authorized conversation.
+  const selectedReceipt = detail?.requestId
+    ? outbox.data?.find((item) => item.requestId === detail.requestId)
+    : undefined
+  const showReceipt =
+    active &&
+    isMain &&
+    view === 'chat' &&
+    !accessLost &&
+    !hidesPrivateData(events.error) &&
+    !hidesPrivateData(outbox.error) &&
     detail &&
-    messages.find((message) =>
-      detail.requestId
-        ? message.receipt?.requestId === detail.requestId
-        : message.event?.event_id === detail.eventId,
-    )
+    (detail.requestId
+      ? !!selectedReceipt
+      : visible.some((event) => event.event_id === detail.eventId))
   useEffect(() => {
-    if (detail && (!active || !selectedMessage || !isMain || accessLost || view !== 'chat'))
-      setDetail(undefined)
-  }, [detail, active, selectedMessage, isMain, accessLost, view])
+    if (detail && !showReceipt) setDetail(undefined)
+  }, [detail, showReceipt])
   const presence = characterPresence(
     presenceText,
     online,
@@ -1808,11 +1817,15 @@ export function Conversation({
           </div>
         )}
       </Workspace>
-      {active && !accessLost && isMain && view === 'chat' && selectedMessage && (
+      {showReceipt && (
         <MessageReceipt
           connection={connection}
-          receipt={selectedMessage.receipt}
-          eventId={selectedMessage.event?.event_id ?? selectedMessage.receipt?.eventId ?? undefined}
+          receipt={selectedReceipt}
+          eventId={
+            detail.eventId ??
+            selectedReceipt?.eventId ??
+            (selectedReceipt && eventData?.linked[selectedReceipt.requestId])
+          }
           events={eventData?.items ?? []}
           close={() => setDetail(undefined)}
           jump={messageActions.onJump}
