@@ -45,9 +45,10 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
     fault = ''
   const api = createServer((req, res) => {
     if (req.url === '/healthz') {
-      res.end(
-        JSON.stringify({ status: fault === 'unhealthy' ? 'degraded' : 'ok', version: endpoint }),
-      )
+      const status = fault === 'unhealthy' ? 'degraded' : 'ok'
+      if (fault === 'legacy' || fault === 'staleHealth')
+        res.end(JSON.stringify({ status, version: fault === 'legacy' ? endpoint : old.version }))
+      else res.end(JSON.stringify({ status }))
       return
     }
     if (req.url !== '/client/v1/meta' || req.headers.authorization) {
@@ -306,7 +307,7 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
         })
       },
     })
-    for (const mode of ['unhealthy', 'success']) {
+    for (const mode of ['unhealthy', 'legacy', 'staleHealth', 'success']) {
       actual = old
       configured = endpoint = old.version
       fault = mode
@@ -324,7 +325,8 @@ test('SSH upgrade checks the selected Bot and schema before writes and verifies 
       )
       expect(result).toEqual(duplicate)
       expect(writes).toBe(3)
-      if (mode === 'unhealthy') expect(result).toBe('server_health_failed')
+      if (mode === 'unhealthy' || mode === 'staleHealth')
+        expect(result).toBe('server_health_failed')
       else
         expect(result).toMatchObject({
           action: 'current',

@@ -249,8 +249,13 @@ export class ServerUpdates {
           signal: AbortSignal.timeout(10000),
         },
       )
-      const data = (await health.json()) as { version: string; status: string }
-      if (!health.ok || data.status !== 'ok' || data.version !== version)
+      // inspect() verifies the running build. Only older health responses repeat the version.
+      const data = (await health.json()) as { version?: string; status: string }
+      if (
+        !health.ok ||
+        data.status !== 'ok' ||
+        (data.version !== undefined && data.version !== version)
+      )
         throw new ApiError('server_health_failed')
     } catch {
       throw new ApiError('server_health_failed')
